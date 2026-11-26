@@ -654,6 +654,14 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   component), fingers as wide as the box boards (`drawer_thickness`), 8 cuts and 2 patterns a
   drawer. The cut list notes the boards (`cutlist::fingered`, `_fingered`);
   absent is `none`, so a cabinet made before rebuilds as it was.
+  `drawer_front` (#163; separate / integrated; Woodwork settings, box only, design-wide like
+  `drawer_joints`), read as `Input::integrated`: integrated makes no `Drawer <n> Front`; the
+  box's `Box front` takes its size, place, thickness (`et`) and handle holes, the sides, back
+  and bottom stay at box size behind it (butted); with finger joints the sides run forward
+  through it (`side_y` = `efront`, `box_d + et` deep) and the corner cuts are `et` deep. The cut
+  list bands it as a front when its drawer has no `Front` (`cutlist` before `role`). The hardware
+  list's plain `Drawer slide, pair` (from `Front` bodies) counts no integrated drawer, which
+  always has named slides. Absent is `separate`. A sink base's false front is unchanged.
   `joints_inner` (read only when the cabinet has dividers or the rail between drawers and
   doors, `INNER`) does the dividers' ends into the bottom and top (`Joint` along Z) and the
   rail into the sides, rows along the shelves' depth from `ein`; and without shelf pins (`input.fixed`)
