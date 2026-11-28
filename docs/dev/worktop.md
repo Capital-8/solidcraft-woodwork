@@ -32,11 +32,19 @@ Worktop over selected cabinets, and boards bought to length.
   for a `material::SHEETS` top `_sheet` (the cut list's sheet less twice its trim, set by `lib.rs`
   each run after any remembered values); joints on `Island::edges` (the cabinets' boxes) from half
   the stock on, else at the stock's reach, clear of forbidden stretches (`CLEAR` 50 mm); strips
-  along the piece, numbered front to back then left to right. Features on a split island are
-  refused for now. Dog holes (one cylinder and a pattern) and the cut-out go into piece 1 only.
+  along the piece, numbered front to back then left to right. The cut-out (with its ledge) and the tool's opening are the forbidden
+  rectangles. Features on an island (#295) go on the whole piece (`first`, its front left
+  corner): the cut-out and the tool's opening cut every piece (`targets`); dog holes one grid over
+  the whole, per piece one cylinder and pattern (`<piece> dog hole(s)`, the names without a
+  piece when one) of the grid points `EDGE + DOG/2` clear of its inner edges; a side wing only
+  when every piece is the whole depth. On runs, dog holes and the cut-out go into piece 1 only.
   Tool station (`tool: benchtop`, `worktop::under`): an opening in piece 1 and, in the one
-  selected cabinet whose two sides (each square to the run) stand either side of it with its
-  middle within their depth, `<Name> Tool shelf` (18 mm) on `Tool batten L`/`R` (18 x 40),
+  selected cabinet whose two sides (each square to the way the cabinet faces, by its own
+  `toward`, #295) stand either side of it with its middle within their depth (battens along the
+  piece when the cabinet faces its end, `Under::across`); a cabinet lower than the top takes the
+  shelf as usual, carries the tool on its own top (no shelf or battens, bolt holes refused) when
+  the shelf would be at its top, and refuses one above it with the height to add or the Tool
+  height that fits; `<Name> Tool shelf` (18 mm) on `Tool batten L`/`R` (18 x 40),
   numeric like the rest, Birch plywood (`lib.rs` assigns it after the worktop's material). The
   cabinet's `Top` or `Rail front`/`Rail back` crossing the tool's space get the opening too
   (`worktop::crossing`; `lib.rs` cuts them in the cabinet's component with `inside`, the box

@@ -46,6 +46,12 @@ def at(name, x, y=0):
             {"command": "occurrence.move", "params": {"occurrence": f"{name}:1", "translate": [x, y, 0]}}]
 
 
+def turn(name, matrix):
+    """Turns and moves a cabinet made on the origin by a placement matrix (three rows)."""
+    return [{"command": "occurrence.ground", "params": {"occurrence": f"{name}:1", "grounded": False}},
+            {"command": "occurrence.move", "params": {"occurrence": f"{name}:1", "to_matrix": matrix}}]
+
+
 def row(entry, variants, step=750):
     """One cabinet per variant, side by side: A, B, C..."""
     steps = []
@@ -255,6 +261,18 @@ SHOTS = [
       lambda: run("cabinet", {"name": "C", "place": "auto", "top": "rails", "doors": 2, **BASE}), pick("K Side R"),
       lambda: run("cabinet", {"name": "A", "place": "auto", "top": "rails", "doors": 2, **BASE}), pick("K Top", "A Side L", "C Side R"),
       lambda: run("worktop", {"cutout": "plain", "cutout_x": 300, "cutout_y": 300})], cam([300, -300, 450], 2700)),
+    ("island-bench", "A mobile bench: two runs back to back, a cabinet across the end and a lower one for a table "
+                     "saw, under one oak top in two pieces with the saw's opening.",
+     [lambda: run("cabinet", {"name": "A", "drawers": 3, "handles": "pull"}),
+      lambda: run("cabinet", {"name": "S", "height": 600, "doors": 1, "handles": "knob"}), *at("S", 600),
+      lambda: run("cabinet", {"name": "C", "width": 1200, "doors": 2, "handles": "knob"}),
+      *turn("C", [-1, 0, 0, 300, 0, -1, 0, 560, 0, 0, 1, 0]),
+      lambda: run("cabinet", {"name": "E", "width": 1120, "doors": 2, "handles": "knob"}),
+      *turn("E", [0, -1, 0, 1180, 1, 0, 0, 280, 0, 0, 1, 0]),
+      pick("A Top", "S Top", "C Top", "E Top"),
+      lambda: run("worktop", {"layout": "island", "back_overhang": 40, "tool": "benchtop", "tool_x": 900,
+                              "tool_y": 300, "tool_width": 400, "tool_depth": 300, "tool_height": 158})],
+     cam([580, 280, 400], 3600, yaw=-0.55, pitch=0.6)),
     ("bench", "A bench top with a zone of dog holes and a rebated cut-out.",
      [lambda: run("cabinet", {"name": "A", "width": 1800, "height": 900, "doors": 2}), pick("A Top"),
       lambda: run("worktop", {"name": "Bench top", "material": "Birch plywood", "dog_holes": "zone", "zone_x": 100,

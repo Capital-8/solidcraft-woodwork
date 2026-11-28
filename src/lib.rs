@@ -1942,7 +1942,10 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             // must stand on the origin, unturned, as a room component normally does.
             let (mut summary, made) = component(built, &params, "Oak", run)?;
             // The tool's shelf and battens are plywood boards, whatever the worktop is.
-            if let Some(parts) = summary["tool"]["bodies"].as_array() {
+            if let Some(parts) = summary["tool"]["bodies"]
+                .as_array()
+                .filter(|b| !b.is_empty())
+            {
                 let parts: Vec<String> = parts
                     .iter()
                     .filter_map(|b| b.as_str())

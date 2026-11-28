@@ -1047,8 +1047,16 @@ An island top bigger than what you buy is split into pieces that fit. In oak (wo
 Woodwork settings' **Worktop stock depth** and **Worktop stock length**; in a sheet material (birch
 plywood, MDF, white melamine) the sheet size less the edge trim. Joints go on the cabinets' edges
 where they can, such as the line where two runs stand back to back, and at least 50 mm clear of
-a cut-out or a tool's opening. Dog holes, a cut-out, a tool and a side wing take an island top of
-one piece only for now.
+a cut-out or a tool's opening.
+
+![A mobile bench: two runs back to back, a cabinet across the end and a lower one for a table saw, under one oak top in two pieces with the saw's opening.](images/island-bench.png)
+
+*A mobile bench: two runs back to back, a cabinet across the end and a lower one for a table saw, under one oak top in two pieces with the saw's opening.*
+
+On an island, Dog holes, the cut-out and the tool are measured from the whole top's left end and
+front edge. The cut-out and the tool's opening go through whichever pieces they cover; dog holes
+go into every piece on one 96 mm grid, at least 70 mm from a joint. A side wing needs a top of
+one piece front to back.
 
 The worktop is a component of its own on the origin, grounded, with no parameters: it is measured
 from the cabinets as they stand. It does not follow when a cabinet changes; **run Worktop again**
@@ -1071,8 +1079,12 @@ round (`Worktop tool opening`), and the cabinet under it a shelf, `Worktop Tool 
 plywood between the sides' inner faces, from the back's front face to the sides' front edge, its
 top the tool's height under the worktop's surface. It rests on two 18 x 40 mm battens, `Worktop
 Tool batten L` and `R`, screwed to the sides under it. The opening must lie between the two sides
-of one cabinet (a corner cabinet does not count); a tool shorter than the worktop is thick, or so
-tall that the battens would be below the cabinet's bottom, is refused. The shelf and battens are
+of one cabinet (a corner cabinet does not count), whichever way that cabinet faces; a tool shorter
+than the worktop is thick, or so tall that the battens would be below the cabinet's bottom, is
+refused. Under an island, a cabinet lower than the top can take the tool: on a shelf inside it as
+above, or standing on the cabinet's own top panel when the Tool height is just right (no shelf
+then, and no bolt holes; a cabinet with top rails has nothing to stand it on and is refused); a tool that would stand above that top is refused, saying how much higher to make
+the cabinet or which Tool height stands it on the top. The shelf and battens are
 boards in the cut list (laid out on the sheets, not bought to length), and are made again with
 the worktop.
 

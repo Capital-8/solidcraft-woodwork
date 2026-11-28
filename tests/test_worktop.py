@@ -131,6 +131,45 @@ def test_worktop_stock_counts_a_wing_and_takes_the_setting(approval):
     assert (longer["length_mm"], longer["count"]) == (3600, 1), longer
 
 
+def test_a_table_saw_in_the_low_cabinet_of_an_island(approval):
+    # S (600 high) under the 758 mm surface: a saw 300 high on a shelf in it, its top cut too;
+    # then one 158 high standing on S's own top. The opening clears the back-to-back joint.
+    saw = {"layout": "island", "back_overhang": 40, "tool": "benchtop", "tool_x": 900, "tool_y": 300,
+           "tool_width": 400, "tool_depth": 300}
+    results = cli([*mobile_bench(approval), plugin(approval, "worktop", {**saw, "tool_height": 300}), MEASURE,
+                   pick("A Top", "S Top", "C Top", "E Top"),
+                   plugin(approval, "worktop", {**saw, "tool_height": 158, "dog_holes": "zone", "zone_x": 1300,
+                                                "zone_y": 100, "zone_length": 400, "zone_width": 1000}), MEASURE])
+    made, measure = results[11]["result"], results[12]
+    assert made["tool"]["cabinet"] == "S" and made["tool"]["cut"]["targets"] == ["S Top"], made["tool"]
+    box = boxes(measure)
+    # the shelf between S's sides, its top 458 up
+    assert box["Worktop Tool shelf"][5] == 458, box["Worktop Tool shelf"]
+    assert box["Worktop Tool shelf"][0] == 318 and box["Worktop Tool shelf"][3] == 882, box["Worktop Tool shelf"]
+    # the opening through the front piece only, the joint still on the back-to-back line
+    opening = 406 * 306 * 38
+    assert abs(volume(measure, "Worktop 1") - (1760 * 600 * 38 - opening)) < 10, volume(measure, "Worktop 1")
+    assert volume(measure, "Worktop 2") == 1760 * 600 * 38, volume(measure, "Worktop 2")
+    # on S's top: no shelf, and the dog holes in both pieces on one grid
+    made, box = results[-2]["result"], boxes(results[-1])
+    assert made["tool"]["bodies"] == [] and "Worktop Tool shelf" not in box, made["tool"]
+    holes = cylinders(results[-1], "Worktop 1") + cylinders(results[-1], "Worktop 2")
+    assert made["dog_holes"] == holes and holes > 0, (made["dog_holes"], holes)
+
+
+def test_a_tool_in_the_cabinet_turned_across_an_island(approval):
+    # E faces +X (x 900 to 1460, y -280 to 840): its shelf runs from its back's front face (x 918) to its front
+    # and between its sides (y -262 to 822); the battens lie along X, against those sides
+    tool = {"layout": "island", "back_overhang": 40, "tool": "benchtop", "tool_x": 1450, "tool_y": 600,
+            "tool_width": 300, "tool_depth": 400, "tool_height": 300, "stock_depth": 1200}
+    results = cli([*mobile_bench(approval), plugin(approval, "worktop", tool), MEASURE])
+    made, box = results[11]["result"], boxes(results[12])
+    assert made["tool"]["cabinet"] == "E" and made["tool"]["cut"]["targets"] == ["E Top"], made["tool"]
+    assert box["Worktop Tool shelf"][:2] == [918, -262] and box["Worktop Tool shelf"][3:5] == [1460, 822], box["Worktop Tool shelf"]
+    left, right = box["Worktop Tool batten L"], box["Worktop Tool batten R"]
+    assert left[4] - left[1] == 18 and right[4] - right[1] == 18 and left[3] - left[0] == 542, (left, right)
+
+
 def corner_kitchen(approval):
     """K in a left corner (walls at x = -450 and y = 450), C on its return, A right of it and
     B 600 further on, a gap. Then everything picked."""
