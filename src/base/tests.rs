@@ -788,3 +788,66 @@ fn a_timber_frames_blocks_are_doweled() {
         .collect();
     assert!(names.contains(&"B joint Frame front Block 1 screws"));
 }
+
+#[test]
+fn a_base_keeps_the_cabinets_overall_height() {
+    // #303: lower by the lift; a frame made again takes off the difference; No gives it back
+    let mut p = json!({"height": 900.0, "units": "mm"});
+    assert!(fitted(&mut p, 170.0, true));
+    assert_eq!(
+        (p["height"].clone(), p["base_lift"].clone()),
+        (json!(730.0), json!(170.0))
+    );
+    assert!(!fitted(&mut p, 170.0, true), "a run again changes nothing");
+    assert!(fitted(&mut p, 120.0, true));
+    assert_eq!(p["height"], 780.0);
+    assert!(fitted(&mut p, 120.0, false));
+    assert_eq!(p["height"], 900.0);
+    // in inches, and a height from a line
+    let mut p = json!({"height": 36.0, "units": "in"});
+    fitted(&mut p, 101.6, true);
+    assert_eq!(p["height"], 32.0);
+    let mut p = json!({"height": 900.0, "height_line": [{"id": "l1"}]});
+    fitted(&mut p, 100.0, true);
+    // a height from a line too, the fallback when the line cannot be read again
+    assert_eq!(
+        (p["height"].clone(), p["base_lift"].clone()),
+        (json!(800.0), json!(100.0))
+    );
+    // by default on feet or a riser, not on casters; the lift as `build` makes it
+    assert!(keeps_height(&json!({"under": "feet"})) && !keeps_height(&json!({})));
+    assert!(!keeps_height(
+        &json!({"under": "none", "keep_height": "no"})
+    ));
+    let plans = [[0.0, 0.0, 600.0, 560.0]];
+    for p in [
+        json!({}),
+        json!({"under": "none", "frame_height": 100}),
+        json!({"under": "feet", "caster_height": 80, "frame_material": "timber"}),
+    ] {
+        assert_eq!(
+            json!(lift(&p).unwrap()),
+            build(&p, &plans).unwrap().1["lift"],
+            "{p}"
+        );
+    }
+}
+
+#[test]
+fn a_worktop_over_a_cabinet_is_taken_off_its_height_too() {
+    let worktops = vec![
+        (
+            "Top".to_string(),
+            json!({"thickness": 40}),
+            vec!["A".to_string()],
+        ),
+        (
+            "Inch".to_string(),
+            json!({"thickness": 1.5, "units": "in"}),
+            vec!["B".to_string()],
+        ),
+    ];
+    assert_eq!(worktop_on("A", &worktops), 40.0);
+    assert!((worktop_on("B", &worktops) - 38.1).abs() < 1e-9);
+    assert_eq!(worktop_on("C", &worktops), 0.0);
+}

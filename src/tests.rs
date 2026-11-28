@@ -1398,3 +1398,55 @@ fn a_base_may_not_share_its_parameters_prefix_with_another_component() {
         "{err}"
     );
 }
+
+#[test]
+fn height_from_a_line_on_a_base_is_the_line_less_the_lift() {
+    // #293: 1200 mm line, dimension `Run`, a cabinet lowered 101.6 mm (4 in) for its base
+    let sketch = json!({
+        "name": "Wall line",
+        "curves": [{"id": "l1", "type": "line", "start": "l1.start", "end": "l1.end"}],
+        "points": [{"id": "l1.start", "world": [0.0, 0.0, 0.0]}, {"id": "l1.end", "world": [1200.0, 0.0, 0.0]}],
+        "constraints": [{"type": "length", "l": 0, "param": "Run"}],
+    });
+    let mut run = |_: &str, _: Value| Ok(sketch.clone());
+    let design = json!({"params": [], "sketches": [{"id": 1}, {"id": 2}]});
+    let line = json!([{"type": "external_sketch_curve", "sketch": 1, "id": "l1"}]);
+    let tall = json!([{"type": "external_sketch_curve", "sketch": 2, "id": "l1"}]);
+    for (units, height) in [("mm", 1098.4), ("in", 43.244094)] {
+        let mut p = json!({"units": units, "line": line, "height_line": tall, "base_lift": 101.6});
+        along_line(&mut p, &design, &mut run).unwrap();
+        assert_eq!(p["height"], json!(height), "{units}");
+        assert_eq!(p["_line"]["height"], "Run - 101.6 mm", "{units}");
+    }
+}
+
+#[test]
+fn apply_settings_gives_a_cabinet_off_its_base_its_height_back() {
+    // #303: A was lowered 100 mm for Bench, which is gone: built again 100 mm taller, no lift
+    let mut called = Vec::new();
+    {
+        let mut inner = on_bench(false, &mut called);
+        let mut run = |command: &str, args: Value| match command {
+            "component.metadata" if args["component"] == "A" => {
+                Ok(json!({"metadata": {edit::KEY: {"entry": "cabinet",
+                    "params": {"name": "A", "doors": 1, "height": 800, "base_lift": 100},
+                    "link": {"to": "Bench", "place": "base"}}}}))
+            }
+            _ => inner(command, args),
+        };
+        let _ = execute(
+            "rebuild",
+            &json!({"selection": [], "with": "made"}),
+            &mut run,
+        );
+    }
+    let made = called.iter().find(|(c, a)| {
+        c == "component.metadata.set" && a["values"][edit::KEY]["params"]["name"] == "A"
+    });
+    let params = &made.expect("A built again").1["values"][edit::KEY]["params"];
+    assert_eq!(
+        (params["height"].clone(), params["base_lift"].clone()),
+        (json!(900.0), json!(0.0)),
+        "{params}"
+    );
+}

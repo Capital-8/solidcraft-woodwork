@@ -25,3 +25,15 @@ Mobile base (`base`, `bolts`), screws, and the removed Frame function. The full 
   `_screws`, `_pocket_screws`, ...); `lib.rs` passes the design's as `_existing`, so a base made
   again changes them instead of adding them, and leaves `_existing` out of the base's file. The
   cut list counts a base's fasteners from its `Frame front` as a cabinet's from its `Side L`.
+- Keep overall height (#303, #293; `keep_height`, `base::keeps_height`: yes by default on feet
+  or a riser, no on casters, the dialog's default by `x-solidcraft-defaults` on `under`): in the
+  same rebuild as the plinth's (#281), `base::fitted` lowers each cabinet's height by the lift
+  (`base::lift`, the same as `build`'s summary) plus the thickness of a worktop that remembers it
+  (`base::worktop_on`), and notes it as `base_lift` (mm) in its params, so a base made again
+  takes off only the difference and one run with No gives it back; no rebuild when it is the
+  same; a line cabinet's numeric height too, the fallback when its line cannot be read. Height
+  from line reads the line less `base_lift` (`along_line`, the expression `<dim> - <lift> mm`),
+  so Edit and Apply settings keep it. A cabinet whose base is gone (`reached_base` none) gets its
+  height back in Apply settings and Edit (`fitted` with lift 0). The worktops over the cabinets
+  are made again at the end, kept height or not (`execute("worktop")` with their remembered
+  values, nothing picked).

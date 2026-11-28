@@ -928,6 +928,15 @@ stands them on it:
   does not give it back). A cabinet placed
   against another is held to it, so it goes up with it: pick the run's first cabinet too. One
   that would not end on the frame (held to a cabinet that is not picked) is refused, by name.
+- **Keep overall height** (Yes by default on Feet or None, No on Casters): each cabinet is built
+  again lower by what the base lifts it, so its top stays where it was: a 900 mm cabinet on a
+  100 mm riser becomes 800 mm with its top still at 900, ready for the worktop. Edit and Apply
+  settings keep it so, a base made again with another height takes off the difference, and run
+  again with No the cabinets get their height back, as does a cabinet whose base was deleted, at
+  its next Apply settings or Edit. A cabinet with **Height from line** reads the
+  line as floor to top: its height is the line less the lift, and follows the line's dimension.
+  Under a worktop, the box is lower by the worktop's thickness too and the worktop is made again
+  on it, so the height you typed is the finished height (worktop + base + box).
 - **Made again:** run Base with the same **Name** to make it again, for example after a
   cabinet got wider or with another frame height. With nothing picked it takes the cabinets it
   remembers, and they go up or down to the new frame's top.

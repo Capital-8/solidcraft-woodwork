@@ -235,13 +235,16 @@ fn apply(
             continue;
         };
         let entry = entry.to_string();
-        let (_, base) = edit::merge(ours, &json!({}), &design)?;
+        let (_, mut base) = edit::merge(ours, &json!({}), &design)?;
+        // off the base it was lowered for (#303): its own height back
+        let left = on_base.is_none() && base::fitted(&mut base, 0.0, false);
         match settings {
             false => todo.push((name, about, entry, base, vec![])),
             true => match settings::apply(&entry, &base, stored, on_base.is_some()) {
                 Some((params, changed)) => todo.push((name, about, entry, params, changed)),
                 // along a line: built again all the same, to read the line again
                 None if along(&base) => todo.push((name, about, entry, base, vec!["line".into()])),
+                None if left => todo.push((name, about, entry, base, vec!["height".into()])),
                 None => skipped.push(json!({"cabinet": name, "why": "already has these settings"})),
             },
         }
@@ -1083,10 +1086,18 @@ fn along_line(
             )?;
             params["sizing"] = json!("outside");
         }
-        params[key] = json!((length / scale * 1e6).round() / 1e6);
+        // on a base that keeps the overall height, the line is floor to top (#293)
+        let lift = match key {
+            "height" => params["base_lift"].as_f64().unwrap_or(0.0),
+            _ => 0.0,
+        };
+        params[key] = json!(((length - lift) / scale * 1e6).round() / 1e6);
         match follow(dimension, sketch, design, run)? {
             Some(name) => {
-                params["_line"][key] = json!(name);
+                params["_line"][key] = json!(match lift > 0.0 {
+                    true => format!("{name} - {lift} mm"),
+                    false => name.clone(),
+                });
                 said.push(format!("{key} follows {name}"));
             }
             None => said.push(format!("{key} read from the line")),
@@ -1412,6 +1423,10 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             depth_line_or_drawers(&params)?;
             let tree = run("component.list", json!({}))?;
             let base = reached_base(&about, &tree, run);
+            // off the base it was lowered for (#303): its own height back
+            if base.is_none() {
+                base::fitted(&mut params, 0.0, false);
+            }
             let mut summary = rebuild(
                 &name, &about, &entry, &params, &design, &measure, false, run,
             )?;
@@ -1597,6 +1612,30 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             // On the frame, not on a plinth (#281): a cabinet made with one (board, notch, legs
             // or casters) is built again with Plinth No first, as Edit would, so its bottom
             // rests on the frame and gets the screws. Remembered, so Apply settings keeps it so.
+            // Keep height (#303) builds it again lower by the base's lift, in the same rebuild.
+            let (lift, keep) = (base::lift(&params)?, base::keeps_height(&params));
+            // The worktops over these cabinets (#303): kept at their height, a cabinet under one
+            // is lower by its thickness too, and the worktop is made again on the new tops.
+            // (made again also without keeping the height: the cabinets under them move)
+            let mut worktops: Vec<(String, Value, Vec<String>)> = Vec::new();
+            {
+                let tree = run("component.list", json!({}))?;
+                for c in tree["components"].as_array().into_iter().flatten() {
+                    let Some(other) = c["name"]
+                        .as_str()
+                        .filter(|n| !cabinets.iter().any(|c| c == n))
+                    else {
+                        continue;
+                    };
+                    let about = run("component.metadata", json!({"component": other}))?;
+                    let ours = &about["metadata"][edit::KEY];
+                    if ours["entry"] == "worktop" {
+                        let all = ours["cabinets"].as_array().into_iter().flatten();
+                        let under = all.filter_map(|c| c.as_str().map(String::from)).collect();
+                        worktops.push((other.to_string(), ours["params"].clone(), under));
+                    }
+                }
+            }
             let mut dropped = false;
             for cabinet in &cabinets {
                 let about = run("component.metadata", json!({"component": cabinet}))?;
@@ -1612,7 +1651,10 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                     json!({"bodies": false, "timeline": false}),
                 )?;
                 let (_, mut plain) = edit::merge(ours, &json!({}), &design)?;
-                if plain["plinth"].as_f64().unwrap_or(0.0) <= 0.0 {
+                // and kept at its overall height (#303): lower by the lift
+                let top = base::worktop_on(cabinet, &worktops);
+                let fitted = base::fitted(&mut plain, lift + top, keep);
+                if plain["plinth"].as_f64().unwrap_or(0.0) <= 0.0 && !fitted {
                     continue;
                 }
                 plain["plinth"] = json!(0);
@@ -1771,6 +1813,15 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             )?;
             summary["cabinets"] = json!(cabinets);
             summary["raised"] = Value::Object(raised);
+            for (worktop, remembered, under) in &worktops {
+                if under.iter().any(|c| cabinets.contains(c)) {
+                    let mut again = remembered.clone();
+                    again["name"] = json!(worktop);
+                    again["selection"] = json!([]);
+                    run("select.clear", json!({}))?;
+                    execute("worktop", &again, run)?;
+                }
+            }
             Ok(summary)
         }
         "worktop" => {

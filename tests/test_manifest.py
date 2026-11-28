@@ -74,12 +74,13 @@ def test_choices_have_titles(approval):
                 controller = schema["properties"][leaf["field"]]
                 values = [leaf["eq"]] if "eq" in leaf else leaf["in"]
                 assert leaf["field"] != name and all(fits(controller, v) for v in values), (at, leaf)
-            # A conditional default (0.46): a size's inch default when Units is Inches, or a
-            # corner cabinet's when Shape is a corner, until the field is changed. Each rule a
-            # sound condition over sibling fields, and a value the field can have.
+            # A conditional default (0.46): a size's inch default when Units is Inches, a corner
+            # cabinet's when Shape is a corner, or a base's Keep overall height by Under the
+            # frame, until the field is changed. Each rule a sound condition over sibling fields,
+            # and a value the field can have.
             for rule in field.get("x-solidcraft-defaults", []):
                 for leaf, _ in conditions(rule["when"]):
-                    assert leaf["field"] in ("units", "shape") and leaf["field"] in schema["properties"], (at, rule)
+                    assert leaf["field"] in ("units", "shape", "under") and leaf["field"] in schema["properties"], (at, rule)
                 assert fits(field, rule["value"]), (at, rule)
             # Its description is the field's hover tooltip: every field explains itself.
             assert field.get("description", "").strip(), at
@@ -105,7 +106,7 @@ def test_choices_have_titles(approval):
             assert field["default"] in values, at
             for o in options:
                 assert set(o) <= {"const", "title", "description"} and isinstance(o["const"], str) and o.get("title", o["const"]), at
-    assert choices == 76, choices
+    assert choices == 77, choices
     # SolidCraft 0.45 refuses a manifest over 64 KiB; the package carries it without white space.
     packed = (PKG / "plugin.json").read_bytes()
     assert json.loads(packed) == manifest and len(packed) < 64 * 1024, len(packed)

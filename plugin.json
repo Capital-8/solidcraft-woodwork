@@ -104,11 +104,12 @@
         "slots": [{ "kind": "menu", "name": "Base" }, { "kind": "ribbon", "name": "Base" }],
         "input_schema": {
           "type": "object", "x-solidcraft-icon": "icons/base.svg",
-          "required": ["selection", "under", "caster_height", "setback", "setback_left", "setback_right", "kick", "kick_thickness", "frame_material", "timber_thickness", "timber_width", "frame_height", "thickness", "material", "stiffener_spacing", "name"],
+          "required": ["selection", "under", "caster_height", "keep_height", "setback", "setback_left", "setback_right", "kick", "kick_thickness", "frame_material", "timber_thickness", "timber_width", "frame_height", "thickness", "material", "stiffener_spacing", "name"],
           "properties": {
             "selection": { "type": "array", "title": "Selected cabinets", "description": "A board of each cabinet on the base; none: the cabinets this base stands under." },
             "under": { "type": "string", "title": "Under the frame", "description": "What the frame stands on.", "default": "casters", "oneOf": [{"const": "casters", "title": "Casters"}, {"const": "feet", "title": "Feet", "description": "Adjustable feet in the casters' places."}, {"const": "none", "title": "None", "description": "A riser: the frame stands on the floor."}] },
             "caster_height": { "type": "number", "title": "Caster or foot height (mm)", "description": "From the floor to the frame's underside.", "default": 100, "minimum": 50, "maximum": 300, "x-solidcraft-visible-when": {"field": "under", "in": ["casters", "feet"]} },
+            "keep_height": { "type": "string", "title": "Keep overall height", "description": "Yes makes each cabinet lower by the base's lift, so its top stays where it was.", "default": "yes", "x-solidcraft-defaults": [{"when": {"field": "under", "eq": "casters"}, "value": "no"}], "oneOf": [{"const": "yes", "title": "Yes"}, {"const": "no", "title": "No"}] },
             "setback": { "type": "number", "title": "Front set-back (mm)", "description": "How far the frame stands back from the fronts: the toe recess, 50 to 75 mm. 0 is flush.", "default": 0, "minimum": 0, "maximum": 300 },
             "setback_left": { "type": "number", "title": "Left end set-back (mm)", "description": "How far the frame stands back from the run's left end. 0 at a wall.", "default": 0, "minimum": 0, "maximum": 300 },
             "setback_right": { "type": "number", "title": "Right end set-back (mm)", "description": "The same at the right end.", "default": 0, "minimum": 0, "maximum": 300 },

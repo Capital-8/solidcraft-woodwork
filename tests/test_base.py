@@ -493,3 +493,65 @@ def test_the_frame_is_joined_and_counted(approval):
     # the four end joints by pocket screws, the eight block joints by dowels
     assert timber.get("Pocket screw, 32 mm") == 8 and "Screw, 4 x 50 mm" not in timber, timber
     assert sum(q for item, q in timber.items() if item.startswith("Dowel,")) == 16, timber
+
+
+def test_a_base_keeps_the_overall_height(approval):
+    # #303: A, 900 tall, on a riser 100 mm high (Keep overall height, the default off casters):
+    # its top stays at 900, the cabinet now 800; so after Apply settings, and a run again with a
+    # 150 mm frame keeps it there (750). On casters, No by default: the top goes up.
+    results = designed(approval, NONE, [
+        plugin(approval, "cabinet", {"name": "A", "width": 600, "height": 900, "shelves": 0, "doors": 0}),
+        pick("A Side L"), plugin(approval, "base", {"name": "Bench", "under": "none", "frame_height": 100}),
+        MEASURE, plugin(approval, "rebuild", {}), MEASURE,
+        pick(), plugin(approval, "base", {"name": "Bench", "under": "none", "frame_height": 150}), MEASURE,
+        plugin(approval, "cabinet", {"name": "B", "width": 600, "height": 900, "shelves": 0, "doors": 0}),
+        pick("B Side L"), plugin(approval, "base", {"name": "Cart"}), MEASURE])
+    for i, low in ((3, 100), (5, 100), (8, 150)):
+        side = boxes(results[i])["A Side L"]
+        assert side[2] == low and side[5] == 900, (i, side)
+    assert boxes(results[12])["B Side L"][5] == 1070, boxes(results[12])["B Side L"]
+
+
+def test_height_from_a_line_on_a_base_is_floor_to_top(approval):
+    # #293: Height from a 900 mm line, then a riser 100 mm high: the top at 900 (the cabinet 800,
+    # its height the line less 100), after Apply settings too, and the line made 1000 takes it
+    # to 1000.
+    along = {"place": "line", "line": [{"type": "external_sketch_curve", "sketch": 1, "id": "l1"}],
+             "height_line": [{"type": "external_sketch_curve", "sketch": 2, "id": "l1"}], "depth": 400}
+    results = designed(approval, NONE, [
+        {"command": "sketch.create", "params": {"plane": "XY", "name": "Floor"}},
+        {"command": "sketch.line", "params": {"points": [[200, 500], [1400, 500]]}},
+        {"command": "sketch.finish", "params": {}},
+        {"command": "sketch.create", "params": {"plane": "XY", "name": "Top"}},
+        {"command": "sketch.line", "params": {"points": [[0, 2000], [900, 2000]]}},
+        {"command": "sketch.dimension", "params": {"entities": ["l1"], "value": "900 mm"}},
+        {"command": "sketch.finish", "params": {}},
+        plugin(approval, "cabinet", {**along, "name": "A", "width": 600, "shelves": 0, "doors": 0}),
+        pick("A Side L"), plugin(approval, "base", {"name": "Bench", "under": "none", "frame_height": 100}),
+        MEASURE, plugin(approval, "rebuild", {}), MEASURE,
+        {"command": "parameters.change", "params": {"name": "Top_l1", "expression": "1000 mm"}},
+        MEASURE])
+    for i, top in ((10, 900), (12, 900), (14, 1000)):
+        side = boxes(results[i])["A Side L"]
+        assert side[2] == 100 and side[5] == top, (i, side)
+
+
+def test_keeping_the_height_counts_the_worktop(approval):
+    # #303: A, 900 tall, under a 38 mm worktop, then a 100 mm riser keeping the overall height:
+    # the box is lower by the lift and the worktop's thickness (762), and the worktop is made
+    # again on it, its top at 900, as typed for the finished height. Run again with No, both go
+    # back up.
+    results = designed(approval, NONE, [
+        plugin(approval, "cabinet", {"name": "A", "width": 600, "height": 900, "shelves": 0, "doors": 0}),
+        pick("A Side L"), plugin(approval, "worktop", {"front_overhang": 0}),
+        pick("A Side L"), plugin(approval, "base", {"name": "Bench", "under": "none", "frame_height": 100}),
+        MEASURE,
+        pick(), plugin(approval, "base", {"name": "Bench", "under": "none", "frame_height": 100, "keep_height": "no"}),
+        MEASURE])
+    box = boxes(results[5])
+    top = box["Worktop"]
+    assert box["A Side L"][2] == 100 and box["A Side L"][5] == 862, box["A Side L"]
+    assert top[2] == 862 and top[5] == 900, top
+    # run again with No: A gets its 900 back, its top at 1000, and the worktop goes up onto it
+    box = boxes(results[8])
+    assert box["A Side L"][5] == 1000 and box["Worktop"][2] == 1000, (box["A Side L"], box["Worktop"])

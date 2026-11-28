@@ -102,6 +102,60 @@ pub fn kick_material<'a>(measure: &'a Value, first: &str) -> Option<&'a str> {
     })
 }
 
+/// How high the base lifts its cabinets, in mm: the casters' or feet's height (none for a
+/// riser) and the frame's. The same as `build`'s summary `lift`, without the cabinets.
+pub fn lift(p: &Value) -> Result<f64, String> {
+    let caster = match p["under"].as_str() {
+        Some("none") => 0.0,
+        _ => p["caster_height"].as_f64().unwrap_or(100.0),
+    };
+    let h = match timber(p)? {
+        Some((_, w)) => w,
+        None => p["frame_height"].as_f64().unwrap_or(70.0),
+    };
+    Ok(caster + h)
+}
+
+/// Whether the base keeps its cabinets' overall height (#303): `keep_height`, by default yes on
+/// feet or a riser and no on casters.
+pub fn keeps_height(p: &Value) -> bool {
+    match p["keep_height"].as_str() {
+        Some(keep) => keep == "yes",
+        None => p["under"] == "feet" || p["under"] == "none",
+    }
+}
+
+/// The thickness in mm of the worktop over `cabinet`, of `worktops` (each its name, remembered
+/// values and the cabinets it stands on), 0 with none (#303).
+pub fn worktop_on(cabinet: &str, worktops: &[(String, Value, Vec<String>)]) -> f64 {
+    (worktops.iter())
+        .find(|w| w.2.iter().any(|c| c == cabinet))
+        .map_or(0.0, |(_, p, _)| {
+            let unit = if p["units"] == "in" { 25.4 } else { 1.0 };
+            p["thickness"].as_f64().unwrap_or(38.0 / unit) * unit
+        })
+}
+
+/// A cabinet's remembered values `params` (`edit::merge`'s) made fit a base that lifts by
+/// `lift` mm (#303): with `keep` its overall height stays, so its height is lower by the lift;
+/// without (or off its base: `lift` 0), it gets its own height back. `base_lift` (mm) notes what
+/// was taken off, so a frame made again takes off the difference; a cabinet with Height from
+/// line reads the line less it (`lib.rs` `along_line`, #293). False when nothing changes.
+pub fn fitted(params: &mut Value, lift: f64, keep: bool) -> bool {
+    let was = params["base_lift"].as_f64().unwrap_or(0.0);
+    let now = if keep { lift } else { 0.0 };
+    if (was - now).abs() < 1e-6 {
+        return false;
+    }
+    // a height from a line too: the line read again overrides it, and one that cannot be read
+    // keeps this
+    let unit = if params["units"] == "in" { 25.4 } else { 1.0 };
+    let height = params["height"].as_f64().unwrap_or(0.0) + (was - now) / unit;
+    params["height"] = json!((height * 1e6).round() / 1e6);
+    params["base_lift"] = json!(now);
+    true
+}
+
 /// Whether a body is a base's caster block, `<Name> Block <n>`.
 pub fn is_block(name: &str) -> bool {
     name.rsplit_once(" Block ")
