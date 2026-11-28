@@ -58,7 +58,7 @@ component can hold its cabinets.
 | **Mode** | **Auto** (the default) goes by what is picked: a door, drawer front, shelf, divider or drawer part of a cabinet changes that cabinet, as Edit picked (see [Edit a cabinet](#edit-a-cabinet)); a side, top, bottom or back makes a new cabinet next to it (with Match selected and Place as usual); nothing picked, a new cabinet. Mode's hint says which ("Auto: editing Cabinet 2 (a door is picked)"); pick another part to switch. **New cabinet** and **Edit picked** do that whatever is picked. |
 | **Units** | The sizes in the dialog in mm or inches. Inches puts inch sizes in the fields you have not changed. |
 | **Width, Height, Depth, Panel thickness** | The outside sizes. Height includes the plinth. |
-| **Back**, **Back thickness** (Woodwork settings) | In a groove, overlaid on the rear edges, or none. |
+| **Back**, **Back thickness** (Woodwork settings) | In a groove (12 mm from the rear), in a rabbet (a step cut along the rear edges of the sides, bottom and top, the back flush with the rear: see below), overlaid on the rear edges, or none. |
 | **Wall mount** (the cleat's height and thickness in Woodwork settings) | How the cabinet hangs on the wall: none, a French cleat, a hanging rail or a steel rail. See [Wall mount](#wall-mount). |
 | **Top** | A full top board, or top rails for a cabinet under a worktop: see [Top](#top). Auto (the default) gives a floor cabinet top rails, one with a wall mount a full top. |
 | **Dividers** | Vertical dividers, splitting the inside into equal compartments, each with the same shelves. |
@@ -485,6 +485,15 @@ With a cleat or a hanging rail the back stands in front of it: in a groove, the 
 board's thickness from the rear instead of 12 mm; with no back, the shelves stop in front of
 it. Shelves, dividers and drawer boxes follow. An overlaid back would hold the cabinet off the
 wall, so a cleat or a hanging rail needs a back in a groove or none; a steel rail takes any back.
+A back in a rabbet would stand where the board is, so it is refused with them too.
+
+### Back in a rabbet
+
+**Back** In a rabbet cuts a step, `Name Back rabbet`, along the rear edge of each side, the bottom and the top: as wide as the back's thickness and as deep as a groove would be (half the panel, 10 mm at the most). The back sits in it, flush with the rear edges of the sides, and the shelves stop at its front face. With **Top rails** there is no top: the rabbet runs in the sides and the bottom, and the back goes up to the sides' tops.
+
+![A cabinet cut through: the back in a rabbet along the rear edge of the bottom and top, flush with the rear.](images/back-rabbet.png)
+
+*A cabinet cut through: the back in a rabbet along the rear edge of the bottom and top, flush with the rear.*
 
 ## Corner cabinets
 

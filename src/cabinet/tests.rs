@@ -1069,6 +1069,45 @@ fn no_wall_mount_is_as_before() {
 }
 
 #[test]
+fn a_back_in_a_rabbet_is_flush_with_the_rear_and_cut_into_the_sides_and_bottom() {
+    // #288: the back's own volume cut out of the carcass, open to the rear (a millimetre past
+    // it), the shelves stopping at the back's front face; sides keep the full depth
+    let (commands, _) = build(&json!({"back": "rabbet", "top": "full"})).unwrap();
+    let rabbet = named(&commands, "Cabinet Back rabbet");
+    let back = named(&commands, "Cabinet Back");
+    assert_eq!(rabbet["corner"], back["corner"]);
+    assert_eq!(
+        back["corner"][1],
+        "Cabinet_depth - Cabinet_back_thickness - Cabinet_depth/2"
+    );
+    assert_eq!(rabbet["width"], "Cabinet_back_thickness + 1 mm");
+    assert_eq!(back["width"], "Cabinet_back_thickness");
+    assert!(rabbet["targets"]
+        .as_array()
+        .unwrap()
+        .contains(&json!("Cabinet Top")));
+    assert!(!has(&commands, "Cabinet Back groove"));
+    let side = named(&commands, "Cabinet Side L");
+    assert_eq!(side["width"], "Cabinet_depth");
+    // with top rails the back runs up to the sides' tops and no top is cut
+    let (commands, _) = build(&json!({"back": "rabbet", "top": "rails"})).unwrap();
+    let rabbet = named(&commands, "Cabinet Back rabbet");
+    assert!(!rabbet["targets"]
+        .as_array()
+        .unwrap()
+        .contains(&json!("Cabinet Top")));
+    assert!(named(&commands, "Cabinet Back")["height"]
+        .as_str()
+        .unwrap()
+        .ends_with("+ min(Cabinet_thickness/2, 10 mm) + Cabinet_thickness"));
+    // not behind a wall mount board, which would stand where the back is
+    for mount in ["cleat", "rail"] {
+        let error = build(&json!({"wall_mount": mount, "back": "rabbet"})).unwrap_err();
+        assert!(error.contains("groove or none"), "{error}");
+    }
+}
+
+#[test]
 fn a_wall_mount_board_is_refused_behind_an_overlaid_back() {
     for mount in ["cleat", "rail"] {
         let p = json!({"wall_mount": mount, "back": "overlay"});

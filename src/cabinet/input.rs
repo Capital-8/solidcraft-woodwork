@@ -222,8 +222,8 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         "the plinth set-back must be 0 up to the depth less a panel thickness",
     )?;
     check(
-        matches!(back, "none" | "overlay" | "groove"),
-        "back must be none, overlay or groove",
+        matches!(back, "none" | "overlay" | "groove" | "rabbet"),
+        "back must be none, overlay, groove or rabbet",
     )?;
     check(
         w <= 5000.0 && h <= 5000.0 && d <= 5000.0,
@@ -234,7 +234,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     let (wall_mount, mount_t, mount_h) = crate::fittings::wall_mount(kit, p, t, between)?;
     // An overlaid back would hold the cabinet off the wall by its thickness.
     check(
-        mount_t == 0.0 || back != "overlay",
+        mount_t == 0.0 || !matches!(back, "overlay" | "rabbet"),
         "a wall mount board needs a back in a groove or none",
     )?;
 
@@ -451,7 +451,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         "too low for shelf pin holes",
     )?;
     let shelf_d = match back {
-        "overlay" => d - bt,
+        "overlay" | "rabbet" => d - bt,
         // in front of a mount board, the back moves forward by its thickness
         "groove" if mount_t > 0.0 => d - mount_t - bt,
         "groove" => d - GROOVE_INSET - bt,

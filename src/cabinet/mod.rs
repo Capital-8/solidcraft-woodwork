@@ -190,6 +190,8 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
     let inset = emount.as_ref().map_or(mm(GROOVE_INSET), |m| m[0].clone());
     let (eside_d, eshelf_d) = match (back, &emount) {
         ("overlay", _) => (format!("({ed} - {ebt})"), format!("({ed} - {ebt})")),
+        // a back in a rabbet (#288) is flush with the sides' rear edges: they run the full depth
+        ("rabbet", _) => (ed.clone(), format!("({ed} - {ebt})")),
         ("groove", _) => (ed.clone(), format!("({ed} - {inset} - {ebt})")),
         (_, Some([tm, _])) => (ed.clone(), format!("({ed} - {tm})")),
         _ => (ed.clone(), ed.clone()),
@@ -617,6 +619,31 @@ impl Cabinet<'_> {
                 let size = [size[0].as_str(), &size[1], &size[2]];
                 panel("Back groove", corner, size, true);
                 panel("Back", corner, size, false);
+            }
+            "rabbet" => {
+                // Rabbets along the rear edge of the sides and bottom (and the top): the
+                // back's own volume, as a groove's, but open to the rear and flush with it
+                // (the cut a millimetre past it). With top rails the back runs up to the
+                // sides' tops and the rabbet is in the sides and bottom only (#288).
+                let g = format!("min({et}/2, {})", mm(10.0));
+                let up = match input.rails {
+                    true => format!("{ech} + {g} + {et}"),
+                    false => format!("{ech} + 2*{g}"),
+                };
+                let corner = [
+                    format!("{et} - {g}"),
+                    format!("{ed} - {ebt}"),
+                    format!("{bottom_top} - {g}"),
+                ];
+                let corner = [corner[0].as_str(), &corner[1], &corner[2]];
+                let wide = format!("{eiw} + 2*{g}");
+                panel(
+                    "Back rabbet",
+                    corner,
+                    [&wide, &format!("{ebt} + {}", mm(1.0)), &up],
+                    true,
+                );
+                panel("Back", corner, [&wide, ebt, &up], false);
             }
             _ => {}
         }
