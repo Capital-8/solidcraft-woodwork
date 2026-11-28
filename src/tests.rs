@@ -1275,3 +1275,35 @@ fn the_hardware_definitions_are_hidden_where_they_are_made() {
     let hinge = json!({"name": hardware::HINGE});
     assert!(hidden(json!([{"name": "Untitled"}, home, hinge])).is_empty());
 }
+
+#[test]
+fn mobile_base_builds_a_cabinet_with_a_plinth_again_without_it() {
+    // #281: A remembered with a plinth is built again with plinth 0 before it is lifted; with
+    // none it is left as it is
+    for (plinth, rebuilt) in [(100, true), (0, false)] {
+        let mut called = Vec::new();
+        {
+            let mut inner = on_bench(true, &mut called);
+            let mut run = |command: &str, args: Value| match command {
+                "component.metadata" if args["component"] == "A" => {
+                    Ok(json!({"metadata": {edit::KEY: {"entry": "cabinet",
+                        "params": {"name": "A", "doors": 1, "plinth": plinth},
+                        "link": {"to": "Bench", "place": "base"}}}}))
+                }
+                _ => inner(command, args),
+            };
+            let _ = execute("base", &json!({"name": "Bench"}), &mut run);
+        }
+        let deleted = called
+            .iter()
+            .any(|(c, a)| c == "component.delete" && a["component"] == "A");
+        assert_eq!(deleted, rebuilt, "plinth {plinth}");
+        let remembered = called.iter().find(|(c, a)| {
+            c == "component.metadata.set" && a["values"][edit::KEY]["params"]["name"] == "A"
+        });
+        if rebuilt {
+            let params = &remembered.expect("A remembered").1["values"][edit::KEY]["params"];
+            assert_eq!(params["plinth"], 0, "{params}");
+        }
+    }
+}
