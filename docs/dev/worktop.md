@@ -3,7 +3,11 @@
 Worktop over selected cabinets, and boards bought to length.
 
 - A board is a worktop, bought to length and not laid out on sheets, when its name contains
-  `Worktop` (`cutlist::worktop`), at its world box (`cutlist::turned` leaves it out, so a
+  `Worktop` (`cutlist::worktop`) and its material is not one of `material::SHEETS` (#295: a
+  plywood, MDF or melamine worktop is laid out and priced like a board); `worktop_stock` counts
+  the stock lengths (`cutlist::stock_count`, first fit decreasing with the kerf, wings too, each piece
+  `along_stock` of `_stock_depth`; `_stock_length`/`_stock_depth` from the settings, which `lib.rs`
+  passes; not in the PDF), at its world box (`cutlist::turned` leaves it out, so a
   mitred or cut-out piece is not measured by mesh). A worktop named otherwise is a board, and
   so is a name with ` Tool ` in it (the tool station's shelf and battens).
 - A worktop (`worktop`) is numeric: measured from the cabinets' Side L, Side R, Back and Back
@@ -25,7 +29,7 @@ Worktop over selected cabinets, and boards bought to length.
   `joint` hidden. The runs path is unchanged; its three refusals say "or choose Layout: Island or bench". Split (#295, `worktop::split`, `joints`): the island
   piece into pieces at most `[length, depth]`: `stock_length`/`stock_depth` (Woodwork settings
   `worktop_stock_length` 3000, `worktop_stock_depth` 610, `To::Worktop`) for worktop stock, or
-  for a `SHEET_MATERIALS` top `_sheet` (the cut list's sheet less twice its trim, set by `lib.rs`
+  for a `material::SHEETS` top `_sheet` (the cut list's sheet less twice its trim, set by `lib.rs`
   each run after any remembered values); joints on `Island::edges` (the cabinets' boxes) from half
   the stock on, else at the stock's reach, clear of forbidden stretches (`CLEAR` 50 mm); strips
   along the piece, numbered front to back then left to right. Features on a split island are

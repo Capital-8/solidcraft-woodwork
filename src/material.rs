@@ -25,6 +25,10 @@ const GLASS_OPACITY: f64 = 0.3;
 /// section, not on sheets, and See-through boards leaves it alone.
 pub const TIMBER: (&str, f64, (&str, &str)) = ("Softwood timber", 0.5, ("color", "#d8b47a"));
 
+/// The materials of `BOARDS` that come in sheets: a worktop in one is laid out on sheets in the
+/// cut list and split to fit one (#295); in any other (oak) it is worktop stock, bought to length.
+pub const SHEETS: [&str; 3] = ["Birch plywood", "MDF", "White melamine"];
+
 /// The materials of `BOARDS` with a grain: their parts must not be turned on the sheet.
 pub const GRAINED: [&str; 2] = ["Birch plywood", "Oak"];
 

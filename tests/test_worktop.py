@@ -104,6 +104,33 @@ def test_a_plywood_island_made_again_by_name_takes_the_trim_now(approval):
     assert "Worktop 2" in boxes(results[-1]), boxes(results[-1])
 
 
+def test_an_island_in_the_cut_list(approval):
+    island = {"layout": "island", "back_overhang": 40}
+    results = cli([*mobile_bench(approval), plugin(approval, "worktop", {**island, "material": "Birch plywood"}),
+                   plugin(approval, "cutlist"),
+                   pick("A Top", "S Top", "C Top", "E Top"), plugin(approval, "worktop", island),
+                   plugin(approval, "cutlist")])
+    # in plywood: one piece, as it fits a sheet less its trim, laid out like a board
+    ply = results[12]["result"]
+    laid = [p["part"] for layout in ply["layouts"] for p in layout["parts"]]
+    assert "Worktop" in laid and ply["worktops"] == [] and ply["worktop_stock"] == [], (laid, ply["worktops"])
+    # in oak stock: two 1760 mm pieces, two 3000 mm lengths to buy
+    oak = results[-1]["result"]
+    assert [w["part"] for w in oak["worktops"]] == ["Worktop 1", "Worktop 2"], oak["worktops"]
+    assert oak["worktop_stock"] == [{"material": "Oak", "thickness_mm": 38, "length_mm": 3000, "count": 2}], oak["worktop_stock"]
+
+
+def test_worktop_stock_counts_a_wing_and_takes_the_setting(approval):
+    # 1800 + a 1300 wing do not fit one 3000 mm length; in 3600 mm stock they do
+    results = cli([plugin(approval, "cabinet", {"name": "A", "width": 1800}), pick("A Top"),
+                   plugin(approval, "worktop", {"wing": "right", "wing_length": 1300}),
+                   plugin(approval, "cutlist"),
+                   setting(approval, {"worktop_stock_length": 3600}), plugin(approval, "cutlist")])
+    assert results[3]["result"]["worktop_stock"][0]["count"] == 2, results[3]["result"]["worktop_stock"]
+    longer = results[-1]["result"]["worktop_stock"][0]
+    assert (longer["length_mm"], longer["count"]) == (3600, 1), longer
+
+
 def corner_kitchen(approval):
     """K in a left corner (walls at x = -450 and y = 450), C on its return, A right of it and
     B 600 further on, a gap. Then everything picked."""

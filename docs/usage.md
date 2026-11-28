@@ -1051,8 +1051,9 @@ gets the same square L as an L-shaped one. Dog holes and the cut-out go into the
 longest; one that does not fit on it is refused. Two runs facing the same way along different
 walls, or facing each other, are two worktops: make each with its own name.
 
-A name with `Worktop` in it is bought to length in the cut list. Named otherwise, such as `Bench
-top` in birch plywood, it is a board laid out on the sheets like any other.
+A name with `Worktop` in it is bought to length in the cut list, unless it is in a sheet material
+(birch plywood, MDF, white melamine): then it is laid out on the sheets like any other board, and
+priced with them. Named otherwise, such as `Bench top`, it is always a board.
 
 ### Tool station
 
@@ -1199,9 +1200,15 @@ reply lists it under `oversize` with the reason, and the PDF names it under the 
 Sheet sizes, kerf and trim are metric mm: a 4 x 8 ft sheet is 2438.4 x 1219.2 mm, so pick
 2440 x 1220 and leave the trim on.
 
-A board whose name contains `Worktop` (made by Worktop, or drawn yourself) is not sheet stock: it
+A board whose name contains `Worktop` (made by Worktop, or drawn yourself) in oak or another
+material that is not a sheet material is not sheet stock: it
 is left out of the layouts and the sheets, and listed as bought to length (the reply's `worktops`, and a table "Worktops,
 bought to length" in the PDF), at its bounding box, also when mitred or cut out. It still appears in the cut list's rows.
+The worktop stock to buy is the pieces (a side wing too) fitted, longest first, into lengths of Woodwork settings'
+**Worktop stock length**, each the way it fits the **Worktop stock depth** (a piece no deeper than
+the stock lies along it by its shorter side) (the reply's `worktop_stock`: `material`, `thickness_mm`, `length_mm`,
+`count`, and a Worktop stock section in the CSV). A worktop in birch plywood, MDF or white
+melamine is laid out on the sheets instead.
 
 The layouts are a quick greedy fit, not an optimiser: a few orders and two ways of choosing
 the free piece are tried and the one with the fewest sheets kept. A cutting program may well

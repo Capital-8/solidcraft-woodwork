@@ -1960,6 +1960,11 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             }
             let mut params = params.clone();
             settings::design(entry, &mut params, stored);
+            // the worktop stock's size, which is a worktop's setting
+            let stock = &stored["document"]["settings"];
+            params["_stock_length"] =
+                json!(stock["worktop_stock_length"].as_f64().unwrap_or(3000.0));
+            params["_stock_depth"] = json!(stock["worktop_stock_depth"].as_f64().unwrap_or(610.0));
             params["_notched"] = json!(cutlist::notched(&design));
             params["_grooved"] = json!(cutlist::grooved(&design));
             params["_fingered"] = json!(cutlist::fingered(&design));

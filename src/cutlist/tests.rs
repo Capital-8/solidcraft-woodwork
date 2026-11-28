@@ -1068,3 +1068,63 @@ fn a_bases_frame_joints_are_counted_with_the_cabinets() {
     ]);
     assert_eq!(list, expected);
 }
+
+#[test]
+fn a_worktop_in_a_sheet_material_is_laid_out_and_oak_is_stock() {
+    let body = |name: &str, material: &str, max: [f64; 3]| json!({"name": name, "material": material, "bbox": {"min": [0, 0, 0], "max": max}});
+    let ply = json!({"bodies": [
+        body("Bench 1", "Birch plywood", [1760.0, 600.0, 18.0]),
+        body("Worktop 1", "Birch plywood", [1760.0, 600.0, 18.0]),
+        body("Worktop 2", "Birch plywood", [1760.0, 600.0, 18.0]),
+    ]});
+    let list = cutlist(&ply, &BTreeMap::new(), false, &json!({})).unwrap();
+    assert_eq!(list["worktops"], json!([]));
+    assert_eq!(list["worktop_stock"], json!([]));
+    let laid: Vec<&Value> = (list["layouts"].as_array().unwrap().iter())
+        .flat_map(|l| l["parts"].as_array().unwrap())
+        .map(|p| &p["part"])
+        .collect();
+    assert_eq!(laid.len(), 3);
+    assert!(laid.contains(&&json!("Worktop 2")), "{laid:?}");
+    assert_eq!(list["sheets"][0]["material"], "Birch plywood");
+    // oak: bought to length, and the lengths to buy fitted into the stock
+    let oak = json!({"bodies": [
+        body("Worktop 1", "Oak", [1760.0, 600.0, 38.0]),
+        body("Worktop 2", "Oak", [1760.0, 600.0, 38.0]),
+        body("Worktop 3", "Oak", [1200.0, 600.0, 38.0]),
+        // a wing counts, and a top shallower along its run than deep lies the short way
+        body("Worktop Wing", "Oak", [1300.0, 600.0, 38.0]),
+        body("Worktop 4", "Oak", [400.0, 600.0, 38.0]),
+    ]});
+    let list = cutlist(
+        &oak,
+        &BTreeMap::new(),
+        false,
+        &json!({"_stock_length": 3000}),
+    )
+    .unwrap();
+    assert_eq!(list["worktops"].as_array().unwrap().len(), 5);
+    assert_eq!(list["sheets"], json!([]));
+    assert_eq!(
+        list["worktop_stock"],
+        json!([{"material": "Oak", "thickness_mm": 38.0, "length_mm": 3000.0, "count": 3}])
+    );
+    let csv = list["csv"].as_str().unwrap();
+    assert!(
+        csv.contains("Worktop stock,Thickness (mm),Length (mm),Count\n"),
+        "{csv}"
+    );
+    assert!(csv.ends_with(",38,3000,3\n"), "{csv}");
+}
+
+#[test]
+fn stock_lengths_longest_first_into_the_first_with_room() {
+    assert_eq!(stock_count(&[1760.0, 1760.0, 1200.0], 3000.0, 4.0), 2);
+    assert_eq!(stock_count(&[1500.0, 1496.0], 3000.0, 4.0), 1);
+    assert_eq!(stock_count(&[1500.0, 1500.0], 3000.0, 4.0), 2);
+    // 400 along the run, 600 deep, in 610 deep stock: 400 of its length
+    assert_eq!(along_stock(600.0, 400.0, 610.0), 400.0);
+    assert_eq!(along_stock(1760.0, 600.0, 610.0), 1760.0);
+    // longer than the stock: as many lengths as cover it
+    assert_eq!(stock_count(&[3300.0, 500.0], 3000.0, 4.0), 3);
+}

@@ -232,10 +232,6 @@ impl Piece {
     }
 }
 
-/// The worktop materials that come in sheets, laid out in the cut list; any other (oak) is
-/// worktop stock, bought to length.
-const SHEET_MATERIALS: [&str; 3] = ["Birch plywood", "MDF", "White melamine"];
-
 /// A side wing's legs: their side, and how far in from the wing's edges, in mm.
 const LEG: f64 = 40.0;
 const LEG_IN: f64 = 30.0;
@@ -769,7 +765,9 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
             let found = island(measure, cabinets, overhangs)?;
             (lower, uncovered) = (found.lower, found.uncovered);
             // Worktop stock is bought so deep and so long; a sheet material comes in sheets.
-            let max = match SHEET_MATERIALS.contains(&p["material"].as_str().unwrap_or("Oak")) {
+            let max = match crate::material::SHEETS
+                .contains(&p["material"].as_str().unwrap_or("Oak"))
+            {
                 true => {
                     let sheet = |i: usize| p["_sheet"][i].as_f64().unwrap_or([2420.0, 1200.0][i]);
                     [sheet(0), sheet(1)]
