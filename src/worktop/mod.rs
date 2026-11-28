@@ -243,9 +243,9 @@ pub fn plan(
     measure: &Value,
     cabinets: &[String],
     joint: &str,
-    overhangs: [f64; 3],
+    overhangs: [f64; 4],
 ) -> Result<(Vec<Piece>, f64), String> {
-    let [front_overhang, left_overhang, right_overhang] = overhangs;
+    let [front_overhang, left_overhang, right_overhang, back_overhang] = overhangs;
     check(
         !cabinets.is_empty(),
         "select the cabinets for the worktop first",
@@ -289,11 +289,12 @@ pub fn plan(
         }
         let lo = (feet.iter().map(|f| span(f.plan, right).0)).fold(f64::INFINITY, f64::min);
         let hi = (feet.iter().map(|f| span(f.plan, right).1)).fold(f64::NEG_INFINITY, f64::max);
+        // A back overhang moves the run's back edge past its wall (a free-standing bench).
         runs.push(Run {
             front,
             right,
-            wall,
-            depth: wall - carcass + front_overhang,
+            wall: wall + back_overhang,
+            depth: wall - carcass + front_overhang + back_overhang,
             ends: [lo, hi],
             first: feet[0].cabinet.clone(),
         });
@@ -577,6 +578,7 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
         size("front_overhang", 40.0)?,
         size("left_overhang", 0.0)?,
         size("right_overhang", 0.0)?,
+        size("back_overhang", 0.0)?,
     ];
     let (pieces, top) = plan(measure, cabinets, &joint, overhangs)?;
     let count = pieces.len();

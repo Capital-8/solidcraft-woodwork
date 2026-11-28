@@ -48,6 +48,13 @@ def test_a_straight_run_with_a_gap_made_again(approval):
     assert len(worktops(results[15])) == 1, worktops(results[15])
 
 
+def test_a_back_overhang(approval):
+    # A on the origin, its back at y = 280: the top runs 50 past it, as on a free-standing bench
+    results = cli([plugin(approval, "cabinet", {"name": "A"}), pick("A Top"),
+                   plugin(approval, "worktop", {"back_overhang": 50}), MEASURE])
+    assert boxes(results[3])["Worktop"] == [-300, -320, 720, 300, 330, 758], boxes(results[3])["Worktop"]
+
+
 def corner_kitchen(approval):
     """K in a left corner (walls at x = -450 and y = 450), C on its return, A right of it and
     B 600 further on, a gap. Then everything picked."""

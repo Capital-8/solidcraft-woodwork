@@ -575,7 +575,8 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   long. Runs are grouped by the way they face; two facing the same way must share a wall, and
   facing each other only with a run across (a U). In a butt corner the longer run passes through
   (equal: the first found). End panels and fillers are not part of the footprint: give an end
-  overhang. Dog holes (one cylinder and a pattern) and the cut-out go into piece 1 only.
+  overhang. `back_overhang` (#295) moves each run's `wall` past its cabinets' backs and makes it that much
+  deeper, so corners still close. Dog holes (one cylinder and a pattern) and the cut-out go into piece 1 only.
   Tool station (`tool: benchtop`, `worktop::under`): an opening in piece 1 and, in the one
   selected cabinet whose two sides (each square to the run) stand either side of it with its
   middle within their depth, `<Name> Tool shelf` (18 mm) on `Tool batten L`/`R` (18 x 40),

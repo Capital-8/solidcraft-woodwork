@@ -156,6 +156,52 @@ fn an_l_with_a_butt_joint() {
 }
 
 #[test]
+fn a_back_overhang_moves_the_back_edge_past_the_wall() {
+    let m = measure(vec![base("A", 0.0, 600.0, 720.0)]);
+    let p = json!({"back_overhang": 50});
+    let (commands, summary) = build(&p, &names(&["A"]), &m).unwrap();
+    let top = named(&commands, "Worktop");
+    assert_eq!(top["corner"], json!([0.0, -600.0, 720.0]));
+    assert_eq!(top["width"], "650 mm");
+    assert_eq!(summary["pieces"][0]["depth"], 650.0);
+    // an L: both runs past their walls, the corner still closed
+    let (pieces, _) = plan(
+        &kitchen(),
+        &names(&["A", "C", "K"]),
+        "butt",
+        [40.0, 0.0, 0.0, 50.0],
+    )
+    .unwrap();
+    assert_eq!(
+        pieces[0].outline(),
+        [
+            [-50.0, 50.0],
+            [1600.0, 50.0],
+            [1600.0, -600.0],
+            [-50.0, -600.0]
+        ]
+    );
+    assert_eq!(
+        pieces[1].outline(),
+        [
+            [-50.0, -1600.0],
+            [-50.0, -600.0],
+            [600.0, -600.0],
+            [600.0, -1600.0]
+        ]
+    );
+    let (pieces, _) = plan(
+        &kitchen(),
+        &names(&["A", "C", "K"]),
+        "mitre",
+        [40.0, 0.0, 0.0, 50.0],
+    )
+    .unwrap();
+    assert_eq!(pieces[0].outline()[0], [-50.0, 50.0]);
+    assert_eq!(pieces[1].outline()[1], [-50.0, 50.0]);
+}
+
+#[test]
 fn an_l_with_a_mitre() {
     let p = json!({"joint": "mitre"});
     let (commands, summary) = build(&p, &names(&["K", "A", "B", "C"]), &kitchen()).unwrap();
@@ -204,7 +250,7 @@ fn a_mitre_between_unequal_depths() {
     }
     let m = measure(vec![base("A", 0.0, 1000.0, 720.0), c]);
     let p = json!({"joint": "mitre"});
-    let (pieces, _) = plan(&m, &names(&["A", "C"]), "mitre", [40.0, 0.0, 0.0]).unwrap();
+    let (pieces, _) = plan(&m, &names(&["A", "C"]), "mitre", [40.0, 0.0, 0.0, 0.0]).unwrap();
     assert_eq!(pieces[0].outline()[3], [440.0, -600.0]);
     assert_eq!(pieces[1].outline()[2], [440.0, -600.0]);
     assert!(build(&p, &names(&["A", "C"]), &m).is_ok());
@@ -214,7 +260,7 @@ fn a_mitre_between_unequal_depths() {
 fn a_diagonal_corner_cabinet_gets_the_same_square_l() {
     // its return's end is 460 deep: that leg is as deep as its end panel
     let m = measure(vec![corner("K", 900.0, 460.0)]);
-    let (pieces, top) = plan(&m, &names(&["K"]), "butt", [40.0, 0.0, 0.0]).unwrap();
+    let (pieces, top) = plan(&m, &names(&["K"]), "butt", [40.0, 0.0, 0.0, 0.0]).unwrap();
     assert_eq!(top, 720.0);
     assert_eq!(
         pieces[0].outline(),
@@ -248,7 +294,7 @@ fn a_u() {
         base("A", 1000.0, 1000.0, 720.0),
         right,
     ]);
-    let (pieces, _) = plan(&m, &names(&["K", "A", "R"]), "butt", [40.0, 0.0, 0.0]).unwrap();
+    let (pieces, _) = plan(&m, &names(&["K", "A", "R"]), "butt", [40.0, 0.0, 0.0, 0.0]).unwrap();
     assert_eq!(pieces.len(), 3);
     assert_eq!(pieces[0].outline()[0], [0.0, 0.0]);
     assert_eq!(pieces[0].outline()[1], [3000.0, 0.0]);
