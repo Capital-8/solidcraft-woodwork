@@ -473,3 +473,23 @@ def test_a_wide_turned_cabinet_at_the_end_of_back_to_back_runs(approval):
     along = sorted(b for n, b in frame.items() if " cross " in n and b[1] == 271 and b[4] == 289)
     assert along and along[0][0] == -282 and along[-1][3] == 842, along
     assert any(b[0] > 300 for b in along), along
+
+
+def test_the_frame_is_joined_and_counted(approval):
+    # #292: under a 600 x 560 cabinet the frame's two ends go into the front and back and each
+    # corner block into the boards beside it, two screws up each 70 mm joint: 12 joints, 24
+    # screws in the cut list. Timber: pocket screws at the ends, dowels into the blocks.
+    bare = {"width": 600, "shelves": 0, "doors": 0}
+    results = designed(approval, NONE, [
+        plugin(approval, "cabinet", {"name": "A", **bare}),
+        pick("A Side L"), plugin(approval, "base", {"name": "Bench"}), MEASURE, plugin(approval, "cutlist", {}),
+        pick("A Side L"), plugin(approval, "base", {"name": "Bench", "frame_material": "timber"}),
+        plugin(approval, "cutlist", {})])
+    assert cylinders(results[3], "Bench Frame front") == 8, cylinders(results[3], "Bench Frame front")
+    assert cylinders(results[3], "Bench Frame left") == 8, cylinders(results[3], "Bench Frame left")
+    hardware = lambda i: {h["item"]: h["qty"] for h in results[i]["result"]["hardware"]}
+    assert hardware(4).get("Screw, 4 x 50 mm") == 24, hardware(4)
+    timber = hardware(7)
+    # the four end joints by pocket screws, the eight block joints by dowels
+    assert timber.get("Pocket screw, 32 mm") == 8 and "Screw, 4 x 50 mm" not in timber, timber
+    assert sum(q for item, q in timber.items() if item.startswith("Dowel,")) == 16, timber

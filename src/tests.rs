@@ -1339,3 +1339,62 @@ fn mobile_base_builds_a_cabinet_with_a_plinth_again_without_it() {
         }
     }
 }
+
+#[test]
+fn a_base_made_again_changes_its_joinery_parameters_not_adds_them() {
+    // #292: Bench has its frame joints' parameters already: they are changed (the screws'
+    // count), a count no longer used goes to 0 (the dowels'), none is added twice, and the
+    // base's file does not keep `_existing`
+    let mut called = Vec::new();
+    {
+        let mut inner = on_bench(true, &mut called);
+        let mut run = |command: &str, args: Value| match command {
+            "document.inspect" => Ok(json!({"selection": [{"name": "A Side L"}],
+                "params": [{"name": "Bench_joint_edge", "value": 17.5},
+                    {"name": "Bench_screws", "value": 24.0}, {"name": "Bench_dowels", "value": 16.0}],
+                "sketches": [], "bodies": [{"name": "A Side L"}, {"name": "A Side R"}]})),
+            _ => inner(command, args),
+        };
+        let _ = execute("base", &json!({"name": "Bench"}), &mut run);
+    }
+    let named = |command: &str, name: &str| {
+        (called.iter())
+            .filter(|(c, a)| c == command && a["name"] == name)
+            .map(|c| c.1.clone())
+            .collect::<Vec<_>>()
+    };
+    assert!(
+        named("parameters.add", "Bench_joint_edge").is_empty(),
+        "{called:?}"
+    );
+    assert!(named("parameters.add", "Bench_screws").is_empty());
+    let screws = named("parameters.change", "Bench_screws");
+    assert!(screws.len() == 1 && screws[0]["expression"].as_str().unwrap().contains("max(2"));
+    assert_eq!(
+        named("parameters.change", "Bench_dowels")[0]["expression"],
+        "0"
+    );
+    let file = called
+        .iter()
+        .find(|(c, a)| c == "_put_blob" && a["name"] == base::file("Bench"));
+    let file = file.expect("the base's file written");
+    assert!(file.1["data"].get("_existing").is_none(), "{file:?}");
+}
+
+#[test]
+fn a_base_may_not_share_its_parameters_prefix_with_another_component() {
+    // #292: base `A 1` would write `A_1_screws`..., cabinet `A-1`'s prefix too
+    let mut called = Vec::new();
+    let mut inner = on_bench(false, &mut called);
+    let mut run = |command: &str, args: Value| match command {
+        "component.list" => {
+            Ok(json!({"components": [{"id": 1, "name": "A-1", "occurrences": []}]}))
+        }
+        _ => inner(command, args),
+    };
+    let err = execute("base", &json!({"name": "A 1"}), &mut run).unwrap_err();
+    assert!(
+        err.contains("would share its parameters with `A-1`"),
+        "{err}"
+    );
+}

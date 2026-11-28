@@ -380,7 +380,9 @@ pub fn hardware(measure: &Value, local: &BTreeMap<String, [f64; 3]>, design: &Va
     }
     // The joinery chosen when a cabinet was built counts its fasteners in its parameters
     // (`joint::hardware`); the old Joinery function's line of the same item takes them in.
-    let cabinets = (bodies.iter()).filter_map(|b| b.strip_suffix(" Side L"));
+    // and a base's frame joints (#292), counted the same way
+    let cabinets = (bodies.iter())
+        .filter_map(|b| b.strip_suffix(" Side L").or(b.strip_suffix(" Frame front")));
     for cabinet in cabinets {
         for (item, qty) in crate::joint::hardware(&crate::kit::prefix(cabinet), &design["params"]) {
             match list.iter_mut().find(|line| line["item"] == item.as_str()) {

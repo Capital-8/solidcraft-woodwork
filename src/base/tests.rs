@@ -664,3 +664,127 @@ fn boards_along_keep_clear_of_the_blocks_and_a_riser_reserves_none() {
         "{all:?}"
     );
 }
+
+#[test]
+fn a_frame_is_joined_with_the_cabinet_joinery() {
+    // #292: 600 x 560 on casters: the two ends into the front and back, each corner block into
+    // the board in front or behind it and the end beside it
+    let plans = [[0.0, 0.0, 600.0, 560.0]];
+    let (commands, _) = build(&json!({"name": "J"}), &plans).unwrap();
+    let pilots: Vec<&str> = (commands.iter())
+        .filter(|c| c.0 == "solid.cylinder")
+        .filter_map(|c| c.1["name"].as_str())
+        .filter(|n| n.ends_with(" pilot"))
+        .collect();
+    assert_eq!(pilots.len(), 12, "{pilots:?}");
+    assert!(pilots.contains(&"J joint Frame front Frame left screws pilot"));
+    assert!(pilots.contains(&"J joint Frame back Frame right screws pilot"));
+    assert!(pilots.contains(&"J joint Frame left Block 1 screws pilot"));
+    // a row of two up each 70 mm joint, and the screws counted for the cut list
+    let rows: Vec<_> = (commands.iter())
+        .filter(|c| {
+            c.0 == "solid.pattern.rectangular" && c.1["features"].to_string().contains(" joint ")
+        })
+        .collect();
+    assert!(!rows.is_empty() && rows.iter().all(|r| r.1["dir1"] == json!([0, 0, 1])));
+    let count = (commands.iter())
+        .find(|c| c.0 == "parameters.add" && c.1["name"] == "J_screws")
+        .unwrap();
+    assert!(count.1["expression"]
+        .as_str()
+        .unwrap()
+        .contains("max(2, ceil("));
+    // the joint's place: the left end's middle, on the front's inside face, at the frame's foot
+    let left = (commands.iter())
+        .find(|c| c.1["name"] == "J joint Frame front Frame left screws pilot")
+        .unwrap();
+    let at: Vec<String> = (0..3)
+        .map(|i| left.1["base"][i].as_str().unwrap().to_string())
+        .collect();
+    assert!(
+        at[0].starts_with("9 mm") && at[1].starts_with("18 mm"),
+        "{at:?}"
+    );
+    assert_eq!(left.1["axis"], json!([0, 1, 0]));
+}
+
+#[test]
+fn which_boards_a_frame_joins() {
+    // a cross board at 600 (two cabinets), and a board along from it to a free end
+    let t = 18.0;
+    let b = |p: &str, s: [f64; 4]| (p.to_string(), s);
+    let boards = [
+        b("Frame front", [0.0, 0.0, 1200.0, t]),
+        b("Frame back", [0.0, 542.0, 1200.0, t]),
+        b("Frame left", [0.0, t, t, 524.0]),
+        b("Frame right", [1182.0, t, t, 524.0]),
+        b("Frame cross 1", [591.0, t, t, 524.0]),
+        b("Frame cross 2", [609.0, 271.0, 300.0, t]),
+    ];
+    let joints = frame_joints(&boards, t, [0.0, 0.0, 1200.0, 560.0]);
+    assert_eq!(joints.len(), 7, "{joints:?}");
+    assert!(joints.contains(&(
+        "Frame cross 1".into(),
+        "Frame cross 2".into(),
+        [609.0, 280.0],
+        [1, 0]
+    )));
+    // its free end at 909 is joined to nothing
+    assert!(joints.iter().all(|j| j.2[0] != 909.0));
+    // the method: screws in boards, pocket screws in timber and thick boards
+    assert_eq!(frame_method(false, 18.0), "screws");
+    assert_eq!(frame_method(false, 40.0), "pocket");
+    assert_eq!(frame_method(true, 48.0), "pocket");
+}
+
+#[test]
+fn a_block_between_two_boards_across_is_joined_to_both() {
+    // a corner block from 201 to 291 between the left end (183..201) and a cross board at 300
+    let t = 18.0;
+    let b = |p: &str, s: [f64; 4]| (p.to_string(), s);
+    let boards = [
+        b("Frame front", [183.0, 0.0, 717.0, t]),
+        b("Frame back", [183.0, 542.0, 717.0, t]),
+        b("Frame left", [183.0, t, t, 524.0]),
+        b("Frame cross 1", [291.0, t, t, 524.0]),
+        b("Block 1", [201.0, t, 90.0, 90.0]),
+        b("Block 3", [500.0, t, 90.0, 90.0]),
+    ];
+    let joints = frame_joints(&boards, t, [183.0, 0.0, 900.0, 560.0]);
+    let of = |block: &str| {
+        let mut faces: Vec<String> = (joints.iter())
+            .filter(|j| j.1 == block)
+            .map(|j| j.0.clone())
+            .collect();
+        faces.sort();
+        faces
+    };
+    assert_eq!(
+        of("Block 1"),
+        ["Frame cross 1", "Frame front", "Frame left"]
+    );
+    // the ordinary one-sided case: beside nothing across, only the front
+    assert_eq!(of("Block 3"), ["Frame front"]);
+}
+
+#[test]
+fn a_timber_frames_blocks_are_doweled() {
+    // 38 x 89 timber: the boards by pocket screws, the 90 mm blocks by dowels (a pocket's entry
+    // from the frame's 38 mm would fall inside the block); a board frame screws both
+    let plans = [[0.0, 0.0, 600.0, 560.0]];
+    let p = json!({"name": "T", "frame_material": "timber", "timber_thickness": 38, "timber_width": 89});
+    let (commands, _) = build(&p, &plans).unwrap();
+    let names: Vec<&str> = (commands.iter())
+        .filter_map(|c| c.1["name"].as_str())
+        .collect();
+    assert!(names.contains(&"T joint Frame front Frame left pocket"));
+    assert!(names.contains(&"T joint Frame front Block 1 dowels"));
+    assert!(!names
+        .iter()
+        .any(|n| n.contains("Block") && n.contains("pocket")));
+    let (commands, _) = build(&json!({"name": "B"}), &plans).unwrap();
+    let names: Vec<&str> = (commands.iter())
+        .filter_map(|c| c.1["name"].as_str())
+        .collect();
+    assert!(names.contains(&"B joint Frame front Block 1 screws"));
+}

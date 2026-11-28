@@ -1045,3 +1045,26 @@ fn pilaster_strips_and_clips_are_counted() {
         .map(|h| h["qty"].clone());
     assert_eq!(clips, Some(json!(8)));
 }
+
+#[test]
+fn a_bases_frame_joints_are_counted_with_the_cabinets() {
+    // #292: Bench (its Frame front there) counts its screws with cabinet A's; Gone's are a
+    // deleted base's parameters and count nothing
+    let design = json!({"params": [
+        {"name": "A_screws", "value": 8.0},
+        {"name": "Bench_screws", "value": 24.0},
+        {"name": "Bench_dowels", "value": 16.0}, {"name": "Bench_dowel_d", "value": 8.0},
+        {"name": "Bench_dowel_length", "value": 35.0},
+        {"name": "Gone_screws", "value": 12.0},
+    ]});
+    let bodies: Vec<Value> = ["A Side L", "Bench Frame front"]
+        .iter()
+        .map(|n| json!({"name": n}))
+        .collect();
+    let list = hardware(&json!({"bodies": bodies}), &BTreeMap::new(), &design);
+    let expected = json!([
+        {"item": "Screw, 4 x 50 mm", "qty": 32},
+        {"item": "Dowel, 8 x 35 mm", "qty": 16},
+    ]);
+    assert_eq!(list, expected);
+}
