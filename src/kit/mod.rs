@@ -161,6 +161,9 @@ pub struct Kit {
     /// A front made of several boards (`fittings::front`): its part and the boards, which every
     /// hole into the part cuts (`targets`).
     pieces: RefCell<Vec<(String, Vec<String>)>>,
+    /// Holes made as bodies of their own (`fittings::hole`): each board and its tools, cut
+    /// together in one combine by `finish`.
+    holes: RefCell<Vec<(String, Vec<String>)>>,
 }
 
 impl Kit {
@@ -206,6 +209,7 @@ impl Kit {
             bodies: RefCell::default(),
             joints: RefCell::default(),
             pieces: RefCell::default(),
+            holes: RefCell::default(),
         })
     }
 
@@ -304,6 +308,15 @@ impl Kit {
     /// Notes that `part` is made of `boards` (`targets`).
     pub fn pieces(&self, part: &str, boards: Vec<String>) {
         self.pieces.borrow_mut().push((part.to_string(), boards));
+    }
+
+    /// Notes that the body `tool` is to be cut out of the board `target` (`finish`).
+    pub fn drill(&self, target: String, tool: String) {
+        let mut holes = self.holes.borrow_mut();
+        match holes.iter_mut().find(|(t, _)| *t == target) {
+            Some((_, tools)) => tools.push(tool),
+            None => holes.push((target, vec![tool])),
+        }
     }
 
     pub fn push(&self, command: (&'static str, Value)) {
@@ -569,6 +582,25 @@ impl Kit {
     pub fn finish(&self, mut last: Commands, size: [f64; 3]) -> (Commands, Value) {
         let mut commands = self.commands.take();
         commands.append(&mut last);
+        // A board's holes in one cut, after every other: a cut costs more the more holes the
+        // board has already, so one at a time grew with the square of their number (a tall
+        // cabinet's hinges), and the joints' and pins' many cuts are cheaper before these.
+        // A board's only hole is cut where it is made: a combine would be one command more.
+        for (target, tools) in self.holes.take() {
+            if let [tool] = tools.as_slice() {
+                let made = commands
+                    .iter_mut()
+                    .find(|c| c.1["body_name"] == json!(tool));
+                if let Some(args) = made.and_then(|c| c.1.as_object_mut()) {
+                    args.remove("body_name");
+                    args.insert("operation".into(), json!("cut"));
+                    args.insert("targets".into(), json!([target]));
+                }
+                continue;
+            }
+            let args = json!({"target": target, "tools": tools, "operation": "cut", "name": format!("{target} holes")});
+            commands.push(("solid.combine", args));
+        }
         let features: Vec<&Value> = commands
             .iter()
             .filter(|c| {
@@ -625,4 +657,22 @@ pub fn param_value(reply: &str, name: &str) -> Option<f64> {
         return number[..len].parse().ok();
     }
     None
+}
+
+/// The boards the hole `feature` cuts: its own `targets`, or the board of the combine that cuts
+/// it (`Kit::finish`).
+#[cfg(test)]
+pub fn cut_into(commands: &[(&str, Value)], feature: &str) -> Value {
+    let made = commands.iter().find(|c| c.1["name"] == feature);
+    let combine = commands.iter().find(|c| {
+        c.0 == "solid.combine"
+            && c.1["tools"]
+                .as_array()
+                .is_some_and(|t| t.contains(&json!(feature)))
+    });
+    match (made, combine) {
+        (_, Some(c)) => json!([c.1["target"]]),
+        (Some(c), None) => c.1["targets"].clone(),
+        _ => Value::Null,
+    }
 }
