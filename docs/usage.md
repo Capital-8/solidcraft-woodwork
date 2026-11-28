@@ -17,7 +17,7 @@ guide (SolidCraft 0.50).
 - [Woodwork settings](#woodwork-settings)
 - [Apply settings](#apply-settings)
 - [Panel](#panel)
-- [Mobile base](#mobile-base)
+- [Base](#base)
 - [Connector bolts](#connector-bolts)
 - [Worktop](#worktop)
 - [Cut list](#cut-list)
@@ -866,14 +866,16 @@ drawing's width is over all, the panels included; its views take the panels in. 
 corner cabinet's return) a panel is not tested yet: check it lands at the side, or add it
 before turning the cabinet.
 
-## Mobile base
+## Base
 
-![A mobile base: one frame on locking casters under a run of two cabinets.](images/base.png)
+![A base: one frame on locking casters under a run of two cabinets.](images/base.png)
 
-*A mobile base: one frame on locking casters under a run of two cabinets.*
+*A base: one frame on locking casters under a run of two cabinets.*
 
-For a workbench that rolls: pick a board of each cabinet and run **Mobile base**. It makes one
-frame under all of them and stands them on it:
+One frame under a run of cabinets that lifts them: on casters for a workbench that rolls, on
+levelling feet, or straight on the floor as a riser, with a toe recess and a kick board for a
+kitchen. Pick a board of each cabinet and run **Base**. It makes one frame under all of them and
+stands them on it:
 
 - **The frame:** boards on edge round the cabinets' joint footprint (seen from above, their sides
   and backs), `Name Frame front`, `back`, `left` and `right`, and a `Frame cross` board under each
@@ -900,21 +902,30 @@ frame under all of them and stands them on it:
   foot (`Name Leg 1` and on, counted as `Adjustable leg` in the cut list) under each block in
   the casters' places, as high; None makes a riser: the frame stands on the floor, with no
   blocks, and lifts the cabinets by its own height.
+- **Toe recess:** **Front set-back** stands the frame that far back from the cabinets' fronts
+  (50 to 75 mm is usual in a kitchen), and **Left end set-back** and **Right end set-back** (seen
+  from the front) do the same at the run's ends; leave 0 where an end meets a wall. The front is
+  the way the first picked cabinet faces.
+- **Kick board:** Yes puts a thin board (**Kick board thickness**, 6 mm) on the frame's front,
+  `Name Kick front`, and on each end that stands back, `Name Kick left` and `right`, its face on
+  the set-back line, in the material of the first cabinet's doors or fronts. It reaches the floor
+  on feet or a riser, and covers only the frame over casters. The cut list takes it as a board.
+  A separate toe kick (#273) is a Base on Feet or None with a set-back and a kick board.
 - **The cabinets** go up onto the frame, each to its top (by Caster or foot height, none for a
   riser, plus Frame height from the floor). The frame is their plinth: a cabinet made with a plinth (board, notch, legs or
   casters) is built again with **Plinth** No first, and keeps it (Edit shows No, Apply settings
   does not give it back). A cabinet placed
   against another is held to it, so it goes up with it: pick the run's first cabinet too. One
   that would not end on the frame (held to a cabinet that is not picked) is refused, by name.
-- **Made again:** run Mobile base with the same **Name** to make it again, for example after a
+- **Made again:** run Base with the same **Name** to make it again, for example after a
   cabinet got wider or with another frame height. With nothing picked it takes the cabinets it
   remembers, and they go up or down to the new frame's top.
-- **Edit it like a cabinet:** pick a board, block or caster of the base and open **Mobile base**:
+- **Edit it like a cabinet:** pick a board, block or caster of the base and open **Base**:
   the dialog starts at that base's values, and Name's hint says it is that base you edit. Pick
   more cabinets beside its board to add them: the base is made again under the cabinets it had
   and the new ones. (Taking a cabinet off a base is not offered yet.) A base made before this
-  version opens so only after it has been made again once: run Mobile base by its Name.
-- **A long job:** Mobile base runs as a job, with a row in the operations panel and Cancel, so a
+  version opens so only after it has been made again once: run Base by its Name.
+- **A long job:** Base runs as a job, with a row in the operations panel and Cancel, so a
   base under many cabinets (eight in a row and more) is made in one go. Its dialog has no
   Preview.
 - **Held to the base** (#215): each cabinet standing on the frame that no neighbour holds gets a
@@ -926,19 +937,19 @@ frame under all of them and stands them on it:
   base again under them, so the base follows the line and the cabinets ride on it.
 - **Following a resize:** the frame is made to fit the cabinets when it is made. After an Edit
   that changes a cabinet's width, depth, return or shape, the frame stays as it was, and Edit's
-  reply says so: run Mobile base again by its Name, or Apply settings, which makes every base
+  reply says so: run Base again by its Name, or Apply settings, which makes every base
   under the cabinets it looks at again (also when it has nothing else to change), so the frame
   fits them again.
 - **Connector bolts** join the cabinets: where a side of one touches a side of another, four
   9 mm holes (for M6 connector bolts) go through both, at a quarter and three quarters of where
   they touch, across and up, each with a 20 mm counterbore 6 mm deep on the outer face of both
   sides for the bolt's head or nut and a washer. Run again, a hole already there is not cut twice. An Edit of a
-  cabinet makes its side whole again: run Mobile base again afterwards. Without a base, use
+  cabinet makes its side whole again: run Base again afterwards. Without a base, use
   [Connector bolts](#connector-bolts).
 - **Frame screws** fix the cabinets to the frame: where a cabinet's bottom rests on a frame board
   for at least 100 mm, two 4.5 mm holes (for 4 x 50 mm screws) go down through the bottom onto the
   board's middle, at a quarter and three quarters of that length. A run again does not cut them
-  twice, one with other frame sizes moves them, and an Edit of the cabinet drops them until Mobile base runs again.
+  twice, one with other frame sizes moves them, and an Edit of the cabinet drops them until Base runs again.
 - The cut list lists the frame's boards and blocks, and counts the casters as `Caster, locking`,
   the bolts as `Connector bolt, M6` with two `Washer, M6` each, and the screws as `Frame screw, 4 x 50 mm`.
 
@@ -946,30 +957,34 @@ frame under all of them and stands them on it:
 
 *Frame screws: two holes down through the cabinet's bottom into each frame board under it, seen through the boards.*
 
+![A base on feet with a toe recess: the frame stands 75 mm back behind kick boards in the doors' material.](images/base-kick.png)
+
+*A base on feet with a toe recess: the frame stands 75 mm back behind kick boards in the doors' material.*
+
 ![Connector bolts: four 9 mm holes through the touching sides of two cabinets on a base, seen through the boards.](images/base-bolts.png)
 
 *Connector bolts: four 9 mm holes through the touching sides of two cabinets on a base, seen through the boards.*
 
-![A mobile base of 48 x 98 mm timber under a cabinet, bought in running metres.](images/base-timber.png)
+![A base of 48 x 98 mm timber under a cabinet, bought in running metres.](images/base-timber.png)
 
-*A mobile base of 48 x 98 mm timber under a cabinet, bought in running metres.*
+*A base of 48 x 98 mm timber under a cabinet, bought in running metres.*
 
 ![A long base seen from below: stiffeners across the frame and casters spaced evenly between the corners.](images/base-stiffeners.png)
 
 *A long base seen from below: stiffeners across the frame and casters spaced evenly between the corners.*
 
 Its sizes are in mm. It is numeric, like the worktop: it does not follow a cabinet that changes size until it is made
-again (Mobile base by its Name, or Apply settings). Quarter turns only, and in a component that
+again (Base by its Name, or Apply settings). Quarter turns only, and in a component that
 stands on the origin.
 
 ## Connector bolts
 
-Bolts cabinets that stand side by side together, without a mobile base. Pick a board of each
+Bolts cabinets that stand side by side together, without a base. Pick a board of each
 cabinet (two or more) and press Run: where a side of one touches a side of another, four 9 mm
 holes go through both, at a quarter and three quarters of where they touch, across and up, each
 with a 20 mm counterbore 6 mm deep on the outer face of both sides, so an M6 bolt's head and its
 nut, each on a washer, sit below the surface. These are the same holes as a
-[Mobile base](#mobile-base) drills, so a base made later cuts none of them twice, and a run
+[Base](#base) drills, so a base made later cuts none of them twice, and a run
 again cuts nothing new. Cabinets that touch nowhere are refused, and so are sides thinner than
 12 mm, which would leave no wood under the washer. The cut list counts
 `Connector bolt, M6` and two `Washer, M6` a bolt.
@@ -1137,7 +1152,7 @@ Give your prices in **Woodwork settings** (Cut list and worktop settings), in **
 - **A sheet** is priced per sheet, by its material and thickness in mm, as the sheets to buy
   name it: `White melamine 18` and `White melamine 6` are two prices.
 - **Banding** is one price a metre, for the metres the list adds up (waste included).
-- **Timber** (a mobile base's timber frame) is priced per running metre of its section,
+- **Timber** (a base's timber frame) is priced per running metre of its section,
   thickness by width in mm: `Timber 48x98 = 3.5` (or `Timber 48 x 98`).
 - **Hardware** is priced a piece. The entry whose name an item starts with prices it, the
   longest one if several do: `Hinge` prices every hinge line, and `Drawer slide, full extension`

@@ -215,7 +215,7 @@ fn apply(
     // Measured only what is built again: its boards' materials, and its panels.
     let measure = measured(names_only, &names, run)?;
     let mut todo = Vec::new();
-    // The mobile bases these cabinets stand on: each made again at the end (#198), so its frame
+    // The bases these cabinets stand on: each made again at the end (#198), so its frame
     // follows a cabinet that changed size, whether or not the settings change the cabinet.
     let tree = run("component.list", json!({}))?;
     let mut rebased: Vec<String> = Vec::new();
@@ -272,8 +272,8 @@ fn apply(
         changes.insert(name.clone(), json!(changed));
         applied.push(name);
     }
-    // The bases, made again under their cabinets with what they remember (#215, #198): as Mobile
-    // base run again by its name, nothing picked, so a frame follows a resize and a line.
+    // The bases, made again under their cabinets with what they remember (#215, #198): as Base
+    // run again by its name, nothing picked, so a frame follows a resize and a line.
     for base in &rebased {
         let about = run("component.metadata", json!({"component": base}))?;
         let mut again = about["metadata"][edit::KEY]["params"].clone();
@@ -333,7 +333,7 @@ fn rebuild(
         true => Some(along_line(&mut params, design, run)),
         false => None,
     };
-    // On a mobile base (#215) that is still there, the base holds it: it goes back where it
+    // On a base (#215) that is still there, the base holds it: it goes back where it
     // stood and is held to the base again; a line still sets its width and height, not where it
     // stands.
     let was = &about["metadata"][edit::KEY]["link"];
@@ -534,7 +534,7 @@ fn link(
     noted(other, place, name, run)
 }
 
-/// The mobile base a cabinet's `component.metadata` (`about`) notes it is held to, when that
+/// The base a cabinet's `component.metadata` (`about`) notes it is held to, when that
 /// base is still in the design (`component.list`'s `tree`): then the base places it (#215).
 fn live_base<'a>(about: &'a Value, tree: &Value) -> Option<&'a str> {
     let was = &about["metadata"][edit::KEY]["link"];
@@ -543,7 +543,7 @@ fn live_base<'a>(about: &'a Value, tree: &Value) -> Option<&'a str> {
     all.any(|c| c["name"] == base).then_some(base)
 }
 
-/// The live mobile base a cabinet stands on, held to it directly or through the cabinets it is
+/// The live base a cabinet stands on, held to it directly or through the cabinets it is
 /// placed against (a `right` link to a neighbour that is on the base): its own note first
 /// (`about`), then each neighbour's, stopping on a loop. For making the base again (#198), not
 /// for holding a cabinet, which `live_base` does.
@@ -591,7 +591,7 @@ fn release(base: &str, tree: &Value, run: Run) -> Result<(), String> {
     Ok(())
 }
 
-/// Holds the cabinet `name` to the mobile base `base` where it stands, with a rigid link
+/// Holds the cabinet `name` to the base `base` where it stands, with a rigid link
 /// `<name> link` like a cabinet's on top of another, and notes it (`place: base`), so Edit makes
 /// it again (#215). The cabinet is not grounded then: it rides on the base.
 fn on_base(base: &str, name: &str, run: Run) -> Result<(), String> {
@@ -1416,11 +1416,11 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 &name, &about, &entry, &params, &design, &measure, false, run,
             )?;
             summary["edited"] = json!(true);
-            // A new size on a mobile base: the frame is numeric, so it is made again by a run of
+            // A new size on a base: the frame is numeric, so it is made again by a run of
             // its own (#198), which an Edit has no room for in its 256 commands.
             if let Some(base) = base.filter(|_| base::resized(&changed)) {
                 summary["base"] = json!(format!(
-                    "{base} still has its old frame: run Mobile base {base} again, or Apply settings, to fit it"
+                    "{base} still has its old frame: run Base {base} again, or Apply settings, to fit it"
                 ));
             }
             summary["changed"] = json!(changed);
@@ -1500,7 +1500,7 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
         }
         "bolts" => {
             // Connector bolts (#260) through the touching sides of the picked cabinets, as
-            // Mobile base drills them, without a base.
+            // Base drills them, without a base.
             let design = run(
                 "document.inspect",
                 json!({"bodies": false, "timeline": false}),
@@ -1534,7 +1534,7 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             Ok(json!({"bolts": holes.len(), "cabinets": cabinets}))
         }
         "base" => {
-            // A mobile base (#101) under the picked cabinets: a frame on casters in a component
+            // A base (#101) under the picked cabinets: a frame on casters in a component
             // of its own, at world coordinates like a worktop, and the cabinets stood on it.
             // Run again with its name, it is made again (over the cabinets it remembers when
             // none is picked), and the cabinets go up or down to its new top.
@@ -1620,6 +1620,8 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             if base::timber(&params)?.is_some() {
                 params["material"] = json!(material::TIMBER.0);
             }
+            // the toe recess and kick board go by the way the first cabinet faces (#302)
+            params["_front"] = json!(base::front(&measure, &cabinets[0]));
             let built = base::build(&params, &plans)?;
             let lift = built.1["lift"].as_f64().unwrap_or(0.0);
             if again {
@@ -1630,6 +1632,19 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             // ponytail: made in the active component at world coordinates, as a worktop is, so
             // that component must stand on the origin, unturned.
             let (mut summary, made) = component(built, &params, "Birch plywood", run)?;
+            // The kick boards in the fronts' material (#302): the first cabinet's door or front,
+            // else its sides'.
+            let kicks: Vec<String> = (summary["kicks"].as_array().into_iter().flatten())
+                .filter_map(|k| Some(format!("{name} {}", k.as_str()?)))
+                .collect();
+            if let Some(look) = base::kick_material(&measure, &cabinets[0]) {
+                if !kicks.is_empty() {
+                    run(
+                        "material.assign",
+                        json!({"bodies": kicks, "material": look}),
+                    )?;
+                }
+            }
             run(
                 "occurrence.ground",
                 json!({"occurrence": made["occurrence"], "grounded": true}),
@@ -2282,7 +2297,7 @@ pub fn dialog(entry: &str, values: &Value, run: Run) -> Result<Value, String> {
         };
         return Ok(edit::hidden(values, &design));
     }
-    // Mobile base (#239): a board of a base picked fills the dialog with that base's values.
+    // Base (#239): a board of a base picked fills the dialog with that base's values.
     if entry == "base" {
         let field = select::picked(values, &Value::Null);
         let picked = match field.is_empty() {

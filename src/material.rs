@@ -21,7 +21,7 @@ const BOARDS: [(&str, f64, (&str, &str)); 4] = [
 const GLASS: (&str, f64, (&str, &str)) = ("Glass", 2.5, ("color", "#cfe3ea"));
 const GLASS_OPACITY: f64 = 0.3;
 
-/// Solid timber (a mobile base's timber frame): no board, so the cut list buys it by length per
+/// Solid timber (a base's timber frame): no board, so the cut list buys it by length per
 /// section, not on sheets, and See-through boards leaves it alone.
 pub const TIMBER: (&str, f64, (&str, &str)) = ("Softwood timber", 0.5, ("color", "#d8b47a"));
 

@@ -320,7 +320,7 @@ fn each_cabinet_has_its_own_floor() {
 
 #[test]
 fn the_dialogs_bounds_are_the_builders() {
-    // the manifest's Mobile base fields allow exactly what `build` takes (mm only, no Units)
+    // the manifest's Base fields allow exactly what `build` takes (mm only, no Units)
     let manifest: Value = serde_json::from_str(include_str!("../../plugin.json")).unwrap();
     let entries = manifest["runtime"]["entries"].as_array().unwrap();
     let schema = &entries.iter().find(|e| e["name"] == "base").unwrap()["input_schema"];
@@ -492,4 +492,88 @@ fn a_frame_made_again_replaces_moved_screws_and_keeps_the_rest() {
     );
     // an identical run again deletes nothing
     assert!(stale_screws(&[back.as_str()], std::slice::from_ref(&back), "A").is_empty());
+}
+
+#[test]
+fn a_toe_recess_and_kick_boards() {
+    // #302: 1200 x 560 facing -Y, 75 back at the front, 50 at the left end, the right at a wall;
+    // 6 mm kick boards on the front (past the left one) and the left end, none on the right
+    let plans = [[0.0, 0.0, 1200.0, 560.0]];
+    let p = json!({"name": "K", "under": "feet", "setback": 75, "setback_left": 50,
+        "kick": "yes", "kick_thickness": 6});
+    let (commands, summary) = build(&p, &plans).unwrap();
+    let all = boxes(&commands);
+    let get = |name: &str| {
+        all.iter()
+            .find(|b| b.0 == name)
+            .unwrap_or_else(|| panic!("{name}"))
+    };
+    let front = get("K Frame front");
+    assert_eq!((front.1[0], front.1[1]), (56.0, 81.0), "{front:?}");
+    let back = get("K Frame back");
+    assert_eq!(back.1[0] + back.2[0], 1200.0);
+    let kick = get("K Kick front");
+    assert_eq!(kick.1, [50.0, 75.0, 0.0]);
+    assert_eq!(kick.2, [1150.0, 6.0, 170.0]);
+    let end = get("K Kick left");
+    assert_eq!(end.1, [50.0, 81.0, 0.0]);
+    assert_eq!(end.2, [6.0, 479.0, 170.0]);
+    assert!(all.iter().all(|b| b.0 != "K Kick right"));
+    assert_eq!(summary["kicks"], json!(["Kick front", "Kick left"]));
+    // facing +X: the front is at x1, its left end at y0
+    let (frame, kicks) = recess(
+        [0.0, 0.0, 560.0, 1200.0],
+        &[
+            ("front", [1.0, 0.0], 75.0, true),
+            ("left", [0.0, -1.0], 0.0, false),
+            ("right", [0.0, 1.0], 40.0, true),
+        ],
+        6.0,
+    );
+    assert_eq!(frame, [0.0, 0.0, 479.0, 1154.0]);
+    assert_eq!(kicks[0], ("Kick front".into(), [479.0, 0.0, 485.0, 1160.0]));
+    assert_eq!(
+        kicks[1],
+        ("Kick right".into(), [0.0, 1154.0, 479.0, 1160.0])
+    );
+    // over casters a kick board covers only the frame
+    let p = json!({"name": "C", "setback": 60, "kick": "yes"});
+    let (commands, _) = build(&p, &plans).unwrap();
+    let kick = boxes(&commands)
+        .into_iter()
+        .find(|b| b.0 == "C Kick front")
+        .unwrap();
+    assert_eq!((kick.1[2], kick.2[2]), (100.0, 70.0));
+}
+
+#[test]
+fn a_base_faces_away_from_its_cabinets_back() {
+    let body = |name: &str, x: [f64; 2], y: [f64; 2]| json!({"name": name, "bbox": {"min": [x[0], y[0], 0], "max": [x[1], y[1], 720]}});
+    let facing = |back: Value| {
+        let measure = json!({"bodies": [body("A Side L", [0.0, 18.0], [0.0, 560.0]),
+            body("A Side R", [582.0, 600.0], [0.0, 560.0]), back]});
+        front(&measure, "A")
+    };
+    assert_eq!(
+        facing(body("A Back", [18.0, 582.0], [550.0, 560.0])),
+        [0.0, -1.0]
+    );
+    assert_eq!(
+        facing(body("A Back", [18.0, 582.0], [0.0, 10.0])),
+        [0.0, 1.0]
+    );
+    assert_eq!(front(&json!({"bodies": []}), "A"), [0.0, -1.0]);
+}
+
+#[test]
+fn kick_boards_take_the_first_cabinets_own_material() {
+    // `Cabinet 2`'s doors are not `Cabinet`'s: Cabinet has no doors, so its sides' Oak
+    let measure = json!({"bodies": [
+        {"name": "Cabinet Side L", "material": "Oak"},
+        {"name": "Cabinet 2 Side L", "material": "MDF"},
+        {"name": "Cabinet 2 Door 1", "material": "White melamine"},
+    ]});
+    assert_eq!(kick_material(&measure, "Cabinet"), Some("Oak"));
+    assert_eq!(kick_material(&measure, "Cabinet 2"), Some("White melamine"));
+    assert_eq!(kick_material(&measure, "Other"), None);
 }

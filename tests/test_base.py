@@ -1,4 +1,4 @@
-"""Mobile base: one frame on casters under a group of cabinets (#101)."""
+"""Base: one frame on casters under a group of cabinets (#101)."""
 import subprocess
 
 from helpers import *
@@ -288,7 +288,7 @@ def test_the_frame_follows_a_resize_on_apply_settings(approval):
         select("A Side L"), plugin(approval, "edit", {"width": 800}), MEASURE,
         plugin(approval, "rebuild", {}), MEASURE])
     said = results[4]["result"]
-    assert "run Mobile base Bench again" in said.get("base", ""), said
+    assert "run Base Bench again" in said.get("base", ""), said
     edited, applied = boxes(results[5]), boxes(results[7])
     front = lambda box: round(box["Bench Frame front"][3] - box["Bench Frame front"][0])
     assert front(edited) == 600 and front(applied) == 800, (edited["Bench Frame front"], applied["Bench Frame front"])
@@ -306,7 +306,7 @@ def test_the_frame_follows_a_resize_of_a_neighbour(approval):
         select("B Side L"), plugin(approval, "edit", {"width": 800}),
         plugin(approval, "rebuild", {"selection": [{"type": "body", "name": "B Side L"}]}), MEASURE])
     said = results[6]["result"]
-    assert "run Mobile base Bench again" in said.get("base", ""), said
+    assert "run Base Bench again" in said.get("base", ""), said
     front = boxes(results[8])["Bench Frame front"]
     assert round(front[3] - front[0]) == 1400, front
 
@@ -334,7 +334,7 @@ def test_a_base_under_cabinets_along_a_line_follows_the_line(approval):
 
 
 def test_a_picked_base_board_edits_that_base_and_adds_cabinets(approval):
-    # #239: Bench under A with a 100 mm frame. Then C, apart, and Mobile base run with only its
+    # #239: Bench under A with a 100 mm frame. Then C, apart, and Base run with only its
     # pick field given (a board of Bench and C's side), as the dialog does: the hook fills the rest
     # from Bench's file (its name and its 100 mm frame), and the run adds C to Bench, both 200 up.
     from build import PKG
@@ -372,7 +372,7 @@ def test_a_base_under_eight_cabinets(approval):
 
 
 def test_cabinets_with_a_plinth_lose_it_on_the_base(approval):
-    # #281: A on a plinth board, B with notched sides beside it. Mobile base builds both again
+    # #281: A on a plinth board, B with notched sides beside it. Base builds both again
     # with Plinth No before lifting them: no plinth board or notch is left, their bottoms rest
     # on the frame (170 mm up) and get frame screws. Apply settings with another plinth height
     # and type afterwards gives neither a plinth back; a run again changes nothing more.
@@ -419,3 +419,28 @@ def test_a_base_on_feet_or_a_riser_on_the_floor(approval):
     assert hardware.get("Adjustable leg") == 4 and "Caster, locking" not in hardware, hardware
     assert riser["Bench Frame front"][2] == 0 and riser["A Side L"][2] == 70, (riser["Bench Frame front"], riser["A Side L"])
     assert not any(w in n for n in riser for w in (" Leg ", " Caster ", " Block ")), list(riser)
+
+
+def test_a_toe_recess_with_kick_boards(approval):
+    # #302: A (doors, white melamine) on a Base on feet, 75 mm back at the front and 50 at the
+    # left end: the frame stands back behind 6 mm kick boards in the doors' material, down to the
+    # floor and up to the frame's top; the right end (at a wall) has none. The cut list lists them.
+    results = designed(approval, NONE, [
+        plugin(approval, "cabinet", {"name": "A", "width": 800, "doors": 2, "material": "White melamine"}),
+        pick("A Side L"),
+        plugin(approval, "base", {"name": "Bench", "under": "feet", "setback": 75, "setback_left": 50,
+                                  "kick": "yes", "kick_thickness": 6}),
+        MEASURE, plugin(approval, "cutlist", {})])
+    box = boxes(results[3])
+    side, right = box["A Side L"], box["A Side R"]
+    kick, end = box["Bench Kick front"], box["Bench Kick left"]
+    assert "Bench Kick right" not in box, sorted(box)
+    assert kick[1] == side[1] + 75 and kick[4] == side[1] + 81, (kick, side)
+    assert kick[0] == side[0] + 50 and kick[3] == right[3], (kick, side, right)
+    assert kick[2] == 0 and kick[5] == 170 and end[0] == side[0] + 50 and end[3] == side[0] + 56, (kick, end)
+    assert box["Bench Frame front"][1] == side[1] + 81, box["Bench Frame front"]
+    assert box["A Side L"][2] == 170, box["A Side L"]
+    material = {b["name"]: b.get("material") for b in results[3]["bodies"]}
+    assert material["Bench Kick front"] == "White melamine" != material["Bench Frame front"], material
+    parts = [n for p in results[4]["result"]["parts"] for n in p["parts"]]
+    assert "Bench Kick front" in parts and "Bench Kick left" in parts, parts

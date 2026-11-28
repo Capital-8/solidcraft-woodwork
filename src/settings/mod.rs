@@ -333,7 +333,7 @@ fn same(a: &Value, b: &Value) -> bool {
 /// set-back. A value the same as the old default counts as following it, even when it was set by
 /// hand. Only what the cabinet's `entry` takes (a corner has no drawers, no inside joinery, no
 /// back choice). With the params (their `_defaults` now the settings'), the fields that change.
-/// A cabinet `on_base` (a mobile base, #281) without a plinth never gets one.
+/// A cabinet `on_base` (a base, #281) without a plinth never gets one.
 pub fn apply(
     entry: &str,
     params: &Value,

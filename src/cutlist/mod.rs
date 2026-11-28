@@ -900,7 +900,7 @@ pub fn cutlist(
         let grain = crate::material::GRAINED.contains(&material.as_str());
         let (row, one_m2) = (parts.len(), mm(*l) * mm(*w) / 1e6);
         for name in names {
-            // A worktop, or solid timber (a mobile base's frame): bought to length.
+            // A worktop, or solid timber (a base's frame): bought to length.
             let bought = match worktop(name) {
                 _ if material == crate::material::TIMBER.0 => Some(&mut timber),
                 true => Some(&mut worktops),
@@ -909,7 +909,7 @@ pub fn cutlist(
             if let Some(list) = bought {
                 let mut piece = json!({"part": name, "material": material, "thickness": shown(*t),
                                        "length": shown(cl), "width": shown(cw)});
-                // a mobile base's caster block is a piece of its own size, not a length of a
+                // a base's caster block is a piece of its own size, not a length of a
                 // section, so it stays out of the running metres
                 if crate::base::is_block(name) {
                     piece["note"] = json!("caster block");

@@ -51,12 +51,13 @@ Under **Plugins > Woodwork**, and as buttons on the ribbon:
 - **Material**: birch plywood, MDF, white melamine or oak, for a whole cabinet or just the
   parts you pick (the doors, say).
 - **Panel**: an end panel or a filler on one side of a cabinet, following its size.
-- **Mobile base**: one frame of boards or timber on locking casters, feet or straight on the floor (a riser) under a group of
-  cabinets, with stiffeners across it, bolted to each other and, when made without a plinth,
-  screwed down to the frame, for a workbench that rolls. The base holds its cabinets and
+- **Base**: one frame of boards or timber on locking casters, feet or straight on the floor (a riser) under a group of
+  cabinets, with stiffeners across it, a toe recess and an optional kick board; the cabinets lose
+  their plinth, are bolted to each other and screwed down to the frame. For a workbench that
+  rolls, or a kitchen's toe kick. The base holds its cabinets and
   follows a line they stand along. Pick a board of it to change it or add cabinets.
 - **Connector bolts**: counterbored M6 bolt holes through the touching sides of cabinets
-  that stand side by side, with or without a mobile base.
+  that stand side by side, with or without a base.
 - **Worktop**: over the picked cabinets, with butt or mitred corners, dog holes, a sink
   cut-out, an opening for a benchtop tool set flush with the top (its shelf drilled for
   the tool's bolts), and a side wing past one end, on two legs or folding down.
