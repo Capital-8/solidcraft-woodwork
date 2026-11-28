@@ -172,6 +172,30 @@ def test_height_from_a_line_and_a_deeper_cabinet_keep_to_the_line(approval):
     assert after["A Side L"][1] == 200 and after["A Side L"][0] == 200, after["A Side L"]
 
 
+def test_depth_from_a_line_follows_its_dimension(approval):
+    # Depth from line (#294): a second sketch's 400 mm line, dimensioned, makes the cabinet 400
+    # deep, and 500 mm then 500, its back staying on the floor line.
+    along = {"place": "line", "line": [{"type": "external_sketch_curve", "sketch": 1, "id": "l1"}],
+             "depth_line": [{"type": "external_sketch_curve", "sketch": 2, "id": "l1"}]}
+    results = designed(approval, NONE, [
+        {"command": "sketch.create", "params": {"plane": "XY", "name": "Floor"}},
+        {"command": "sketch.line", "params": {"points": [[200, 500], [1400, 500]]}},
+        {"command": "sketch.finish", "params": {}},
+        {"command": "sketch.create", "params": {"plane": "XY", "name": "Side"}},
+        {"command": "sketch.line", "params": {"points": [[0, 2000], [400, 2000]]}},
+        {"command": "sketch.dimension", "params": {"entities": ["l1"], "value": "400 mm"}},
+        {"command": "sketch.finish", "params": {}},
+        plugin(approval, "cabinet", {**along, "name": "A", "width": 600}),
+        MEASURE,
+        {"command": "parameters.change", "params": {"name": "Side_l1", "expression": "500 mm"}},
+        MEASURE])
+    summary, before, after = results[7]["result"], boxes(results[8]), boxes(results[10])
+    assert "depth follows Side_l1" in summary["line"], summary
+    assert before["A Side L"][4] == 500 and after["A Side L"][4] == 500, (before["A Side L"], after["A Side L"])
+    assert round(before["A Side L"][4] - before["A Side L"][1]) == 400, before["A Side L"]
+    assert round(after["A Side L"][4] - after["A Side L"][1]) == 500, after["A Side L"]
+
+
 def test_apply_settings_follows_a_wall_that_changed(approval):
     # A wall whose length is a parameter: the cabinet along its face, as wide as it less 100,
     # is read once; the wall made longer, Apply settings reads the face again and the cabinet
@@ -241,7 +265,7 @@ def test_a_selected_sketch_line_sets_place_along_it(approval):
               {"command": "sketch.finish", "params": {}}]
     left_out = entry_step(approval, "cabinet", {"name": "A", "depth": 400})
     # and the fields Along a line shows, as plugin.run takes a given field Place Auto hides out
-    for key in ("place", "line", "height_line", "width_from_line", "start_at", "offset", "faces"):
+    for key in ("place", "line", "height_line", "depth_line", "width_from_line", "start_at", "offset", "faces"):
         left_out["params"]["params"].pop(key, None)
     by_hand = {"name": "A", "depth": 400, "place": "line",
                "line": [{"type": "external_sketch_curve", "sketch": 1, "id": "l1"}]}

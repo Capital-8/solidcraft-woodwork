@@ -311,6 +311,7 @@ fn a_selected_sketch_line_sets_place_line_and_the_line_in_the_hook() {
     let pick = json!({"type": "external_sketch_curve", "sketch": 2, "id": "l1"});
     assert_eq!(reply["line"], json!({"default": [pick]}));
     assert_eq!(reply["height_line"], json!({"default": []}));
+    assert_eq!(reply["depth_line"], json!({"default": []}));
     // a cabinet's board selected: no answer for Place, so it stays Auto
     let mut run = |command: &str, _: Value| {
         Ok(match command {
@@ -798,7 +799,7 @@ fn a_cabinet_not_along_a_line_remembers_no_line() {
         Ok(json!({}))
     };
     let params = json!({"place": "origin", "line": [{"type": "edge", "body": "Wall", "index": 1}],
-        "height_line": [], "start_at": "right", "offset": 5, "faces": "flip", "width_from_line": true});
+        "height_line": [], "depth_line": [], "start_at": "right", "offset": 5, "faces": "flip", "width_from_line": true});
     execute("cabinet", &params, &mut run).unwrap();
     let remembered = &kept[edit::KEY]["params"];
     for key in LINE_FIELDS {
@@ -852,6 +853,24 @@ fn along_a_line_names_its_dimension_and_sizes_the_width_by_it() {
         (json!(1200.0), json!("Run"))
     );
     assert!(said.contains("height follows Run"), "{said}");
+    // Depth from line: as deep as that line, following its dimension; not with drawer sizing
+    let mut p = json!({"line": [{"type": "external_sketch_curve", "sketch": 1, "id": "l1"}],
+        "depth_line": [{"type": "external_sketch_curve", "sketch": 2, "id": "l1"}]});
+    let (_, _, said) = along_line(&mut p, &design, &mut run).unwrap();
+    assert_eq!(
+        (
+            p["depth"].clone(),
+            p["_line"]["depth"].clone(),
+            p["_line"].get("height")
+        ),
+        (json!(1200.0), json!("Run"), None)
+    );
+    assert!(said.contains("depth follows Run"), "{said}");
+    let mut p = json!({"sizing": "drawer", "line": [{"type": "external_sketch_curve", "sketch": 1, "id": "l1"}],
+        "depth_line": [{"type": "external_sketch_curve", "sketch": 2, "id": "l1"}]});
+    assert!(along_line(&mut p, &design, &mut run)
+        .unwrap_err()
+        .contains("drawers' inside"));
     let mut p = json!({"width_from_line": true, "sizing": "drawer",
         "line": [{"type": "external_sketch_curve", "sketch": 1, "id": "l1"}]});
     assert!(along_line(&mut p, &design, &mut run)
@@ -872,6 +891,19 @@ fn along_a_line_names_its_dimension_and_sizes_the_width_by_it() {
     let mut p = json!({"start_at": "end", "line": pick});
     let err = along_line(&mut p, &design, &mut run).unwrap_err();
     assert!(err.contains("start_at must be"), "{err}");
+}
+
+#[test]
+fn an_edit_detaches_a_size_from_its_line_only_when_it_gave_another_value() {
+    // the dialog shows 15.748 in for 15.748031: not an override; 16 in is
+    let base = json!({"depth": 15.748031});
+    assert!(!overridden(&json!({"depth": 15.748}), &base, "depth"));
+    assert!(overridden(&json!({"depth": 16.0}), &base, "depth"));
+    // a depth line with drawer sizing is refused, before the cabinet is deleted
+    let line = json!([{"type": "edge", "body": "Wall", "index": 1}]);
+    assert!(depth_line_or_drawers(&json!({"depth_line": line, "sizing": "drawer"})).is_err());
+    assert!(depth_line_or_drawers(&json!({"depth_line": line, "sizing": "outside"})).is_ok());
+    assert!(depth_line_or_drawers(&json!({"depth_line": [], "sizing": "drawer"})).is_ok());
 }
 
 #[test]

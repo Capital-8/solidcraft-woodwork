@@ -858,7 +858,8 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   <offset>"}`, which `Kit::parameter_as` uses as the expression; an app-named `d<n>` is renamed
   `<Sketch>_<curve>` first (`parameters.rename`, `follow`). Step 2: `height_line` (a second pick,
   `sketch_curve` or `edge`, any direction: `line::sketch_length`, `edge_length`) sets `height` and
-  `_line.height` the same way. `place_along` grounds the cabinet first, then turns it and moves it
+  `_line.height` the same way; `depth_line` (#294, a third, the same loop in `along_line`) sets `depth`
+  and `_line.depth` (not with `sizing: drawer`). `place_along` grounds the cabinet first, then turns it and moves it
   by `line::translate`: expressions over `Kit`'s `centre` (the summary's, `<P>_width` and
   `<P>_depth`, a corner's `<P>_return`), so the Start at side and the back stay on the line when
   the cabinet changes size (a grounded occurrence follows its translation's expressions only when
@@ -871,10 +872,10 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   sketch (`document.inspect`'s `sketches`) or body (`body_names`) is still in the design. A
   cabinet placed otherwise drops the line fields (`LINE_FIELDS`), so it never moves onto one. Apply settings builds every cabinet
   along a line again (`changed: ["line"]`), as only the build reads it. A width or height typed in
-  Edit turns that size's line off (`width_from_line: false`, `height_line: []`). Edges and faces
+  Edit turns that size's line off (`width_from_line: false`, `height_line: []`, `depth_line: []`). Edges and faces
   are found again by index (ponytail: a cut into the wall can renumber them). Field order: Line
-  right under Place, Height from line after Width from line. A selection sets it up (#212): the
-  Cabinet hook's last block answers `place` and `line` defaults (and `height_line` `[]`, the one
+  right under Place, Height from line after Width from line, Depth from line after it. A selection sets it up (#212): the
+  Cabinet hook's last block answers `place` and `line` defaults (and `height_line` and `depth_line` `[]`, the ones
   other field it shows without a default) when `line::from_selection` finds a sketch curve (from
   `document.inspect`'s selection, as `selection` takes no sketch curves; made
   `external_sketch_curve`) or an edge of a body no cabinet owns; answered on every call, as a
