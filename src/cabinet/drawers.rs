@@ -21,8 +21,7 @@ pub const FALSE_BACK: f64 = 0.8; // a runner drawer's false back: its front face
 
 /// A stack of drawers: a front, overlay or inset, and behind it a box that runs on slides. They
 /// are alike, or the top one is `drawer_height` and the rest share what is left, or beside
-/// doors all are `drawer_height`. Under a sink the top front is a false front, fixed and with no
-/// box, and the boxes below are half the inside depth deep, clear of the trap.
+/// doors all are `drawer_height`.
 pub fn build(cabinet: &Cabinet) {
     let Cabinet {
         kit,
@@ -49,7 +48,6 @@ pub fn build(cabinet: &Cabinet) {
         reveal,
         mixed,
         drawer_z,
-        kind,
         box_t,
         box_h: heights,
         runner,
@@ -59,7 +57,6 @@ pub fn build(cabinet: &Cabinet) {
         integrated,
         ..
     } = cabinet.input;
-    let sink = kind == "sink";
     let panel =
         |part: &str, corner: [&str; 3], size: [&str; 3]| kit.panel(part, corner, size, None);
     let count = drawers as usize;
@@ -106,7 +103,7 @@ pub fn build(cabinet: &Cabinet) {
         ]
     });
     // The box's boards (sides, front and back) and its bottom: parameters while there are boxes.
-    let [bt, bb] = match count > 1 || (count == 1 && !sink) {
+    let [bt, bb] = match count > 0 {
         true => [
             kit.parameter("drawer_thickness", box_t[0], "drawer box board thickness"),
             kit.parameter("drawer_bottom", box_t[1], "drawer box bottom thickness"),
@@ -143,17 +140,14 @@ pub fn build(cabinet: &Cabinet) {
         ),
         _ => (format!("({eiw} - 2*HW_slide_t)"), "HW_slide_t".into()),
     };
-    // ponytail: a sink base's boxes stop at half depth, before the trap; a U-cut round it
-    // for deeper boxes is left to the user.
     let label = cabinet.input.slide.1;
     // On runners (dado or strip, no stop) the box runs to the back and stops against it (#257),
     // so a push lands on the back and not on the front: from where it starts (`eback`, a reveal
     // before the carcass under an overlay front) to the back's front face.
-    let box_d = match (sink, under, &wood) {
-        (_, true, _) => label.to_string(),
-        (true, _, _) => format!("({eshelf_d}/2)"),
-        (false, _, Some(_)) => format!("({eshelf_d} + {ein} - ({eback}))"),
-        (false, _, None) => format!("({eshelf_d} - {})", mm(BOX_BEHIND)),
+    let box_d = match (under, &wood) {
+        (true, _) => label.to_string(),
+        (_, Some(_)) => format!("({eshelf_d} + {ein} - ({eback}))"),
+        (_, None) => format!("({eshelf_d} - {})", mm(BOX_BEHIND)),
     };
     // An overlay front laps the carcass by a panel; an inset one is already inside it, but
     // beside doors it clears the rail as an overlay one does.
@@ -173,9 +167,8 @@ pub fn build(cabinet: &Cabinet) {
         let (z, front_h) = cabinet.gripped(&z, front_h, top);
         let front_h = &front_h;
         // Bottom tab (#247, inset fronts): the bottom is the drawer's lowest part, at the front's
-        // lower edge, and the front and the box stand on it; the box clears only above. A sink
-        // base's false front has no bottom to stand on: it keeps its place.
-        let tabbed = tab_p.is_some() && !(sink && i + 1 == count);
+        // lower edge, and the front and the box stand on it; the box clears only above.
+        let tabbed = tab_p.is_some();
         let box_h = match tabbed {
             true => format!("({front_h} - {lift})"),
             false => format!("({front_h} - 2*{lift})"),
@@ -201,24 +194,6 @@ pub fn build(cabinet: &Cabinet) {
             ("bottom", None) => format!("{z} + {}", mm(HANDLE_EDGE)),
             _ => format!("{z} + {front_h}/2"),
         };
-        if sink && i + 1 == count {
-            cabinet.front(
-                "False front",
-                [&x0, efront, &z],
-                [&front_w, et, front_h],
-                true,
-                framed,
-            );
-            cabinet.handle("False front", &format!("{ew}/2"), &handle_z, 0);
-            cabinet.grooves("False front", [&x0, efront, &z], [&front_w, et, front_h]);
-            cabinet.grip(
-                "False front",
-                [&x0, efront, &z],
-                [&front_w, et, front_h],
-                top,
-            );
-            break;
-        }
         kit.open(&drawer);
         // Integrated (#163): no front of its own, the box's front board takes its size and place.
         let front = match integrated {

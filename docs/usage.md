@@ -5,8 +5,7 @@ dialog; the cabinet you are about to make is previewed in the model before you p
 A dialog shows only the fields that apply to your choices (SolidCraft 0.46): the door fields
 appear when there are doors, the reveal and handles when there are doors or drawers, the drawer
 front height when there are two or more drawers or drawers with doors, and where they go when there are doors too, the back's
-thickness when there is a back, and a sink base has no shelf or divider fields, and drawers only
-without doors. A field with a **More about this field** link under it opens its part of this
+thickness when there is a back. A field with a **More about this field** link under it opens its part of this
 guide (SolidCraft 0.50).
 
 - [Cabinet](#cabinet)
@@ -57,11 +56,11 @@ component can hold its cabinets.
 | Field | What it does |
 |---|---|
 | **Mode** | **Auto** (the default) goes by what is picked: a door, drawer front, shelf, divider or drawer part of a cabinet changes that cabinet, as Edit picked (see [Edit a cabinet](#edit-a-cabinet)); a side, top, bottom or back makes a new cabinet next to it (with Match selected and Place as usual); nothing picked, a new cabinet. Mode's hint says which ("Auto: editing Cabinet 2 (a door is picked)"); pick another part to switch. **New cabinet** and **Edit picked** do that whatever is picked. |
-| **Kind** | Standard or a sink base: see [Sink base](#sink-base). |
 | **Units** | The sizes in the dialog in mm or inches. Inches puts inch sizes in the fields you have not changed. |
 | **Width, Height, Depth, Panel thickness** | The outside sizes. Height includes the plinth. |
 | **Back**, **Back thickness** (Woodwork settings) | In a groove, overlaid on the rear edges, or none. |
 | **Wall mount** (the cleat's height and thickness in Woodwork settings) | How the cabinet hangs on the wall: none, a French cleat, a hanging rail or a steel rail. See [Wall mount](#wall-mount). |
+| **Top** | A full top board, or top rails for a cabinet under a worktop: see [Top](#top). Auto (the default) gives a floor cabinet top rails, one with a wall mount a full top. |
 | **Dividers** | Vertical dividers, splitting the inside into equal compartments, each with the same shelves. |
 | **Shelves** | Shelves in each compartment, evenly spaced. |
 | **Drawers** | Drawers with fronts and boxes sized for 12.7 mm ball-bearing slides, drilled for them (see [Hinges and slides](#hinges-and-slides)). Alone they fill the front and the cabinet has no shelves. With one or two doors they sit above or below the doors (**Drawers at**), with a fixed rail (`Name Rail`) between the sides behind the gap between the drawers and the doors, and the shelves on the doors' side of it; with inset fronts the rail stands a panel back, behind them. Not with dividers: with drawers the dialog hides Dividers. |
@@ -139,7 +138,7 @@ length is Auto (the longest that fits its depth).
 
 ### Size by drawer inside
 
-With drawers: Outside (the default) takes Width and Depth as they are. Drawer inside works them out from the size wanted inside each drawer box (such as 672 x 672 mm for a 16 x 16 Gridfinity grid of 42 mm bins): the box's sides, the slides' 12.7 mm a side (or a dado runner's play, or a strip runner's strip and play; undermount: Blum's 42 mm, and the shortest slide that holds the box, with 3 mm behind it), the carcass sides, the room behind the box (none on dado or strip runners, where the box reaches the back; a sink base's boxes are half the shelf depth) and the back. The cabinet is made with that outside size, which the summary gives, and remembers the drawer inside size: when the slides, the drawer boards or anything else around the boxes changes later (Woodwork settings and Apply settings, or Edit), its outside is worked out again so the boxes keep their inside. Edit shows Size by and the inside sizes for it; a width changed in Parameters is replaced by the one the inside needs at the next Edit or Apply settings. Not with Match selected.
+With drawers: Outside (the default) takes Width and Depth as they are. Drawer inside works them out from the size wanted inside each drawer box (such as 672 x 672 mm for a 16 x 16 Gridfinity grid of 42 mm bins): the box's sides, the slides' 12.7 mm a side (or a dado runner's play, or a strip runner's strip and play; undermount: Blum's 42 mm, and the shortest slide that holds the box, with 3 mm behind it), the carcass sides, the room behind the box (none on dado or strip runners, where the box reaches the back) and the back. The cabinet is made with that outside size, which the summary gives, and remembers the drawer inside size: when the slides, the drawer boards or anything else around the boxes changes later (Woodwork settings and Apply settings, or Edit), its outside is worked out again so the boxes keep their inside. Edit shows Size by and the inside sizes for it; a width changed in Parameters is replaced by the one the inside needs at the next Edit or Apply settings. Not with Match selected.
 
 ### Plinth / toe kick
 
@@ -220,8 +219,7 @@ needs them. Change one in Parameters and every cabinet's holes follow:
 
 - Each drawer box gets two holes in each side, in the middle of its height, and the carcass
   side beside it two more at the same height: `HW_setback` behind the front, and as many whole
-  `HW_pitch` further as the slide's length leaves before `HW_setback` from its end. A sink
-  base's false front has none. A drawer box must be at least 250 mm deep, for the shortest
+  `HW_pitch` further as the slide's length leaves before `HW_setback` from its end. A drawer box must be at least 250 mm deep, for the shortest
   slide.
 - **Undermount slides** (Slide type Undermount partial or full, after Blum TANDEM and the
   like): the box is made to fit them. Inside it is 42 mm narrower than the opening (Blum's
@@ -238,8 +236,8 @@ needs them. Change one in Parameters and every cabinet's holes follow:
   side (`Name Side L runner 1` and on, front to back), as high as the bottom plus 1 mm of play
   above and below, 6 mm deep, the bottom 1 mm short of its end. The parameters
   `Name_runner_depth` (3 mm up to the panel thickness less 6) and `Name_runner_play`. With no
-  slide to stop it, the box runs all the way to the cabinet's back and stops against it (not on a
-  sink base, whose boxes are half depth, or with Back None, where nothing stops it), so
+  slide to stop it, the box runs all the way to the cabinet's back and stops against it (not with
+  Back None, where nothing stops it), so
   pushing the drawer shut presses on the back, not on the front and its joints (an overlay
   front stays its reveal off the carcass). The drawer pulls out two thirds of its box's depth. The cut list notes the grooved
   sides and counts no slides. A 9 mm bottom (Drawer bottom thickness) runs better than 6.
@@ -329,27 +327,23 @@ needs them. Change one in Parameters and every cabinet's holes follow:
 - The screw holes in the sides go `HW_screw_depth` deep, but never closer than 3 mm to the
   outside: in a thin panel they stop short.
 
-### Sink base
+### Top
 
-![A sink base: two rails instead of a top, no shelves.](images/sink.png)
+![A drawer cabinet with top rails instead of a full top.](images/rails.png)
 
-*A sink base: two rails instead of a top, no shelves.*
+*A drawer cabinet with top rails instead of a full top.*
 
-**Sink base** (Kind: Sink base): no top, but two flat rails between the sides at the top,
-each 100 mm deep and a panel thick: `Name Rail front`, flush with the front, and `Name Rail
-back`, at the back of the sides in front of the back panel. The sink and its pipes go between
-them. It has no shelves, shelf pin holes or dividers, and the dialog hides those fields; an
-Edit that makes a cabinet a sink base leaves them out. Doors as usual (none, one or two),
-overlay or inset; an inset door stops under the front rail as under a top. Or drawers instead
-of doors, like a bathroom vanity (not both: the dialog hides Drawers when there are doors, and
-a sink base given both is refused): two or more fronts, laid out as on a drawer cabinet, but
-the top one is `Name False front`, fixed to the cabinet in front of the sink, with a handle hole
-and no box. Drawer front height sets its height. The boxes below are half the shelves' depth
-deep, so they stop short of the trap; for deeper ones, cut a U round the trap yourself. A
-sink base with drawers changed back to a standard cabinet with Edit gets full drawers again. The back is your
-choice: Back None leaves it open for the pipes. Place works as on any cabinet;
-pick a rail or a side to select it, as it has no top. Its joinery fixes the sides to the
-bottom and to each rail, one fastener in the middle of a rail.
+**Top**: **Full** is a top board between the sides. **Top rails** is two flat rails (stretchers) instead, each
+100 mm deep and a panel thick: `Name Rail front`, flush with the front, and `Name Rail back`,
+in front of the back panel, both with their top face at the cabinet's height. A worktop goes
+over them, and a sink or a hob drops in between. **Auto** (the default) is top rails on a floor
+cabinet and Full on one with a wall mount; choose Full for a tall cabinet or one without a
+worktop. Otherwise a cabinet with top rails is a standard cabinet: shelves, shelf pins, dividers,
+doors, drawers and Drawer inside work as usual; a divider is fixed to each rail with one
+fastener, and an inset door stops under the front rail as under a top. The joinery fixes the
+sides to the bottom and to each rail, one fastener in the middle of a rail. Place works as on
+any cabinet; pick a side to place against it. A depth that leaves less than two rails' depth
+is refused.
 
 There is no oven housing: size a tall cabinet for your oven yourself.
 
@@ -361,7 +355,7 @@ There is no oven housing: size a tall cabinet for your oven yourself.
 
 **Joinery** (in [Woodwork settings](#woodwork-settings), for the whole design, with the sizes
 below; Apply settings takes it to the cabinets made) chooses how the sides are fixed to the
-bottom and the top (a sink base's to its bottom and its two rails), and the holes are drilled
+bottom and the top (or its two top rails), and the holes are drilled
 as the cabinet is made:
 
 - **Dowels** (the default): wooden pegs glued into both boards, hidden. Each hole is one
@@ -424,7 +418,7 @@ as the cabinet is made:
   beside it shows. The rest of the box stays as it was, butted against the front, or with
   Drawer box joints Finger, its sides' fingers running through the front and showing on its
   face. The box's bottom starts right behind the front. The cut list then has one board fewer a
-  drawer. A sink base's false front stays.
+  drawer.
 
   ![Integrated drawer fronts with finger joints: the box's own front is the front.](images/integrated-fronts.png)
 - **None**: butted boards, no holes (as cabinets made before 0.2.0, which an Edit keeps so).
@@ -444,7 +438,7 @@ Along each joint the first and last are **Joint edge distance** (50 mm) from the
 back edges, and the rest are spread evenly, at most **Joint spacing** (250 mm, 10 in) apart: a
 560 mm deep cabinet gets 3 a joint, 230 mm apart. Each hole costs time when the cabinet is
 made (about a tenth of a second here, more in a big design), so a closer spacing makes slower
-runs. A sink base's rails get one each, in their
+runs. Top rails ([Top](#top)) get one each, in their
 middle. The sizes are the cabinet's design parameters (`Name_joint_spacing`,
 `Name_joint_edge`, `Name_dowel_d`, `Name_dowel_length`): change one in Parameters, or change
 the depth, and the holes follow, their number too. The cut list counts what to buy from the
@@ -466,7 +460,7 @@ that run the same way with the same count share one (`Name joint Side L Bottom d
 
 - **None**: as before, nothing to hang it by.
 - **French cleat**: `Name Cleat`, a board across the back between the sides, right under the
-  top (on a sink base under the rails), its rear face flush with the sides' rear edges. Its
+  top (or the top rails), its rear face flush with the sides' rear edges. Its
   lower edge is bevelled at 45 degrees: the rear face reaches lowest, the front face stops a
   cleat thickness higher. `Name Wall cleat` is the cleat you screw to the wall: the same length
   and thickness, nested under the cabinet's, its top bevelled to match (low at the wall, high in
@@ -693,7 +687,7 @@ drawer of the cabinet picked. Select any part of the cabinet: the fields show th
 only the fields that apply show (no doors: no hinge side; no drawers: no drawer height or
 Drawers at; no plinth: no plinth type). Change what should change; with nothing changed the
 cabinet is not built again. The fields are the cabinet's own: width, height, depth (and a
-corner's return), the kind (standard or sink base) or a corner's shape, doors and the side the
+corner's return), the top (full or top rails) or a corner's shape, doors and the side the
 first door is hinged on, drawers, drawer front height and where the drawers go beside doors,
 shelves, shelf pin holes, dividers, fronts (overlay or inset), handles and their position,
 back, plinth (Yes keeps the cabinet's own plinth, or gives one the height of Woodwork
@@ -970,8 +964,8 @@ where it touches the other.
 
 | | |
 |---|---|
-| ![Worktop over a corner, a sink base and a cabinet, with a sink cut-out.](images/worktop.png) | ![A bench top with a zone of dog holes and a rebated cut-out.](images/bench.png) |
-| *Worktop over a corner, a sink base and a cabinet, with a sink cut-out.* | *A bench top with a zone of dog holes and a rebated cut-out.* |
+| ![Worktop over a corner and two cabinets with top rails, with a sink cut-out.](images/worktop.png) | ![A bench top with a zone of dog holes and a rebated cut-out.](images/bench.png) |
+| *Worktop over a corner and two cabinets with top rails, with a sink cut-out.* | *A bench top with a zone of dog holes and a rebated cut-out.* |
 
 Lays a worktop over the selected cabinets. Pick a board of each cabinet (the **Selected cabinets**
 field takes several): one straight run, or runs that meet in corners, such as an L or a U round
@@ -1029,7 +1023,7 @@ default) no holes. A hole off the shelf is refused.
 
 ![A tool station: the opening in the worktop and the tool's shelf on its battens in the cabinet below](tool-station.png)
 
-The cabinet's top, or a sink base's rails, gets the same opening, so the tool drops through.
+The cabinet's top, or its top rails, get the same opening, so the tool drops through.
 Anything else of the cabinet between the tool's shelf and the worktop, or where the shelf and
 its battens go, such as a shelf, a divider, a drawer or a door the opening reaches over, is
 refused by name: make the cabinet without it (with 20 mm doors and a 40 mm front overhang, keep
@@ -1074,10 +1068,9 @@ set to inches or feet it lists inches as fractions to 1/32. It also:
   marked `notched for the toe kick; size over the notch` (in the PDF too, and `notched` on its
   label); the cutting layouts and DXF give it as that rectangle, so saw the notch yourself;
 - marks the edges to band, as OpenCutList does: `L2 W2` is both edges along the length and both
-  along the width, `L1` one edge along the length. Doors and drawer fronts (a sink base's false
-  front too) are banded all round; sides, top, bottom, shelves, the rail between drawers and doors, a sink base's front
+  along the width, `L1` one edge along the length. Doors and drawer fronts are banded all round; sides, top, bottom, shelves, the rail between drawers and doors, a top's front
   rail, dividers and fillers at the front; end panels at the front and on top (`L1 W1`); backs,
-  plinths, a sink base's back rail, filler returns and drawer boxes not. It adds up the metres of banding per
+  plinths, a top's back rail, filler returns and drawer boxes not. It adds up the metres of banding per
   material and thickness, plus 10 % waste;
 - lists a board of a material with a grain (Birch plywood, Oak) with its length along the
   grain, marked `grain`: up on sides, doors, backs, dividers, drawer fronts, end panels, fillers and their

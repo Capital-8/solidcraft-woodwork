@@ -208,14 +208,14 @@ fn fronts_and_the_reveal_survive_an_edit() {
 }
 
 #[test]
-fn the_kind_survives_an_edit() {
-    let made = remember("cabinet", &json!({"kind": "sink", "doors": 2}), "A");
-    let (_, params) = merge(&made[KEY], &json!({"kind": "keep"}), &design()).unwrap();
-    assert_eq!(params["kind"], "sink");
-    let (_, params) = merge(&made[KEY], &json!({"kind": "standard"}), &design()).unwrap();
-    assert_eq!(params["kind"], "standard");
+fn the_top_survives_an_edit() {
+    let made = remember("cabinet", &json!({"top": "rails", "doors": 2}), "A");
+    let (_, params) = merge(&made[KEY], &json!({"top": "keep"}), &design()).unwrap();
+    assert_eq!(params["top"], "rails");
+    let (_, params) = merge(&made[KEY], &json!({"top": "full"}), &design()).unwrap();
+    assert_eq!(params["top"], "full");
     let corner = remember("corner", &json!({}), "A");
-    assert!(merge(&corner[KEY], &json!({"kind": "sink"}), &design()).is_err());
+    assert!(merge(&corner[KEY], &json!({"top": "rails"}), &design()).is_err());
 }
 
 #[test]

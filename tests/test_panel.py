@@ -105,11 +105,11 @@ def test_not_beside_a_cabinet_and_on_a_moved_one(approval):
     assert box["T End panel R"] == [720, -318, 0, 1280, -300, 720], box["T End panel R"]
 
 
-def test_a_filler_in_inches_on_a_sink_base(approval):
-    # An inch design; S a sink base with two overlay doors. A 2 in filler, 3/4 in thick, on its
+def test_a_filler_in_inches_beside_rails(approval):
+    # An inch design; S on rails, with two overlay doors. A 2 in filler, 3/4 in thick, on its
     # right: 50.8 mm out from the side, from the door faces (y = -300), as high as the doors.
     results = cli([{"command": "document.units", "params": {"units": "in"}},
-                   plugin(approval, "cabinet", {"name": "S", "kind": "sink", "doors": 2}),
+                   plugin(approval, "cabinet", {"name": "S", "top": "rails", "doors": 2}),
                    select("S Side R"),
                    plugin(approval, "panel", {"kind": "filler", "units": "in", "width": 2, "thickness": 0.75}),
                    MEASURE, plugin(approval, "cutlist")])

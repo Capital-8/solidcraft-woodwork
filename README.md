@@ -31,7 +31,7 @@ Under **Plugins > Woodwork**, and as buttons on the ribbon:
     vertical or horizontal grooves (square, round or V), and drawer fronts separate or integrated (the drawer
     box's own front is the front). Where overlay doors meet on a divider: half overlay
     hinges, or double dividers so every door gets standard hinges.
-  - A sink base (rails instead of a top), and corner cabinets: L-shaped with a pair of
+  - A full top board, or top rails for a cabinet under a worktop, and corner cabinets: L-shaped with a pair of
     folding doors, or diagonal with one door.
   - Hangs on the wall on a French cleat, a hanging rail or a steel rail.
   - Placed against the cabinet you picked, and held to it, so a run stays together when a
@@ -111,7 +111,7 @@ The kitchen in the banner is in the repo:
 - [`examples/kitchen.py`](examples/kitchen.py): the script that built both. An L-shaped
   kitchen with a tall unit, base and wall units placed against each other and matched in size
   (change `Base_1_height` and the floor run follows), an L-shaped and a diagonal corner
-  cabinet, a sink base, an inset door, white melamine carcasses with oak fronts, end panels,
+  cabinet, floor units with top rails, an inset door, white melamine carcasses with oak fronts, end panels,
   an oak worktop with a sink cut-out, a different joinery method on several cabinets, a shelf
   added with an Edit, a shop drawing of every cabinet, and some doors and a drawer left open.
 

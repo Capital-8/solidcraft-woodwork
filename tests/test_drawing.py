@@ -117,10 +117,10 @@ def test_drawing_in_mm_in_an_inch_design(approval):
 
 
 def test_drawing_of_appliance_cabinets(approval):
-    # A tall cabinet and a sink base right of it: a sheet for each cabinet.
+    # A tall cabinet and one on rails right of it: a sheet for each cabinet.
     saved = ROOT / "dist" / "drawing-kinds.sc"
     results = cli([plugin(approval, "cabinet", {"name": "O", "height": 2100, "doors": 1}),
-                   select("O Side R"), plugin(approval, "cabinet", {"name": "S", "kind": "sink", "doors": 2, "place": "auto"}),
+                   select("O Side R"), plugin(approval, "cabinet", {"name": "S", "top": "rails", "doors": 2, "place": "auto"}),
                    plugin(approval, "drawing", {"scope": "all"})], "--save", str(saved))
     assert results[3]["result"]["sheets"] == ["O", "S"], results[3]
     drawing, _ = read(saved)

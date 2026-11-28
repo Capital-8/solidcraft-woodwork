@@ -102,8 +102,8 @@ fn confirmat_is_a_clearance_hole_through_the_side_and_a_pilot_in_the_end() {
 }
 
 #[test]
-fn a_sink_base_gets_one_fastener_in_the_middle_of_each_rail() {
-    let p = json!({"name": "S", "kind": "sink", "joints": "dowels"});
+fn rails_get_one_fastener_in_the_middle_of_each() {
+    let p = json!({"name": "S", "top": "rails", "joints": "dowels"});
     let (commands, _) = crate::cabinet::build(&p).unwrap();
     let front = find(&commands, "S joint Side L Rail front dowels");
     assert_eq!(front["targets"], json!(["S Side L", "S Rail front"]));

@@ -1798,7 +1798,7 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                     .collect();
                 material::assign(run, "Birch plywood", &parts)?;
             }
-            // The cabinet's top (or a sink base's rails) gets the opening too, in its own
+            // The cabinet's top (or its rails) gets the opening too, in its own
             // component, so the tool drops through.
             // ponytail: a feature of the cabinet that it does not remember: Edit cabinet makes
             // the top whole again (run Worktop again), and a tool moved on a run again leaves

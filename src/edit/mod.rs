@@ -57,7 +57,7 @@ const SIZES: [&str; 34] = [
 /// Edit has only what is per cabinet; what is design-wide (joinery, hardware, thickness,
 /// reveal, the plinth's height and set-back) is Woodwork settings' and Apply settings'.
 const BOX_ONLY: [&str; 11] = [
-    "kind",
+    "top",
     "sizing",
     "drawer_width",
     "drawer_depth",
@@ -154,7 +154,7 @@ pub fn shown(entry: &str, params: &Value) -> Map<String, Value> {
         "plinth_type",
         "wall_mount",
         "back",
-        "kind",
+        "top",
         "shape",
         "sizing",
         "shelf_support",
@@ -282,7 +282,7 @@ pub fn fields(entry: &str, shown: &Map<String, Value>, sizes: &Map<String, Value
 /// dialogs' defaults): every field the hook shows needs a value, as a run requires them all.
 fn assumed(key: &str) -> Option<Value> {
     Some(match key {
-        "kind" => json!("standard"),
+        "top" => json!("full"),
         "shape" => json!("L-shaped"),
         "door_hinge" | "drawers_at" => json!(if key == "door_hinge" { "left" } else { "top" }),
         "corner_doors" | "handles" | "wall_mount" => json!("none"),

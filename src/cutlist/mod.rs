@@ -191,7 +191,7 @@ pub fn hardware(measure: &Value, local: &BTreeMap<String, [f64; 3]>, design: &Va
     let cabinets = |end: &'static str| features.iter().filter_map(move |f| f.strip_suffix(end));
     // ponytail: a design drilled by the Joinery function of 0.2.0 and before: a screw or dowel
     // is a round hole in a board it drilled into (the bottom,
-    // top, a sink base's rails), so a hole the user drills
+    // top or its rails), so a hole the user drills
     // there by hand is counted too.
     let holes = |cabinet: &str| -> u64 {
         let drilled = ["Bottom", "Top", "Rail front", "Rail back"];
@@ -666,10 +666,7 @@ fn role(part: &str, width: usize) -> (Edges, Option<usize>) {
         _ if part.ends_with(" panel") && (part.starts_with("Door") || drawer) => {
             (Edges::None, Some(2))
         }
-        _ if part.starts_with("Door")
-            || drawer && part.ends_with(" Front")
-            || part == "False front" =>
-        {
+        _ if part.starts_with("Door") || drawer && part.ends_with(" Front") => {
             (Edges::All, Some(2))
         }
         _ if drawer && part.ends_with(" Bottom") => (Edges::None, Some(width)),

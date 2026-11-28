@@ -9,7 +9,8 @@ It uses every function of the plugin:
 
 - Cabinet, with shelves, dividers, doors, drawers, shelf pins, handle holes and a plinth; an
   inset door on the tall unit, a graduated drawer unit (a lower top drawer), a drawer over
-  a door on the return, and Base 3 is a sink base (rails instead of a top)
+  a door on the return; the base units have rails instead of a top (Top Auto), the tall
+  and wall units a top, and Base 3 under the sink has no shelf
 - Cabinet with a corner Shape, at the right end of the base units and of the wall units; the wall one hangs on French cleats along both walls
 - Place: each floor unit goes to the right of the one before it, by selecting that one, and is
   held to it: widen `Base_1_width` and the units after it move along
@@ -20,12 +21,12 @@ It uses every function of the plugin:
 - Woodwork settings: the joinery, fronts, labels, handle position and plinth height are design
   wide, set there before the cabinets that take them (wall units have Plinth No). Joinery:
   confirmat screws in most floor units (biscuits in the tall one, cam locks in the drawer unit,
-  pocket screws in the sink base), dowels in the wall units (a dado in the first) and inside
+  pocket screws under the sink), dowels in the wall units (a dado in the first) and inside
 - Edit cabinet: the wall unit on the return gets a third shelf after it is made, hung, turned and drilled
 - Labels: the tall unit has each board's name written on it
 - Panel: an end panel on the tall unit's free side and one at the open end of the return run
 - Worktop: oak over the base units and the corner cabinet, butt-jointed in the corner, with a
-  sink cut-out over the sink base
+  sink cut-out over Base 3, between its rails
 - Drawing: a shop drawing of every cabinet, a sheet each in the design's drawing Woodwork
 - Hardware models: every hinge and drawer slide is shown (the default), moving with its door
   or drawer; the definitions sit under the floor in the Woodwork hardware component. The units
@@ -44,21 +45,21 @@ import build
 
 OUT = Path(sys.argv[1] if len(sys.argv) > 1 else HERE / "kitchen.sc").resolve()
 WHITE = {"material": "White melamine"}
-FLOOR_UNIT = {**WHITE, "height": 870, "depth": 560, "plinth": 150, "joints": "confirmat"}
+FLOOR_UNIT = {**WHITE, "height": 870, "depth": 560, "plinth": 150, "joints": "confirmat", "top": "auto"}
 BASE = {**FLOOR_UNIT, "handles": "pull", "place": "auto"}  # auto: by the selected board, a Side R
 WALL = {**WHITE, "height": 700, "depth": 320, "shelves": 2, "shelf_pins": True, "handles": "knob",
-        "joints": "dowels", "place": "origin"}  # made on the origin and moved, though a Top is selected to match
+        "joints": "dowels", "place": "origin", "top": "full"}  # made on the origin and moved, though a Top is selected to match
 MATCH = {"match": "selected"}  # sizes from the selected cabinet, and linked to it
 WALL_Z = 2100 - 700  # wall units line up with the top of the tall unit
 
 # The floor run, left to right. The tall unit stands on the origin; each of the others is
 # placed against the one before it.
 FLOOR = [
-    ("Tall", {**WHITE, "width": 600, "height": 2100, "depth": 560, "plinth": 150, "shelves": 4, "doors": 1,
+    ("Tall", {**WHITE, "top": "full", "width": 600, "height": 2100, "depth": 560, "plinth": 150, "shelves": 4, "doors": 1,
               "handles": "pull", "labels": True, "fronts": "inset", "joints": "biscuit"}),
     ("Base 1", {**BASE, "width": 800, "dividers": 1, "doors": 2}),
     ("Base 2", {**BASE, **MATCH, "width": 600, "drawers": 3, "drawer_height": 140, "joints": "cam"}),
-    ("Base 3", {**BASE, **MATCH, "kind": "sink", "width": 900, "doors": 2, "joints": "pocket"}),  # under the sink
+    ("Base 3", {**BASE, **MATCH, "width": 900, "doors": 2, "shelves": 0, "joints": "pocket"}),  # under the sink
 ]
 # Wall units hang over the base units: name, left edge, parameters.
 HANGING = [
@@ -169,7 +170,7 @@ steps += [select(*fronts), build.plugin(approval, "material", {"material": "Oak"
 # worktop's front edge), measured from piece 1's left end (Base 1's left side).
 SINK = {"cutout": "plain", "cutout_length": 760, "cutout_width": 300, "cutout_y": 311,
         "cutout_x": FLOOR[1][1]["width"] + FLOOR[2][1]["width"] + FLOOR[3][1]["width"] / 2}
-steps += [select("Base 1 Top", "Base 2 Top", "Base 3 Rail front", "Corner Top", "Base 4 Top"),
+steps += [select("Base 1 Rail front", "Base 2 Rail front", "Base 3 Rail front", "Corner Top", "Base 4 Rail front"),
           build.plugin(approval, "worktop", {"right_overhang": 18, **SINK})]
 # One more shelf in a wall unit that is already hung, has an oak door and is drilled for dowels.
 # The last cabinet made: an Edit rebuilds the history after it, which for Wall 2 ran past the

@@ -92,11 +92,11 @@ def test_slides_drill_the_sides_and_the_boxes(approval):
     # Two drawers: each box 600 - 2 x 18 - 2 x 12.7 wide, its sides drilled for the slide (500 mm,
     # the longest that fits the 532 mm box; 3 mm, 8 deep from outside, 37 and 37 + 13 x 32 = 453
     # mm behind the box's front, in the middle of the box side's
-    # height), and the carcass sides beside them (5 mm, as far behind their front edge). A
-    # sink base's false front has no slide. A thinner slide in Parameters makes every box wider.
+    # height), and the carcass sides beside them (5 mm, as far behind their front edge). Under
+    # rails the drawers are drilled as under a top. A thinner slide in Parameters makes every box wider.
     results = designed(approval, NONE, [plugin(approval, "cabinet", {"drawers": 2}), MEASURE,
                    faces("Cabinet Drawer 1 Left"), faces("Cabinet Side L"),
-                   plugin(approval, "cabinet", {"name": "S", "kind": "sink", "drawers": 2}), MEASURE,
+                   plugin(approval, "cabinet", {"name": "S", "top": "rails", "drawers": 2}), MEASURE,
                    drive("Cabinet Drawer 1 slide", 200), faces("Cabinet Drawer 1 Left"), faces("Cabinet Side L"),
                    change("HW_slide_t", "10 mm"), MEASURE,
                    plugin(approval, "cabinet", {"name": "N", "drawers": 1, "thickness": 9}), faces("N Side L")],
@@ -108,7 +108,7 @@ def test_slides_drill_the_sides_and_the_boxes(approval):
     assert left == [[round(-300 + 18 + 12.7 + 4, 1), -282 + 37 + d, z] for d in (0, 416)], (left, z)
     side = holes(results[3], 2.5)
     assert len(side) == 4 and [[-287, -243 + d, z] for d in (0, 416)] == [h for h in side if h[2] == z], side
-    assert cylinders(results[5], "S Side L") == 2 and cylinders(results[5], "S Drawer 1 Right") == 2
+    assert cylinders(results[5], "S Side L") == 4 and cylinders(results[5], "S Drawer 1 Right") == 2
     # drawn out, the box takes its holes along; the carcass side's stay
     assert [h[1] for h in holes(results[7], 1.5)] == [h[1] - 200 for h in left]
     assert holes(results[8], 2.5) == side

@@ -15,8 +15,8 @@ const MIN_BOX_SIDE: f64 = 50.0;
 /// The checked input. Lengths are in mm.
 #[derive(Clone, Copy)]
 pub struct Input<'a> {
-    /// standard or sink (a sink base: rails instead of a top, no shelves).
-    pub kind: &'a str,
+    /// Two rails instead of a top (`top` rails, #282): a worktop goes over them.
+    pub rails: bool,
     pub w: f64,
     pub h: f64,
     pub d: f64,
@@ -110,12 +110,6 @@ pub const MIN_DRAWER_FRONT: f64 = 100.0;
 
 pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     let size = |key: &str, default_mm: f64| kit.size(p, key, default_mm);
-    let kind = p.get("kind").and_then(Value::as_str).unwrap_or("standard");
-    check(
-        matches!(kind, "standard" | "sink"),
-        "kind must be standard or sink",
-    )?;
-    let sink = kind == "sink";
     let (w, h, d) = (
         size("width", 600.0)?,
         size("height", 720.0)?,
@@ -150,17 +144,9 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         (0.0..=8.0).contains(&drawers) && drawers.fract() == 0.0,
         "drawers must be 0 to 8",
     )?;
-    // A sink base takes doors or drawers: with doors the dialog hides Drawers, so a value
-    // still sent (or remembered by Edit) is not used.
-    let drawers = if sink && doors > 0.0 { 0.0 } else { drawers };
-    // Its top front is a false front before the sink, so drawers come two or more.
-    check(
-        !sink || drawers == 0.0 || drawers >= 2.0,
-        "a sink base has 2 drawers or more (the top front is a false front)",
-    )?;
-    // A sink base has no dividers (the sink and its pipes take the room), nor drawers beside
-    // dividers: the dialogs hide Dividers then, and a value still sent is not used.
-    let dividers = match sink || drawers > 0.0 {
+    // No dividers beside drawers: the dialogs hide Dividers then, and a value still sent is
+    // not used.
+    let dividers = match drawers > 0.0 {
         true => 0.0,
         false => num(p, "dividers", 0.0)?,
     };
@@ -200,8 +186,8 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         "bottom" => false,
         _ => return Err("drawers_at must be top or bottom".into()),
     };
-    // A drawer cabinet is all drawers: no shelves behind them. Nor under a sink.
-    let (shelves, pins) = if (drawers > 0.0 && !mixed) || sink {
+    // A drawer cabinet is all drawers: no shelves behind them.
+    let (shelves, pins) = if drawers > 0.0 && !mixed {
         (0.0, false)
     } else {
         (shelves, pins)
@@ -425,9 +411,8 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         true => crate::fittings::grip_gap("grip", handle_at, size, lowest)?,
         false => None,
     };
-    // a grip edge's drawer box is the gap lower too: it must still fit (`box_front`); a sink
-    // base's top front is a false front with no box (the rest are `front_h`)
-    let lowest_drawer = match drawer_h > 0.0 && !sink {
+    // a grip edge's drawer box is the gap lower too: it must still fit (`box_front`)
+    let lowest_drawer = match drawer_h > 0.0 {
         true => front_h.min(drawer_h),
         false => front_h,
     };
@@ -472,10 +457,18 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         "groove" => d - GROOVE_INSET - bt,
         _ => d - mount_t,
     } - o;
-    // A sink base's two rails run from the front and from where the shelves' depth ends.
+    // Rails instead of a top (#282): Auto (the dialog's default) on a floor cabinet, a worktop
+    // goes over them; with a wall mount a top. Absent is a top, as a cabinet made before has.
+    // They run from the front and from where the shelves' depth ends.
+    let rails = match p.get("top").and_then(Value::as_str).unwrap_or("full") {
+        "auto" => wall_mount == "none",
+        "full" => false,
+        "rails" => true,
+        _ => return Err("top must be auto, full or rails".into()),
+    };
     check(
-        !sink || shelf_d + o >= 2.0 * RAIL_D,
-        "too shallow for a sink base: its two 100 mm rails would overlap",
+        !rails || shelf_d + o >= 2.0 * RAIL_D,
+        "too shallow for rails: the two 100 mm rails would overlap",
     )?;
     // The front strip stands `STRIP_SETBACK` in and the back one `PIN_SETBACK` from the back:
     // a strip's width apart at the least.
@@ -493,10 +486,9 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         .and_then(Value::as_str)
         .unwrap_or("full");
     // On runners the box runs to the back (#257), from a reveal before the carcass when overlay.
-    let box_d = match (sink, matches!(kind_of, "wood" | "strips")) {
-        (true, _) => shelf_d / 2.0,
-        (false, true) => shelf_d + if inset { 0.0 } else { g },
-        (false, false) => shelf_d - BOX_BEHIND,
+    let box_d = match matches!(kind_of, "wood" | "strips") {
+        true => shelf_d + if inset { 0.0 } else { g },
+        false => shelf_d - BOX_BEHIND,
     };
     let strips = kind_of == "strips";
     let strip = [size("strip_thickness", 12.0)?, size("strip_height", 18.0)?];
@@ -541,10 +533,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     let field = field.unwrap_or("auto");
     let slide = match (drawers > 0.0 && !wood, under) {
         (true, false) => crate::hardware::slide_length(field, kit.unit, box_d)?,
-        (true, true) => {
-            let inside = if sink { shelf_d / 2.0 } else { shelf_d };
-            crate::hardware::under_length(field, kit.unit, inside)?
-        }
+        (true, true) => crate::hardware::under_length(field, kit.unit, shelf_d)?,
         (false, _) => (0.0, ""),
     };
     let named = crate::hardware::SLIDE_TYPES.iter().find(|t| t.0 == kind_of);
@@ -586,7 +575,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         "integrated drawer fronts must be at least 9 mm thick for the bottom's groove",
     )?;
     Ok(Input {
-        kind,
+        rails,
         w,
         h,
         d,

@@ -102,7 +102,7 @@ pub struct Joint {
     /// The way the row runs, and its length.
     pub along: [i32; 3],
     pub run: String,
-    /// One fastener in the middle, not a row: a sink base's rails, 100 mm deep.
+    /// One fastener in the middle, not a row: a top's rails (`top` rails), 100 mm deep.
     pub single: bool,
     /// The row half a pitch along, one fewer: a fixed shelf right of a divider, whose holes in
     /// the divider fall between those of the shelf on its left.
@@ -308,6 +308,15 @@ impl<'a> Joinery<'a> {
         check(
             run_mm > 2.0 * edge + 10.0,
             &format!("`joint_edge` leaves no room for the joints along {what}"),
+        )
+    }
+
+    /// Checks that a biscuit or domino slot of `scope` fits along a single joint `run_mm` long
+    /// (a top rail's): longer, it would open through the boards' edges. `what` names it.
+    pub fn slot_fits(&self, scope: usize, run_mm: f64, what: &str) -> Result<(), String> {
+        check(
+            self.method(scope) != "biscuit" || SLOTS[self.slot].1[0] <= run_mm,
+            &format!("that biscuit is longer than {what}: choose a smaller one or another joint"),
         )
     }
 

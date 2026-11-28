@@ -64,8 +64,7 @@ table says which).
   **Fields that cannot combine are hidden, and not used:** a field that another one makes
   meaningless gets a condition, and the build takes a stale value of it (still sent by a
   script, or remembered by Edit) as absent instead of refusing. Cabinet: Dividers with
-  drawers (`cabinet::input`: none beside drawers or on a sink base; drawers beside doors on a
-  sink base dropped); Sizing with Match selected (`from_drawers`: outside sizing); Width and
+  drawers (`cabinet::input`: none beside drawers); Sizing with Match selected (`from_drawers`: outside sizing); Width and
   Depth with drawer sizing (they are worked out; `sizing: drawer` and the inside sizes are
   remembered, and `rebuild` runs `from_drawers` again, so Edit and Apply settings keep the
   boxes' inside, and Edit shows Size by and the inside sizes, not the outside). Height, Depth, Thickness and Plinth are
@@ -203,8 +202,7 @@ table says which).
   given as a bool), `cleat_height`, `cleat_thickness`, `drawer_thickness`, `drawer_bottom` (box only, parameters while the cabinet has boxes),
   `drawer_side_height`, `drawer_back_height` (#221: box only, 0 the full height and the sides', a
   parameter only when set, the board's height `min(<box>, <param>)`, the back's too (#242: lower or taller
-  than the sides; its corners join them over `min(<side>, <param>)`, whole above) per drawer, so a taller value (dialog, Parameters, Edit) is capped, not refused, and
-  a sink's false front sets no limit; `input` refuses only 1 to 49 mm; on finger joints too
+  than the sides; its corners join them over `min(<side>, <param>)`, whole above) per drawer, so a taller value (dialog, Parameters, Edit) is capped, not refused; `input` refuses only 1 to 49 mm; on finger joints too
   (#233): the back corners' fingers over the back's own height, their own pair of rows when it
   differs from the sides', `fingers 3` and `4`); the cut list's `banding`, `cut_sizes`
   (its field `size`), `sheet`, `kerf`, `trim` (mm in every unit, `Def::Mm`); a worktop's
@@ -244,7 +242,7 @@ table says which).
   reply that does is refused whole by 0.49). `build.entry_step` sends Cabinet `mode: new`. Shelf pin holes is Cabinet's tick box
   (old files' `yes` read as true). Edit changes exactly one cabinet (`selection`
   `maxItems` 1; more is refused) and has only what is per cabinet: sizes (width, height, depth,
-  a corner's return), kind or corner shape, doors, drawers with their height and side, shelves,
+  a corner's return), top or corner shape, doors, drawers with their height and side, shelves,
   pins, dividers, hinge side, fronts, handles and position, back, plinth yes/no and type, wall
   mount, labels (`edit::CABINETS`, `BOX_ONLY`, `CORNER_ONLY`). What is design-wide (joinery,
   hardware, hinge opening, slide type, thickness, reveal, plinth height and set-back) is Woodwork
@@ -341,10 +339,10 @@ only when the cabinet's value equals the default it was made with, which it reme
 `_defaults` in its params (`settings::defaults`, set when made, updated by Apply settings; a
 cabinet made before 0.5.0 has none: the built-in defaults). A hand-set value equal to that
 default counts as the default and follows (the ambiguous case). Per cabinet only (never a
-setting, kept): sizes, shape/kind, doors, drawers, drawers at, shelves, shelf pins, dividers,
+setting, kept): sizes, shape, top, doors, drawers, drawers at, shelves, shelf pins, dividers,
 door hinge, wall mount.
 **One Cabinet dialog for box and corner cabinets:** its `shape` (`box`, `L-shaped`,
-`diagonal`) shows the box's fields (`kind`, `doors`, `drawers`, `dividers`, ... on `shape: box`;
+`diagonal`) shows the box's fields (`top`, `doors`, `drawers`, `dividers`, ... on `shape: box`;
 a field over `doors` says `doors in [1..11]`, as `not` over a field that can hide is true) or
 the corner's (`corner`, `return`, `corner_doors`, `boards`); the corner's sizes and name are
 conditional defaults on `shape` (`x-solidcraft-defaults` takes any condition, first rule wins).
@@ -675,7 +673,7 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   `<prefix>_<key>` as before; no migration. A matched cabinet gets a plinth only if the selected
   one has one. Material is not matched.
 - **Joinery at build** (`src/joint/`): the cabinet's `joints` (a Woodwork setting, filled in by
-  `settings::design`; carcass: sides to bottom and top, a sink base's rails one fastener each,
+  `settings::design`; carcass: sides to bottom and top, a `top: rails` cabinet's rails one fastener each,
   `Joint::single`) is `none`, `dowels` (the default), `confirmat` or `screws` (4 x 50 mm, a thinner confirmat: `SCREW`), `cam` (thread hole in the face board, cam housing and shank in the end board from the face
   away from `Joint::out`, the housing cut first: the shank into it is about a third cheaper than the other way round, #173; `<Prefix>_cam_d`, `_cam_bolt`), `pocket` (a 9.5 mm pocket and a pilot,
   cylinders on an axis at 15 degrees, a fixed angle: plugin runs take a non-axis `axis`; the
@@ -700,7 +698,7 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   uprights meet (`<Part> corner back left`, ...); butted (`joint_by("none")`) where it is a
   T joint (a wall mount's backs on the bottom, under the top, against the ends' middles) or
   would move the diagonal's chamfer (bottom and top to the ends); no other board has them (the top
-  and a sink base's rails are flush with the sides' tops).
+  and the rails are flush with the sides' tops).
   Drawer boxes: `drawer_joints` (none / finger; Woodwork settings, box only), read as `Input::box_fingers`; `cabinet::drawers` runs the box's front and back
   through the sides and cuts the four upright corners while the drawer is open (in its
   component), fingers as wide as the box boards (`drawer_thickness`), 8 cuts and 2 patterns a
@@ -715,7 +713,7 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   through it (`side_y` = `efront`, `box_d + et` deep) and the corner cuts are `et` deep. The cut
   list bands it as a front when its drawer has no `Front` (`cutlist` before `role`). The hardware
   list's plain `Drawer slide, pair` (from `Front` bodies) counts no integrated drawer, which
-  always has named slides. Absent is `separate`. A sink base's false front is unchanged.
+  always has named slides. Absent is `separate`.
   `joints_inner` (read only when the cabinet has dividers or the rail between drawers and
   doors, `INNER`) does the dividers' ends into the bottom and top (`Joint` along Z) and the
   rail into the sides, rows along the shelves' depth from `ein`; and without shelf pins (`input.fixed`)
@@ -770,7 +768,7 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   the drawers by their own handles (`gripped_door`, `gripped`). Fronts' Handle position and
   Grip gap stay shared, without a condition (a condition cannot name another entry's field).
   `build.plugin` gives a test's `handles` (not `tab`) to the doors too, as one field did before.
-  `tab` (#181, drawers only; doors and a sink base's false front get nothing; #247): the
+  `tab` (#181, drawers only; doors get nothing; #247): the
   cabinet's fronts are inset (`input`: `fronts` overlay is taken as inset, and Panel's overlay
   check skips a tab cabinet), the drawer's `Bottom` its lowest part at the front's lower edge,
   under the box (from the front's face to the box's back, as wide as the box) with the front
@@ -886,20 +884,20 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
 - Place's Auto, the dialog's default, goes by the name of the selected board
   (`select::side`): `Side L`, `Side R` (or a panel on it) or `Top`, and the origin for anything else. From 0.46 a
   script must pass `place` (the entry has conditions, see Tools for agents).
-- A box cabinet's `kind` (cabinet and Edit, remembered like any field): `standard` or `sink`
-  (no oven housing, by decision). A **sink base** has no `Top` body but `<Name> Rail front` and `<Name> Rail back`
-  (`RAIL_D` 100 mm deep, top face at `_height`, the back one ending where the shelves' depth
-  ends), so `select::side` sends Place's Auto on a sink base's rail to the origin, and a script
-  selects it by a side or a rail. A depth that leaves less than two rails' depth for them is
-  refused. Its dialog hides shelves, pins and dividers; `cabinet::input` drops them
-  for a sink base without an error (Edit to a sink base keeps the remembered ones, unused).
-  It takes doors or drawers, not both (the cabinet dialog hides Drawers when there are doors,
-  and `cabinet::input` drops drawers sent beside doors), and 2 drawers or more: the top front is `<Name> False front`, a fixed body in
-  the cabinet's component with its handle hole and no box or slide, and the boxes below are
-  `eshelf_d/2` deep, clear of the trap (no U-cut). An Edit to standard gives full drawers
-  again; the panel counts its drawers as overlay fronts. The back groove is not
-  cut into a top it does not have. Its joinery goes into the bottom and, one fastener each,
-  into the rails (`Joint::single`).
+- A box cabinet's `top` (#282; Cabinet and Edit, remembered like any field, no Settings default
+  as Auto already depends on the wall mount): `auto` (the dialog's default: rails without a wall
+  mount, else full), `full` or `rails`; absent (a cabinet made before, unit tests) is `full`, and
+  `build.entry_step` sends `full` unless a test gives it. Rails: no `Top` body but `<Name> Rail
+  front` and `<Name> Rail back` (`RAIL_D` 100 mm deep, top face at `_height`, the back one
+  ending where the shelves' depth ends); otherwise a standard cabinet (shelves, pins, dividers,
+  drawers, doors, Drawer inside as under a top). `select::side` sends Place's Auto on a rail to
+  the origin; a script selects such a cabinet by a side or a rail; Match and Worktop read the
+  height from the sides. A depth that leaves less than two rails' depth is refused. The back
+  groove is not cut into a top it does not have. The sides' joinery goes into the bottom and,
+  one fastener each, into the rails (`Joint::single`); a divider's top end the same into each
+  rail (the front one over `RAIL_D - ein`). The sink base (`kind`, a false front, half-depth
+  boxes, no shelves) was removed for it; a stored `kind` is ignored. No oven housing, by
+  decision.
 - `cabinet::build` refuses a cabinet of more than 230 commands (the run itself takes the rest
   of the app's 256), counting the shared hardware parameters it may have to make: a wide tall
   cabinet with many doors, shelves, pins and labels can reach it.
@@ -1003,7 +1001,7 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   is the same for every angle. Hinges a door: `fittings::cup_heights`, 2 up to 900 mm, 3 to
   1600, 4 to 2000, 5 above (the first two cups at the ends keep their names). The cup's two
   screw holes (45 apart, 9.5 off its centre) are not cut: 2 commands a cup more.
-  **Strip runners** (`strips`, #146; `Input::strip`, with `runner` for the play): the dado runners' drawer (bottom under a box `2*(strip_t + play)` narrower than the opening, no stop) on `<Side> strip <n>` boards (`<Prefix>_strip_thickness` 12, `_strip_height` 18: Woodwork settings' Drawers `strip_thickness`, `strip_height`, `Box`, shown with Slide type Strip runners; then parameters, `edit::SIZES`) under the bottom from `ein`, `eshelf_d` deep (the box's base raised by `max(0, strip_h - BOX_CLEAR)` and the box that much lower, so the strip clears the carcass bottom, rail or drawer below; play less than the strip's thickness), made with `panel` in the cabinet's component; no `runner_depth`. On dado and strip runners (no stop) the box runs to the back and stops against it (#257; not under a sink, `eshelf_d/2`, and with Back None nothing stops it): `box_d` is `eshelf_d + ein - eback` (from a reveal before an overlay carcass), not `BOX_BEHIND` short, in `drawers`, `input` (travel) and `from_drawers`. The cut list counts no slides for a drawer whose `Side L strip <n>` body is there; the strips' screw holes are not drilled.
+  **Strip runners** (`strips`, #146; `Input::strip`, with `runner` for the play): the dado runners' drawer (bottom under a box `2*(strip_t + play)` narrower than the opening, no stop) on `<Side> strip <n>` boards (`<Prefix>_strip_thickness` 12, `_strip_height` 18: Woodwork settings' Drawers `strip_thickness`, `strip_height`, `Box`, shown with Slide type Strip runners; then parameters, `edit::SIZES`) under the bottom from `ein`, `eshelf_d` deep (the box's base raised by `max(0, strip_h - BOX_CLEAR)` and the box that much lower, so the strip clears the carcass bottom, rail or drawer below; play less than the strip's thickness), made with `panel` in the cabinet's component; no `runner_depth`. On dado and strip runners (no stop) the box runs to the back and stops against it (#257; with Back None nothing stops it): `box_d` is `eshelf_d + ein - eback` (from a reveal before an overlay carcass), not `BOX_BEHIND` short, in `drawers`, `input` (travel) and `from_drawers`. The cut list counts no slides for a drawer whose `Side L strip <n>` body is there; the strips' screw holes are not drilled.
   **Bottom groove** (#247, every box but on runners or with a tab): `drawers`' `grooved`: the
   `Bottom` `BOTTOM_GROOVE` 6 mm larger on each edge, its underside `BOTTOM_UP` 10 mm over the box's
   base (undermount: at `UNDER_RECESS`), and one box cut of its size from `Left`, `Right`, `Box front`

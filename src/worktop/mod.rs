@@ -447,7 +447,7 @@ fn under(
 }
 
 /// The boards of `cabinet` that `space` (a world box: min, max) passes through and that may
-/// be cut (`cuttable`: the top and a sink base's rails, which get the tool's opening too). Any
+/// be cut (`cuttable`: the top or the rails, which get the tool's opening too). Any
 /// other body of the cabinet in it (a shelf, a divider, a door) is refused; its sides and back
 /// may touch it.
 fn crossing(

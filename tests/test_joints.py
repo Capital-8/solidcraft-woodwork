@@ -51,10 +51,10 @@ def test_dowels_and_confirmat_follow_a_resize_and_edit(approval):
     assert not [f["name"] for f in results[14]["timeline"] if f["warning"] or f["error"]]
 
 
-def test_a_sink_base_and_joinery_by_edit(approval):
-    # A sink base: one dowel in the middle of each rail. A cabinet made without joinery gets it
+def test_rails_and_joinery_by_edit(approval):
+    # Rails instead of a top: one dowel in the middle of each rail. A cabinet made without joinery gets it
     # by Edit, and keeps it through the next Edit (its shelf unjoined: none inside).
-    results = designed(approval, {}, [plugin(approval, "cabinet", {"name": "S", "kind": "sink", "doors": 2, "place": "origin"}),
+    results = designed(approval, {}, [plugin(approval, "cabinet", {"name": "S", "top": "rails", "doors": 2, "shelves": 0, "place": "origin"}),
                    setting(approval, NONE), plugin(approval, "cabinet", {"name": "O", "shelves": 0, "place": "origin"}),
                    select("O Top"), plugin(approval, "edit", {"joints": "dowels"}),
                    select("O Top"), plugin(approval, "edit", {"shelves": 1}), MEASURE, plugin(approval, "cutlist")])

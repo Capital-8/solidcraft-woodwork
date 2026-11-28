@@ -20,7 +20,7 @@ use input::Input;
 use serde_json::{json, Value};
 
 const GROOVE_INSET: f64 = 12.0; // back groove, from the rear edge
-const RAIL_D: f64 = 100.0; // a sink base's rails, front to back
+const RAIL_D: f64 = 100.0; // the rails instead of a top (`top` rails), front to back
 
 /// What the steps of a build share: the checked input, and the sizes as expressions.
 struct Cabinet<'a> {
@@ -102,18 +102,17 @@ pub fn from_drawers(p: &mut Value) -> Result<(), String> {
     };
     // An integrated front (#163) stands before the box: one box board in the depth, not two.
     let mut box_d = inside[1] + if input.integrated { bt } else { 2.0 * bt };
-    let mut shelf_d = match (input.kind, input.runner) {
-        ("sink", _) => 2.0 * box_d,
-        // on runners the box reaches the back (#257), from a reveal before an overlay carcass
-        (_, Some(_)) => box_d - if input.inset { 0.0 } else { input.reveal },
-        _ => box_d + drawers::BOX_BEHIND,
+    // on runners the box reaches the back (#257), from a reveal before an overlay carcass
+    let mut shelf_d = match input.runner {
+        Some(_) => box_d - if input.inset { 0.0 } else { input.reveal },
+        None => box_d + drawers::BOX_BEHIND,
     };
     if input.under {
         // the box is as long as a standard undermount slide: the shortest that holds it
         let mut ours = (crate::hardware::UNDER.iter()).filter(|s| s.0.ends_with(kit.unit));
         let slide = ours.find(|s| s.1 >= box_d - 1e-9);
         box_d = slide.ok_or("no standard undermount slide is that long")?.1;
-        shelf_d = box_d * if input.kind == "sink" { 2.0 } else { 1.0 } + 3.0;
+        shelf_d = box_d + 3.0;
     }
     let d = shelf_d + 1000.0 - input.shelf_d;
     let round = |mm: f64| (mm / scale * 1e6).round() / 1e6;
@@ -157,6 +156,14 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
     joinery.fits(CARCASS, side_mm, p, "the sides")?;
     joinery.fits(BOTTOM, side_mm, p, "the sides")?;
     joinery.fits(INNER, input.shelf_d, p, "the dividers and the rail")?;
+    // a top rail's single joints: the sides' over its depth, a divider's behind inset fronts
+    if input.rails {
+        joinery.slot_fits(CARCASS, RAIL_D, "a top rail")?;
+        let o = if input.inset { input.t } else { 0.0 };
+        if input.dividers > 0.0 {
+            joinery.slot_fits(INNER, RAIL_D - o, "a top rail over a divider")?;
+        }
+    }
     // a divider between fixed shelves in dados is grooved from both sides at the same height
     let both = input.fixed && input.shelves > 0.0 && input.dividers > 0.0 && !input.double;
     check(
@@ -340,11 +347,11 @@ impl Cabinet<'_> {
         let egap = format!("(({ezone} - {s}*{et}) / {})", s + 1); // between shelves
         let elast = fittings::top_pin_row(&ezone);
 
-        // A sink base has two rails at the top instead of a top: room for the sink and its pipes.
-        let sink = input.kind == "sink";
+        // Rails at the top instead of a top (`top` rails, #282): a worktop goes over them.
+        let rails = input.rails;
         let carcass: Vec<String> = ["Side L", "Side R", "Bottom", "Top"]
             .iter()
-            .filter(|part| !(sink && **part == "Top"))
+            .filter(|part| !(rails && **part == "Top"))
             .map(|part| format!("{name} {part}"))
             .collect();
         // A panel, or with `cut` its volume taken out of the carcass panels.
@@ -366,7 +373,7 @@ impl Cabinet<'_> {
         for (side, x) in [("Side L", &zero), ("Side R", &right_x)] {
             panel(side, [x, &zero, &side_z], [et, eside_d, &side_h], false);
         }
-        // In a dado the bottom and top (and a sink base's rails) reach into the sides.
+        // In a dado the bottom and top (or the rails) reach into the sides.
         let (end_x, end_w) = match self.joinery.extension(CARCASS) {
             Some(g) => (format!("{et} - {g}"), format!("{eiw} + 2*{g}")),
             None => (et.clone(), eiw.clone()),
@@ -383,11 +390,11 @@ impl Cabinet<'_> {
             false,
         );
         let top_z = format!("{eh} - {et}");
-        match sink {
+        let rail_d = mm(RAIL_D);
+        let rail_y = format!("{ein} + {eshelf_d} - {rail_d}");
+        match rails {
             // In front of the back: the shelves' depth ends there, also behind inset fronts.
             true => {
-                let rail_d = mm(RAIL_D);
-                let back_y = format!("{ein} + {eshelf_d} - {rail_d}");
                 panel(
                     "Rail front",
                     [et_, &zero, &top_z],
@@ -396,7 +403,7 @@ impl Cabinet<'_> {
                 );
                 panel(
                     "Rail back",
-                    [et_, &back_y, &top_z],
+                    [et_, &rail_y, &top_z],
                     [eiw, &rail_d, et],
                     false,
                 );
@@ -422,21 +429,45 @@ impl Cabinet<'_> {
                 None => (bottom_top.clone(), ech.to_string()),
             };
             panel(part, [x, ein, &z0], [et, eshelf_d, &tall], false);
-            // its ends into the bottom's top face and the top's underside
+            // its ends into the bottom's top face and the top's underside, or one fastener into
+            // each rail (the front one from behind inset fronts)
             let mid = format!("{x} + {et}/2");
-            for (face, z, up) in [
-                ("Bottom", bottom_top.clone(), 1),
-                ("Top", top_z.clone(), -1),
-            ] {
+            let mut ends = vec![(
+                "Bottom",
+                bottom_top.clone(),
+                ein.clone(),
+                eshelf_d.clone(),
+                1,
+            )];
+            match rails {
+                true => ends.extend([
+                    (
+                        "Rail front",
+                        top_z.clone(),
+                        ein.clone(),
+                        format!("({rail_d} - {ein})"),
+                        -1,
+                    ),
+                    (
+                        "Rail back",
+                        top_z.clone(),
+                        rail_y.clone(),
+                        rail_d.clone(),
+                        -1,
+                    ),
+                ]),
+                false => ends.push(("Top", top_z.clone(), ein.clone(), eshelf_d.clone(), -1)),
+            }
+            for (face, z, y, run, up) in ends {
                 let joint = Joint {
                     face: face.into(),
                     end: part.clone(),
-                    at: [mid.clone(), ein.clone(), z],
+                    at: [mid.clone(), y, z],
                     into: [0, 0, up],
                     out: [-1, 0, 0],
                     along: [0, 1, 0],
-                    run: eshelf_d.clone(),
-                    single: false,
+                    run,
+                    single: face.starts_with("Rail"),
                     between: false,
                 };
                 self.joinery.joint(INNER, &joint);
@@ -596,7 +627,7 @@ impl Cabinet<'_> {
         }
     }
 
-    /// The sides to the bottom and the top, or a sink base's rails.
+    /// The sides to the bottom and the top, or its rails.
     fn carcass_joints(&self) {
         let Cabinet {
             input,
@@ -613,12 +644,12 @@ impl Cabinet<'_> {
         let rail_y = format!("{ein} + {eshelf_d} - {}", mm(RAIL_D));
         let mut ends = vec![("Bottom", format!("{epl} + {et}/2"), zero.clone())];
         let top = format!("{eh} - {et}/2");
-        match input.kind {
-            "sink" => ends.extend([
+        match input.rails {
+            true => ends.extend([
                 ("Rail front", top.clone(), zero),
                 ("Rail back", top, rail_y),
             ]),
-            _ => ends.push(("Top", top, zero)),
+            false => ends.push(("Top", top, zero)),
         }
         let right = format!("{ew} - {et}");
         for (side, x, into) in [("Side L", et, 1), ("Side R", &right, -1)] {

@@ -739,7 +739,7 @@ fn edit_picked_says_a_refused_change_on_its_field() {
         Ok(match command {
             "storage.get" => json!({"blobs": [{"name": "edit/A.json"}]}),
             "_get_blob" => json!({"entry": "cabinet", "units": "mm", "parts": ["Side"],
-                "shown": {"doors": 3, "dividers": 2, "shelves": 1, "kind": "standard"}}),
+                "shown": {"doors": 3, "dividers": 2, "shelves": 1, "top": "full"}}),
             "_params" => json!({"A_width": 900.0, "A_height": 720.0, "A_depth": 560.0}),
             _ => json!({}),
         })
@@ -766,7 +766,7 @@ fn mode_auto_says_a_refused_change_when_editing_and_when_new() {
                 {"name": "A Door 1"}]}),
             "storage.get" => json!({"blobs": [{"name": "edit/A.json"}]}),
             "_get_blob" => json!({"entry": "cabinet", "units": "mm", "parts": ["Side", "Door"],
-                "shown": {"doors": 3, "dividers": 2, "shelves": 1, "kind": "standard"}}),
+                "shown": {"doors": 3, "dividers": 2, "shelves": 1, "top": "full"}}),
             "_params" => json!({"A_width": 900.0, "A_height": 720.0, "A_depth": 560.0}),
             _ => json!({}),
         })
