@@ -55,6 +55,35 @@ def test_a_back_overhang(approval):
     assert boxes(results[3])["Worktop"] == [-300, -320, 720, 300, 330, 758], boxes(results[3])["Worktop"]
 
 
+def turned(name, matrix):
+    return [unground(name), {"command": "occurrence.move", "params": {"occurrence": f"{name}:1", "to_matrix": matrix}}]
+
+
+def mobile_bench(approval):
+    """A and the lower saw cabinet S facing the front (-Y), C behind them back to back (y = 280),
+    and E across their right end facing +X: x -300 to 1460, y -280 to 840."""
+    return [plugin(approval, "cabinet", {"name": "A"}),
+            plugin(approval, "cabinet", {"name": "S", "height": 600}), unground("S"), move("S", 600),
+            plugin(approval, "cabinet", {"name": "C", "width": 1200}),
+            *turned("C", [-1, 0, 0, 300, 0, -1, 0, 560, 0, 0, 1, 0]),
+            plugin(approval, "cabinet", {"name": "E", "width": 1120}),
+            *turned("E", [0, -1, 0, 1180, 1, 0, 0, 280, 0, 0, 1, 0]),
+            pick("A Top", "S Top", "C Top", "E Top")]
+
+
+def test_an_island_over_a_mobile_bench(approval):
+    results = cli([*mobile_bench(approval), plugin(approval, "worktop", {"layout": "island", "back_overhang": 40}),
+                   MEASURE, pick("Worktop"), plugin(approval, "worktop"), MEASURE, LIST])
+    made = results[11]["result"]
+    assert made["layout"] == "island" and made["not_under_top"] == ["S"], made
+    # one rectangle round them all, 40 past the front and the back, on the highest top
+    assert boxes(results[12])["Worktop"] == [-300, -320, 720, 1460, 880, 758], boxes(results[12])["Worktop"]
+    # run again from its piece: as it was
+    assert results[14]["result"]["replaced"] == ["Worktop"], results[14]
+    assert boxes(results[15])["Worktop"] == [-300, -320, 720, 1460, 880, 758], boxes(results[15])["Worktop"]
+    assert len(worktops(results[16])) == 1, worktops(results[16])
+
+
 def corner_kitchen(approval):
     """K in a left corner (walls at x = -450 and y = 450), C on its return, A right of it and
     B 600 further on, a gap. Then everything picked."""

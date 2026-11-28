@@ -988,12 +988,16 @@ where it touches the other.
 Lays a worktop over the selected cabinets. Pick a board of each cabinet (the **Selected cabinets**
 field takes several): one straight run, or runs that meet in corners, such as an L or a U round
 corner cabinets. A gap between cabinets, for a dishwasher or an oven, is covered by the same
-piece. Every cabinet must have its top at the same height and stand square to the walls.
+piece. For runs, every cabinet must have its top at the same height; every cabinet must stand
+square to the walls.
+For a free-standing island or workbench, choose **Layout: Island or bench**: one top over all
+the picked cabinets, whichever way each faces (back to back, one turned across the end).
 
 | Field | What it does |
 |---|---|
 | **Units** | The sizes in the dialog in mm or inches. Inches puts inch sizes in the fields you have not changed. |
-| **Corner joint** | **Butt**: the longer run's piece goes through to the wall, the other stops against its front edge. **Mitre**: both go to the walls and are cut on the line from the inside corner to the outside one (45 degrees when both are equally deep). |
+| **Layout** | **Kitchen runs**: runs along the walls, joined in corners. **Island or bench**: one rectangular top round all the picked cabinets (as Mobile base frames them), its front the way the first picked cabinet faces, at the highest cabinet's top; a lower cabinet (for a table saw, say) and gaps are bridged, and the reply names them (`not_under_top`, and `uncovered`, the share of the rectangle round the cabinets, overhangs left out, that no cabinet stands on). Cabinets covering less than half of that rectangle are refused. |
+| **Corner joint** | Kitchen runs only. **Butt**: the longer run's piece goes through to the wall, the other stops against its front edge. **Mitre**: both go to the walls and are cut on the line from the inside corner to the outside one (45 degrees when both are equally deep). |
 | **Thickness** | In Woodwork settings (Worktop thickness), 38 mm by default. |
 | **Front overhang** | Past the front of the deepest cabinet of the run (doors stand about 20 mm proud). |
 | **Back overhang** | Past the back of the cabinets, for a bench that stands free (0, flush with the wall, by default). In an L or a U every run's back edge moves out by it. |

@@ -857,3 +857,114 @@ fn the_tools_opening_must_stop_at_the_cabinets_back() {
     let why = refused(tool(json!({"tool_y": 322})), &["A"], &m);
     assert_eq!(why, "the tool's opening reaches over the cabinet's back");
 }
+
+/// A box cabinet over the plan box x0, y0, x1, y1 facing `front` (a unit axis), `height` high:
+/// its sides on the left and right as seen from the front, its back opposite the front.
+fn facing(name: &str, plan: [f64; 4], front: V, height: f64) -> Vec<Value> {
+    let [x0, y0, x1, y1] = plan;
+    // the edge of the plan box towards a direction, `t` thick
+    let slab = |d: V, t: f64| -> ([f64; 3], [f64; 3]) {
+        let (mut lo, mut hi) = ([x0, y0, 0.0], [x1, y1, height]);
+        match d {
+            [x, _] if x > 0.5 => lo[0] = x1 - t,
+            [x, _] if x < -0.5 => hi[0] = x0 + t,
+            [_, y] if y > 0.5 => lo[1] = y1 - t,
+            _ => hi[1] = y0 + t,
+        }
+        (lo, hi)
+    };
+    let left = [front[1], -front[0]];
+    let parts = [
+        ("Side L", left, 18.0),
+        ("Side R", left.map(|v| -v), 18.0),
+        ("Back", front.map(|v| -v), 6.0),
+    ];
+    parts
+        .iter()
+        .map(|&(part, d, t)| {
+            let (lo, hi) = slab(d, t);
+            body(&format!("{name} {part}"), lo, hi)
+        })
+        .collect()
+}
+
+/// The mobile bench: A and the lower saw cabinet S facing -Y, C behind them facing +Y, back to
+/// back on y = 0, and E across their right end facing +X.
+fn bench() -> Value {
+    measure(vec![
+        facing("A", [0.0, -560.0, 600.0, 0.0], [0.0, -1.0], 720.0),
+        facing("S", [600.0, -560.0, 1200.0, 0.0], [0.0, -1.0], 600.0),
+        facing("C", [0.0, 0.0, 1200.0, 560.0], [0.0, 1.0], 720.0),
+        facing("E", [1200.0, -560.0, 1760.0, 560.0], [1.0, 0.0], 720.0),
+    ])
+}
+
+#[test]
+fn an_island_is_one_top_over_back_to_back_runs_and_a_turned_end() {
+    let m = bench();
+    // runs refuse it, and point at the island
+    let err = refused(json!({}), &["A", "S", "C", "E"], &m);
+    assert!(err.contains("Layout: Island or bench"), "{err}");
+    let err = refused(json!({}), &["A", "C", "E"], &m);
+    assert!(err.contains("do not meet in a corner"), "{err}");
+    assert!(err.contains("Layout: Island or bench"), "{err}");
+    let p = json!({"layout": "island", "back_overhang": 40, "left_overhang": 20});
+    let (commands, summary) = build(&p, &names(&["A", "S", "C", "E"]), &m).unwrap();
+    let top = named(&commands, "Worktop");
+    // the rectangle round them all, 40 past the front and the back, on the highest top
+    assert_eq!(top["corner"], json!([-20.0, -600.0, 720.0]));
+    assert_eq!(
+        [&top["length"], &top["width"]],
+        [&json!("1780 mm"), &json!("1200 mm")]
+    );
+    assert_eq!(summary["layout"], "island");
+    assert_eq!(summary["not_under_top"], json!(["S"]));
+    assert!(summary.get("uncovered").is_none(), "{summary}");
+}
+
+#[test]
+fn an_islands_front_is_the_way_the_first_cabinet_faces() {
+    let (piece, ..) = island(&bench(), &names(&["C", "A"]), [40.0, 0.0, 0.0, 0.0]).unwrap();
+    // C faces +Y: its left is +X, so the piece runs from x = 1200 to 0, front edge at y = 600
+    assert_eq!(
+        piece.outline(),
+        [
+            [1200.0, -560.0],
+            [0.0, -560.0],
+            [0.0, 600.0],
+            [1200.0, 600.0]
+        ]
+    );
+    let (piece, ..) = island(&bench(), &names(&["E"]), [0.0; 4]).unwrap();
+    assert_eq!(piece.length(), 1120.0);
+    assert_eq!(piece.depth, 560.0);
+}
+
+#[test]
+fn an_island_over_scattered_cabinets_is_refused() {
+    let m = measure(vec![
+        base("A", 0.0, 600.0, 720.0),
+        facing("F", [2000.0, -2560.0, 2600.0, -2000.0], [0.0, -1.0], 720.0),
+    ]);
+    let err = refused(json!({"layout": "island"}), &["A", "F"], &m);
+    assert!(err.contains("less than half"), "{err}");
+    // a gap is bridged and said
+    let m = measure(vec![
+        base("A", 0.0, 600.0, 720.0),
+        base("B", 1000.0, 600.0, 720.0),
+    ]);
+    let (_, summary) = build(&json!({"layout": "island"}), &names(&["A", "B"]), &m).unwrap();
+    assert_eq!(summary["uncovered"], 0.25);
+}
+
+#[test]
+fn an_l_corner_cabinet_covers_only_its_legs() {
+    // 1000 x 1000 with 560-deep legs: 440 x 440 of its box is open
+    let found = island(
+        &measure(vec![corner("K", 1000.0, 560.0)]),
+        &names(&["K"]),
+        [0.0; 4],
+    )
+    .unwrap();
+    assert_eq!(found.3, round(440.0 * 440.0 / 1e6));
+}

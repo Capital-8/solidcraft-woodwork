@@ -574,7 +574,11 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   facing each other only with a run across (a U). In a butt corner the longer run passes through
   (equal: the first found). End panels and fillers are not part of the footprint: give an end
   overhang. `back_overhang` (#295) moves each run's `wall` past its cabinets' backs and makes it that much
-  deeper, so corners still close. Dog holes (one cylinder and a pattern) and the cut-out go into piece 1 only.
+  deeper, so corners still close. `layout: island` (#295, `worktop::island`): one `Piece` over the
+  bounding rectangle of every foot (as `base::plans` frames them), `right`/`back` from the first
+  cabinet's first foot, at the highest top; lower cabinets allowed (summary `not_under_top`), the
+  share of the rectangle outside the cabinets' own boxes as `uncovered`, refused under half covered;
+  `joint` hidden. The runs path is unchanged; its three refusals say "or choose Layout: Island or bench". Dog holes (one cylinder and a pattern) and the cut-out go into piece 1 only.
   Tool station (`tool: benchtop`, `worktop::under`): an opening in piece 1 and, in the one
   selected cabinet whose two sides (each square to the run) stand either side of it with its
   middle within their depth, `<Name> Tool shelf` (18 mm) on `Tool batten L`/`R` (18 x 40),

@@ -257,7 +257,7 @@ pub fn plan(
         if let Some((first, one)) = top {
             check(
                 (height - first).abs() <= TOLERANCE,
-                &format!("`{name}` is not as high as `{one}`: the worktop needs every cabinet's top at the same height"),
+                &format!("`{name}` is not as high as `{one}`: the worktop needs every cabinet's top at the same height, or choose Layout: Island or bench"),
             )?;
         }
         top = top.or(Some((height, name)));
@@ -306,7 +306,7 @@ pub fn plan(
             check(
                 dot(a.front, b.front) != -1.0 || joined,
                 &format!(
-                    "`{}` and `{}` face opposite ways: make one worktop per run, with different names",
+                    "`{}` and `{}` face opposite ways: make one worktop per run, with different names, or choose Layout: Island or bench",
                     a.first, b.first
                 ),
             )?;
@@ -338,7 +338,7 @@ pub fn plan(
         check(
             ok,
             &format!(
-                "the runs of `{}` and `{}` do not meet in a corner: make one worktop per run, with different names",
+                "the runs of `{}` and `{}` do not meet in a corner: make one worktop per run, with different names, or choose Layout: Island or bench",
                 a.first, b.first
             ),
         )?;
@@ -389,6 +389,85 @@ pub fn plan(
         )?;
     }
     Ok((pieces, top.map(|t| t.0).unwrap_or_default()))
+}
+
+/// An island or bench (#295): one piece over the rectangle round all the selected cabinets
+/// (as Mobile base frames them), whichever way each faces, its front the way the first one
+/// faces, at the highest cabinet's top. Also the cabinets lower than that, and the share of the
+/// rectangle no cabinet stands on.
+pub fn island(
+    measure: &Value,
+    cabinets: &[String],
+    overhangs: [f64; 4],
+) -> Result<(Piece, f64, Vec<String>, f64), String> {
+    let [front_overhang, left_overhang, right_overhang, back_overhang] = overhangs;
+    check(
+        !cabinets.is_empty(),
+        "select the cabinets for the worktop first",
+    )?;
+    let mut all: Vec<(Vec<Foot>, f64)> = vec![];
+    for name in cabinets {
+        all.push(feet(measure, name)?);
+    }
+    let front = all[0].0[0].front;
+    let (right, back) = ([-front[1], front[0]], front.map(|v| -v));
+    let (mut along, mut across) = (
+        (f64::INFINITY, f64::NEG_INFINITY),
+        (f64::INFINITY, f64::NEG_INFINITY),
+    );
+    let mut covered = 0.0;
+    for (feet, _) in &all {
+        let mut own = [
+            f64::INFINITY,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::NEG_INFINITY,
+        ];
+        for foot in feet {
+            let p = foot.plan;
+            own = [
+                own[0].min(p[0]),
+                own[1].min(p[1]),
+                own[2].max(p[2]),
+                own[3].max(p[3]),
+            ];
+        }
+        let (r, b) = (span(own, right), span(own, back));
+        along = (along.0.min(r.0), along.1.max(r.1));
+        across = (across.0.min(b.0), across.1.max(b.1));
+        // its feet's area: a corner cabinet's two legs overlap in the corner
+        let area = |p: Plan| (p[2] - p[0]).max(0.0) * (p[3] - p[1]).max(0.0);
+        covered += feet.iter().map(|f| area(f.plan)).sum::<f64>();
+        if let [a, b] = feet.as_slice() {
+            let (a, b) = (a.plan, b.plan);
+            covered -= area([
+                a[0].max(b[0]),
+                a[1].max(b[1]),
+                a[2].min(b[2]),
+                a[3].min(b[3]),
+            ]);
+        }
+    }
+    let area = (along.1 - along.0) * (across.1 - across.0);
+    check(
+        covered >= area / 2.0,
+        "the picked cabinets cover less than half of the rectangle round them: pick only the cabinets under one top",
+    )?;
+    let top = all.iter().map(|a| a.1).fold(f64::NEG_INFINITY, f64::max);
+    let lower = (cabinets.iter().zip(&all))
+        .filter(|(_, a)| top - a.1 > TOLERANCE)
+        .map(|(name, _)| name.clone())
+        .collect();
+    let (l, r) = (along.0 - left_overhang, along.1 + right_overhang);
+    let piece = Piece {
+        right,
+        back,
+        wall: across.1 + back_overhang,
+        depth: across.1 - across.0 + front_overhang + back_overhang,
+        left: (l, l),
+        right_end: (r, r),
+    };
+    Ok((piece, top, lower, round((1.0 - covered / area).max(0.0))))
 }
 
 /// The cabinet under a tool's opening on `piece` (a rectangle on it, as `fits` takes it): the
@@ -580,7 +659,16 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
         size("right_overhang", 0.0)?,
         size("back_overhang", 0.0)?,
     ];
-    let (pieces, top) = plan(measure, cabinets, &joint, overhangs)?;
+    let layout = choice("layout", "runs", &["runs", "island"])?;
+    let (mut lower, mut uncovered) = (vec![], 0.0);
+    let (pieces, top) = match layout.as_str() {
+        "island" => {
+            let (piece, top, low, gap) = island(measure, cabinets, overhangs)?;
+            (lower, uncovered) = (low, gap);
+            (vec![piece], top)
+        }
+        _ => plan(measure, cabinets, &joint, overhangs)?,
+    };
     let count = pieces.len();
     let names: Vec<String> = (0..count).map(|n| body(&name, n, count)).collect();
     for (piece, body) in pieces.iter().zip(&names) {
@@ -934,11 +1022,19 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
             .collect::<Vec<_>>(),
         "thickness": thickness,
         "joint": joint,
+        "layout": layout,
         "dog_holes": holes,
         "cabinets": cabinets,
     });
     if !tool.is_null() {
         summary["tool"] = tool;
+    }
+    // An island bridges a lower cabinet and gaps: said, not refused.
+    if !lower.is_empty() {
+        summary["not_under_top"] = json!(lower);
+    }
+    if uncovered > 0.0 {
+        summary["uncovered"] = json!(uncovered);
     }
     Ok((commands, summary))
 }
