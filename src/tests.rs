@@ -350,8 +350,9 @@ fn the_edit_hook_reads_body_names_and_the_picked_cabinets_and_never_fails() {
         ]
     );
     assert_eq!(reply["doors"], json!({"visible": false}));
-    // no default anywhere: in Edit an empty field means unchanged
-    assert!(!reply.to_string().contains("default"), "{reply}");
+    // no default but Place Auto (keep it where it is): in Edit an empty field means unchanged
+    assert_eq!(reply["place"], json!({"default": "auto"}));
+    assert_eq!(reply.to_string().matches("default").count(), 1, "{reply}");
     let mut failing = |_: &str, _: Value| -> Result<Value, String> { Err("busy".into()) };
     assert_eq!(dialog("edit", &json!({}), &mut failing).unwrap(), json!({}));
 }

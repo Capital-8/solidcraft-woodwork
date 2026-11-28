@@ -1432,18 +1432,48 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 let file = json!({"name": edit::blob(&name), "data": copy});
                 run("_put_blob", file)?;
             }
+            // Place in Edit: Auto keeps it, Along a line sets (or changes) its line, At the
+            // origin takes it off its line (where it stands).
+            let place = params["place"].as_str().unwrap_or("auto");
+            check(
+                matches!(place, "auto" | "line" | "origin"),
+                "place: in Edit, Auto keeps the cabinet where it is, Along a line puts it on a line, At the origin takes it off its line",
+            )?;
+            if place == "line" {
+                for key in LINE_FIELDS.iter().filter(|k| !params[**k].is_null()) {
+                    changes[key] = params[*key].clone();
+                }
+                // a pick sent back as it was shown is the remembered one (with its place on its body)
+                for key in ["line", "height_line", "depth_line"] {
+                    if edit::same_pick(&params[key], &ours["params"][key]) {
+                        changes[key] = ours["params"][key].clone();
+                    }
+                }
+            }
             let changes = settings::edit_plinth(&changes, ours, &design, stored);
-            let (entry, params) =
+            let (entry, mut params) =
                 edit::merge(ours, &changes, &design).map_err(|e| format!("`{name}`: {e}"))?;
+            match place {
+                "origin" => {
+                    if let Some(all) = params.as_object_mut() {
+                        LINE_FIELDS.iter().for_each(|k| drop(all.remove(*k)));
+                    }
+                }
+                "line" => check(
+                    along(&params),
+                    "line: Place Along a line needs a Line: pick a sketch line, an edge or a wall face",
+                )?,
+                _ => {}
+            }
             // The dialog shows the cabinet as it is: left as shown, nothing to build.
             let (_, base) = edit::merge(ours, &json!({}), &design)?;
+            let before = base.clone();
             let changed = edit::changed(&params, &base);
             if changed.is_empty() {
                 let message = format!("{name}: nothing changed");
                 return Ok(json!({"name": name, "edited": false, "message": message}));
             }
             // A width or height typed in Edit is the cabinet's own from now on, not the line's.
-            let mut params = params;
             let typed =
                 |key: &str| changed.iter().any(|c| c == key) && overridden(&params, &base, key);
             let [width, height, depth] = ["width", "height", "depth"].map(typed);
@@ -1463,6 +1493,44 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             // off the base it was lowered for (#303): its own height back
             if base.is_none() {
                 base::fitted(&mut params, 0.0, false);
+            }
+            // A size that followed a line and no longer does (the line off, or Width from line
+            // unticked, a Height or Depth line cleared) keeps its value as a plain number.
+            let prefix = kit::prefix(&name);
+            let following = |on: &Value, key: &str| match key {
+                "width" => on["width_from_line"] == true,
+                _ => on[format!("{key}_line")][0].is_object(),
+            };
+            for key in ["width", "height", "depth"] {
+                if following(&before, key) && !following(&params, key) {
+                    if let Some(mm) = params["_existing"][key].as_f64() {
+                        let args = json!({"name": format!("{prefix}_{key}"), "expression": format!("{mm} mm")});
+                        run("parameters.change", args)?;
+                    }
+                }
+            }
+            // A size put on a line (or on another one) of the length it has now: its parameter
+            // would keep its old expression, as only a changed value is written; so it is told
+            // it differs (`_existing`), and gets the line's expression.
+            let line_of = |on: &Value, key: &str| match key {
+                "width" => on["line"].clone(),
+                _ => on[format!("{key}_line")].clone(),
+            };
+            for key in ["width", "height", "depth"] {
+                let moved = !following(&before, key)
+                    || !edit::same_pick(&line_of(&params, key), &line_of(&before, key));
+                if following(&params, key) && moved {
+                    if let Some(mm) = params["_existing"][key].as_f64() {
+                        params["_existing"][key] = json!(mm + 1.0);
+                    }
+                }
+            }
+            // put on a line, it is no longer held beside another cabinet (a base still holds it)
+            let mut about = about;
+            let link = &mut about["metadata"][edit::KEY]["link"];
+            let moved = changed.iter().any(|c| LINE_FIELDS.contains(&c.as_str()));
+            if place == "line" && moved && link["place"] != "base" {
+                *link = Value::Null;
             }
             let mut summary = rebuild(
                 &name, &about, &entry, &params, &design, &measure, false, run,

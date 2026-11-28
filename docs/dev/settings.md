@@ -90,7 +90,7 @@ Woodwork settings (storage, sections, design-wide choices, see-through boards), 
   handle position, back, plinth type, labels) with `mode eq edit`; a box's Shape is greyed on Box
   by the hook (`enabled: false`), and a corner refuses Box. Mode `auto` (the default) is decided by
   `select::auto` in both the hook and `execute`: a door, front, shelf, divider or drawer part
-  picked is Edit (the hook answers Edit's patch with `edit::NEW_ONLY` hidden), a carcass board
+  picked is Edit (the hook answers Edit's patch with `edit::NEW_ONLY` hidden; Place is shown in Edit, see line.md), a carcass board
   (Side, Top, Bottom, Back) or nothing is New (`edit::EDIT_ONLY` hidden; hidden fields are still
   sent, so `execute` drops them); Mode's hint says which. The hook cannot set Mode itself (a
   reply that does is refused whole by 0.49). `build.entry_step` sends Cabinet `mode: new`. Shelf pin holes is Cabinet's tick box

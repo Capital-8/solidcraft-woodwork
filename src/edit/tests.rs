@@ -288,7 +288,8 @@ fn the_hook_hides_what_the_picked_cabinet_does_not_take() {
     });
     let face = |body: &str| json!({"selection": [{"type": "face", "body": body, "index": 2}]});
     let hidden_keys = |reply: Value| {
-        let reply = reply.as_object().cloned().unwrap_or_default();
+        let mut reply = reply.as_object().cloned().unwrap_or_default();
+        reply.remove("place"); // Auto, in Edit too
         assert!(reply.values().all(|f| f == &json!({"visible": false})));
         reply.keys().cloned().collect::<Vec<_>>()
     };
@@ -518,4 +519,63 @@ fn the_door_handles_go_through_edit() {
     let (entry, base) = merge(&old[KEY], &json!({}), &design()).unwrap();
     let reply = fields(&entry, &shown(&entry, &base), &Map::new());
     assert_eq!(reply["door_handles"], json!({"default": "none"}));
+}
+
+#[test]
+fn the_hook_starts_place_at_the_cabinets_line() {
+    let line = json!([{"type": "external_sketch_curve", "sketch": 1, "id": "l1", "box": [0, 1]}]);
+    let params = json!({"name": "A", "doors": 1, "line": line, "start_at": "right", "offset": 40,
+        "width_from_line": true, "height_line": [], "faces": "away"});
+    let kept = shown("cabinet", &params);
+    let reply = fields("cabinet", &kept, &Map::new());
+    assert_eq!(reply["place"], json!({"default": "line"}));
+    assert_eq!(reply["line"], json!({"default": line}));
+    assert_eq!(reply["start_at"], json!({"default": "right"}));
+    assert_eq!(reply["offset"], json!({"default": 40}));
+    assert_eq!(reply["width_from_line"], json!({"default": true}));
+    // placed otherwise: Place Auto, no line field
+    let kept = shown("cabinet", &json!({"name": "A", "doors": 1}));
+    let reply = fields("cabinet", &kept, &Map::new());
+    assert_eq!(reply["place"], json!({"default": "auto"}));
+    assert!(
+        reply.get("line").is_none() && reply.get("offset").is_none(),
+        "{reply}"
+    );
+}
+
+#[test]
+fn a_pick_sent_back_is_the_remembered_one_but_another_is_not() {
+    let kept =
+        json!([{"type": "edge", "body": "Wall", "index": 4, "box": [0, 1], "point": [1, 2, 3]}]);
+    let back = json!([{"type": "edge", "body": "Wall", "index": 4}]);
+    assert!(same_pick(&back, &kept));
+    assert!(!same_pick(
+        &json!([{"type": "edge", "body": "Wall", "index": 5}]),
+        &kept
+    ));
+    assert!(!same_pick(&json!([]), &kept));
+    // a fresh click on an edge with the remembered number, but another point (the body's edges
+    // were renumbered) is a new pick; one sent back with the same point is not
+    let fresh = json!([{"type": "edge", "body": "Wall", "index": 4, "point": [9, 9, 9]}]);
+    assert!(!same_pick(&fresh, &kept));
+    let echo = json!([{"type": "edge", "body": "Wall", "index": 4, "point": [1, 2, 3]}]);
+    assert!(same_pick(&echo, &kept));
+}
+
+#[test]
+fn a_line_is_attached_changed_and_merged_into_what_the_cabinet_remembers() {
+    let remembered = json!({"entry": "cabinet", "params": {"name": "A", "doors": 1}});
+    let line = json!([{"type": "external_sketch_curve", "sketch": 1, "id": "l1"}]);
+    let changes =
+        json!({"line": line, "offset": 100, "start_at": "right", "width_from_line": true});
+    let (_, params) = merge(&remembered, &changes, &json!({})).unwrap();
+    assert_eq!(params["line"], line);
+    assert_eq!(
+        (params["offset"].clone(), params["start_at"].clone()),
+        (json!(100), json!("right"))
+    );
+    let base = merge(&remembered, &json!({}), &json!({})).unwrap().1;
+    let mut moved: Vec<String> = changed(&params, &base);
+    moved.sort();
+    assert_eq!(moved, ["line", "offset", "start_at", "width_from_line"]);
 }

@@ -683,6 +683,14 @@ Place or Line and the dialog keeps your choice.
   more (deleted, suppressed, or no longer along X or Y) leaves the cabinet where it stands, and
   Apply settings' result says why under `lines`, beside what each cabinet along a line read.
   The summary of each Cabinet run says what follows what.
+- **Edit puts a cabinet on a line, changes its line, or takes it off.** In Edit, **Place** shows too:
+  **Auto** keeps the cabinet as it is (on its line, if it has one), **Along a line** shows the line
+  fields, starting at the cabinet's own: pick a line (a new one, or none yet), or change **Start at**,
+  **Offset**, **Width from line**... and the cabinet is built again on the line (an unticked Width from
+  line or a cleared Height or Depth line leaves that size as it is). **At the origin** takes it off its
+  line: it stays where it stands and no longer follows the line. A cabinet held beside another by Place
+  is no longer held once it is put on a line. A script passes `place` (and `height_line`,
+  `depth_line` as `[]` when it attaches a line).
 - **Edit keeps it on the line too.** A width or height typed in Edit is the cabinet's own from
   then on: that size no longer comes from its line.
 - The dialog's first pick field is **Selected cabinet**, which takes what is selected when the

@@ -94,14 +94,13 @@ const CABINETS: [&str; 15] = [
 /// its own fields).
 /// Size by and the drawer inside sizes are both's: Edit shows a drawer-sized cabinet by them,
 /// and Width and Depth show or hide by Size by in either mode.
-pub const NEW_ONLY: [&str; 9] = [
+pub const NEW_ONLY: [&str; 8] = [
     "corner",
     "boards",
     "units",
     "thickness",
     "reveal",
     "material",
-    "place",
     "match",
     "name",
 ];
@@ -131,9 +130,11 @@ pub fn hidden(values: &Value, design: &Value) -> Value {
     let all = design["params"].as_array().into_iter().flatten();
     let corner = all.into_iter().any(|p| p["name"] == id.as_str());
     let hide: &[&str] = if corner { &BOX_ONLY } else { &CORNER_ONLY };
-    let reply: Map<String, Value> = (hide.iter())
+    let mut reply: Map<String, Value> = (hide.iter())
         .map(|key| (key.to_string(), json!({"visible": false})))
         .collect();
+    // Place is shown in Edit now: Auto keeps the cabinet where it is
+    reply.insert("place".into(), json!({"default": "auto"}));
     Value::Object(reply)
 }
 
@@ -184,7 +185,31 @@ pub fn shown(entry: &str, params: &Value) -> Map<String, Value> {
     shown.insert("labels".into(), json!(if labels { "yes" } else { "no" }));
     let plinth = params["plinth"].as_f64().unwrap_or(0.0) > 0.0;
     shown.insert("plinth".into(), json!(if plinth { "yes" } else { "no" }));
+    // Place Along a line: its line fields, so Edit starts at them
+    if crate::along(params) {
+        for key in crate::LINE_FIELDS.iter().filter(|k| !params[**k].is_null()) {
+            shown.insert(key.to_string(), params[*key].clone());
+        }
+    }
     shown
+}
+
+/// Whether the dialog's line pick `a` is the remembered one `b` (a pick sent back as it was
+/// shown): the same but for the place it remembers on its body (`box`), and where it was
+/// clicked when only one of them says (a fresh click on the same edge number, after the body
+/// renumbered its edges, has another point).
+pub fn same_pick(a: &Value, b: &Value) -> bool {
+    let (mut a, mut b) = (a[0].clone(), b[0].clone());
+    let both = a.get("point").is_some() && b.get("point").is_some();
+    for pick in [&mut a, &mut b] {
+        if let Some(all) = pick.as_object_mut() {
+            all.remove("box");
+            if !both {
+                all.remove("point");
+            }
+        }
+    }
+    a == b
 }
 
 /// The name of the file in our data that keeps what Edit shows for the cabinet `name`.
@@ -275,6 +300,23 @@ pub fn fields(entry: &str, shown: &Map<String, Value>, sizes: &Map<String, Value
             (true, None) => continue,
         };
         reply.insert(key.to_string(), patch);
+    }
+    // Place is shown in Edit: Auto keeps the cabinet where it is. Along a line, it says so and
+    // its line fields start at the cabinet's.
+    reply.insert("place".into(), json!({"default": "auto"}));
+    if shown
+        .get("line")
+        .is_some_and(|l| l.as_array().is_some_and(|l| !l.is_empty()))
+    {
+        reply.insert("place".into(), json!({"default": "line"}));
+        // the two pick fields have no default of their own: none picked is `[]`
+        for key in crate::LINE_FIELDS {
+            let default = shown.get(key).cloned();
+            let none = key.ends_with("_line").then(|| json!([]));
+            if let Some(default) = default.or(none) {
+                reply.insert(key.to_string(), json!({ "default": default }));
+            }
+        }
     }
     Value::Object(reply)
 }
@@ -466,6 +508,10 @@ pub fn merge(
             "return" => {
                 only(&["corner"], "corner cabinet")?;
                 (key.as_str(), value.clone())
+            }
+            k if crate::LINE_FIELDS.contains(&k) => {
+                only(&cabinets, "cabinet")?;
+                (k, value.clone())
             }
             "shape" | "corner_doors" => {
                 only(&["corner"], "corner cabinet")?;

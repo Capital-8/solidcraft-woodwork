@@ -51,3 +51,14 @@ Place along a line (`src/line/`, `along_line`) and Place's Auto.
 - Place's Auto, the dialog's default, goes by the name of the selected board
   (`select::side`): `Side L`, `Side R` (or a panel on it) or `Top`, and the origin for anything else. From 0.46 a
   script must pass `place` (the entry has conditions, see Tools for agents).
+- **Place in Edit** (`edit` branch of `entry`; Place is no longer in `edit::NEW_ONLY`): Auto keeps the
+  cabinet as it is, Along a line takes the line fields (`LINE_FIELDS`, merged by `edit::merge`) and builds it
+  again through `rebuild`'s `along`/`place_along`, At the origin removes them (the cabinet stays where it
+  stands); any other Place is refused. `edit::shown` keeps the line fields of a cabinet along a line in Edit's
+  file and `edit::fields` starts Place at Along a line and the fields at them (`height_line`/`depth_line`
+  `[]` when none, as an array field has no default of its own). A pick sent back as shown is the remembered
+  one (`edit::same_pick`, ignoring `box` and `point`), so it keeps where it is on its body. A size that
+  followed a line and no longer does (the line off, Width from line unticked, a line cleared) gets its
+  number back with `parameters.change` before the rebuild, as `Kit::parameter_as` keeps a parameter
+  whose value did not change. A cabinet put on a line loses its Place link (not a base's). A script gives
+  `place`, as the hook's default for it is not applied to a run.
