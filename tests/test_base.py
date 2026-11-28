@@ -444,3 +444,32 @@ def test_a_toe_recess_with_kick_boards(approval):
     assert material["Bench Kick front"] == "White melamine" != material["Bench Frame front"], material
     parts = [n for p in results[4]["result"]["parts"] for n in p["parts"]]
     assert "Bench Kick front" in parts and "Bench Kick left" in parts, parts
+
+
+def test_a_wide_turned_cabinet_at_the_end_of_back_to_back_runs(approval):
+    # #296: A and B back to back (600 x 560 each), C (1120 wide) turned a quarter across their
+    # end. The board along the back-to-back line carries on under C's middle, to the frame's far
+    # end, in pieces between the boards across; nothing crosses.
+    def place(name, matrix):
+        return [{"command": "occurrence.ground", "params": {"occurrence": f"{name}:1", "grounded": False}},
+                {"command": "occurrence.move", "params": {"occurrence": f"{name}:1", "to_matrix": matrix}},
+                {"command": "occurrence.ground", "params": {"occurrence": f"{name}:1", "grounded": True}}]
+    results = designed(approval, NONE, [
+        plugin(approval, "cabinet", {"name": "A", "width": 600, "shelves": 0, "doors": 0}),
+        plugin(approval, "cabinet", {"name": "B", "width": 600, "shelves": 0, "doors": 0, "place": "origin"}),
+        *place("B", [-1, 0, 0, 0, 0, -1, 0, 560, 0, 0, 1, 0]),
+        plugin(approval, "cabinet", {"name": "C", "width": 1120, "shelves": 0, "doors": 0, "place": "origin"}),
+        *place("C", [0, -1, 0, 580, 1, 0, 0, 280, 0, 0, 1, 0]),
+        pick("A Side L", "B Side L", "C Side L"),
+        plugin(approval, "base", {"name": "Cart"}),
+        MEASURE])
+    box = boxes(results[11])
+    assert box["C Side L"][0] == 300 and box["C Side R"][4] == 840, (box["C Side L"], box["C Side R"])
+    frame = {n: b for n, b in box.items() if n.startswith(("Cart Frame", "Cart Block"))}
+    names = sorted(frame)
+    crossing = [(a, b) for i, a in enumerate(names) for b in names[i + 1:]
+                if all(frame[a][k] < frame[b][k + 3] - 0.01 and frame[b][k] < frame[a][k + 3] - 0.01 for k in range(3))]
+    assert crossing == [], crossing
+    along = sorted(b for n, b in frame.items() if " cross " in n and b[1] == 271 and b[4] == 289)
+    assert along and along[0][0] == -282 and along[-1][3] == 842, along
+    assert any(b[0] > 300 for b in along), along

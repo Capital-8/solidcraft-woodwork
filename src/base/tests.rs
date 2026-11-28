@@ -44,8 +44,8 @@ fn overlapping(all: &[(String, [f64; 3], [f64; 3])]) -> Vec<(String, String)> {
 #[test]
 fn cabinets_back_to_back_of_different_widths_get_boards_that_do_not_cross() {
     // #216: A 600 x 560 and B 800 x 560 behind it, back to back, both from x = 0. The joint at
-    // y = 560 gets a board across; A's right side at x = 600 one along, only under A and short of
-    // the board across, so nothing overlaps.
+    // y = 560 gets a board across; A's right side at x = 600 one along under A, short of the board
+    // across, so nothing overlaps.
     let plans = [[0.0, 0.0, 600.0, 560.0], [0.0, 560.0, 800.0, 1120.0]];
     let (commands, _) = build(&json!({"name": "B"}), &plans).unwrap();
     let all = boxes(&commands);
@@ -54,11 +54,29 @@ fn cabinets_back_to_back_of_different_widths_get_boards_that_do_not_cross() {
     assert_eq!(find("B Frame cross 1").1, [18.0, 551.0, 100.0]);
     assert_eq!(find("B Frame cross 2").1, [591.0, 18.0, 100.0]);
     assert_eq!(find("B Frame cross 2").2, [18.0, 533.0, 70.0]);
-    assert!(all.iter().all(|b| b.0 != "B Frame cross 3"));
-    // offset the other way, B's edge at x = 200 inside A's span: under B only
+    // B, 800 across (more than the 600 spacing), straddles that line: it carries on under B
+    // (#296), from the board across on
+    assert_eq!(find("B Frame cross 3").1, [591.0, 569.0, 100.0]);
+    assert!(all.iter().all(|b| b.0 != "B Frame cross 4"));
+    // offset the other way, B's edge at x = 200 inside A's span: under B, and under A too, 800
+    // across and straddling it (#296)
     let plans = [[0.0, 0.0, 800.0, 560.0], [200.0, 560.0, 800.0, 1120.0]];
     let all = boxes(&build(&json!({"name": "B"}), &plans).unwrap().0);
     assert_eq!(overlapping(&all), vec![] as Vec<(String, String)>);
+    let cross = |n: usize| {
+        let b = all
+            .iter()
+            .find(|b| b.0 == format!("B Frame cross {n}"))
+            .unwrap();
+        (b.1[1], b.2[1])
+    };
+    assert_eq!((cross(2), cross(3)), ((18.0, 533.0), (569.0, 533.0)));
+    // as wide as the spacing, A is not wide: under B only
+    let all = boxes(
+        &build(&json!({"name": "B", "stiffener_spacing": 800}), &plans)
+            .unwrap()
+            .0,
+    );
     let cross = all.iter().find(|b| b.0 == "B Frame cross 2").unwrap();
     assert_eq!((cross.1[1], cross.2[1]), (569.0, 533.0));
 }
@@ -576,4 +594,73 @@ fn kick_boards_take_the_first_cabinets_own_material() {
     assert_eq!(kick_material(&measure, "Cabinet"), Some("Oak"));
     assert_eq!(kick_material(&measure, "Cabinet 2"), Some("White melamine"));
     assert_eq!(kick_material(&measure, "Other"), None);
+}
+
+#[test]
+fn a_wide_turned_cabinet_gets_a_board_along_under_its_middle() {
+    // #296: A and B back to back (600 x 560 each), C turned at their end, 560 x 1120: the board
+    // along the back-to-back line carries on under C, in pieces between the boards across
+    let plans = [
+        [0.0, 0.0, 600.0, 560.0],
+        [0.0, 560.0, 600.0, 1120.0],
+        [600.0, 0.0, 1160.0, 1120.0],
+    ];
+    let all = boxes(&build(&json!({"name": "W"}), &plans).unwrap().0);
+    assert_eq!(overlapping(&all), vec![] as Vec<(String, String)>);
+    let along: Vec<_> = (all.iter())
+        .filter(|b| b.0.contains(" Frame cross ") && b.1[1] == 551.0)
+        .map(|b| (b.1[0], b.1[0] + b.2[0]))
+        .collect();
+    assert_eq!(along.first().map(|a| a.0), Some(18.0));
+    assert_eq!(along.last().map(|a| a.1), Some(1142.0), "{along:?}");
+    assert!(along.iter().any(|a| a.0 > 600.0), "under C: {along:?}");
+    // one cabinet alone, 1300 x 700 (more across than the 600 spacing): a board along its middle
+    let all = boxes(
+        &build(&json!({"name": "O"}), &[[0.0, 0.0, 1300.0, 700.0]])
+            .unwrap()
+            .0,
+    );
+    assert_eq!(overlapping(&all), vec![] as Vec<(String, String)>);
+    let middle: Vec<_> = (all.iter())
+        .filter(|b| b.0.contains(" Frame cross ") && b.1[1] == 341.0)
+        .collect();
+    assert!(
+        middle.len() > 1,
+        "in pieces between the stiffeners: {all:?}"
+    );
+    // 560 deep, within the spacing: none
+    let all = boxes(
+        &build(&json!({"name": "N"}), &[[0.0, 0.0, 1300.0, 560.0]])
+            .unwrap()
+            .0,
+    );
+    assert!(
+        all.iter().all(|b| !b.0.contains(" Frame cross ")),
+        "{all:?}"
+    );
+}
+
+#[test]
+fn boards_along_keep_clear_of_the_blocks_and_a_riser_reserves_none() {
+    // a 100 mm timber frame: the joint line at y = 200 runs into the corner blocks; it is cut
+    // at them, so nothing overlaps
+    let p = json!({"name": "T", "frame_material": "timber", "timber_thickness": 100});
+    let plans = [
+        [0.0, 0.0, 400.0, 1000.0],
+        [400.0, 0.0, 800.0, 200.0],
+        [400.0, 200.0, 800.0, 1000.0],
+        [800.0, 0.0, 1600.0, 1000.0],
+    ];
+    let all = boxes(&build(&p, &plans).unwrap().0);
+    assert_eq!(overlapping(&all), vec![] as Vec<(String, String)>);
+    // a riser has no blocks: a 1300 x 620 cabinet on 150 mm timber, 300 spacing, gets its middle
+    // board along at y = 310
+    let p = json!({"name": "R", "under": "none", "frame_material": "timber",
+        "timber_thickness": 150, "stiffener_spacing": 300});
+    let all = boxes(&build(&p, &[[0.0, 0.0, 1300.0, 620.0]]).unwrap().0);
+    assert!(
+        all.iter()
+            .any(|b| b.0.contains(" Frame cross ") && b.1[1] == 235.0),
+        "{all:?}"
+    );
 }

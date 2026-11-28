@@ -290,18 +290,37 @@ pub fn build(p: &Value, plans: &[[f64; 4]]) -> Result<(Commands, Value), String>
     }
     let mut across = [&joints[..], &extra[..]].concat();
     across.sort_by(f64::total_cmp);
-    for j in inside(1 - long, slo, shi) {
-        let edged = plans
-            .iter()
-            .filter(|p| (p[1 - long] - j).abs() < 1.0 || (p[3 - long] - j).abs() < 1.0);
-        let stops: Vec<f64> = across.iter().map(|c| c - t / 2.0).collect();
-        for (a, b) in pieces(
-            edged.map(|p| (p[long], p[long + 2])),
-            lo + t,
-            hi - t,
-            &stops,
-            t,
-        ) {
+    // Boards along the frame: at each joint across it under the cabinets with that edge, and
+    // under a cabinet wider across than the spacing that straddles it (#296); and where the
+    // boards along are still more than the spacing apart, more by `stiffeners`, under such wide
+    // cabinets only. Each in pieces between the boards across, clear of the caster blocks.
+    // The caster blocks' places along the frame, at both its sides (none on a riser).
+    let at = match under {
+        "none" => vec![],
+        _ => casters(lo + t, hi - t - BLOCK, &across, t)?,
+    };
+    let lines = inside(1 - long, slo, shi);
+    let wide = |p: &&[f64; 4], j: f64| {
+        p[3 - long] - p[1 - long] > spacing && p[1 - long] < j - 1.0 && p[3 - long] > j + 1.0
+    };
+    let more = stiffeners(slo + t / 2.0, shi - t / 2.0, &lines, spacing);
+    let mut along: Vec<(f64, bool)> = lines
+        .iter()
+        .map(|&j| (j, true))
+        .chain(more.into_iter().map(|s| (s, false)))
+        .collect();
+    along.sort_by(|a, b| a.0.total_cmp(&b.0));
+    for (j, joint) in along {
+        let under = plans.iter().filter(|p| {
+            let edged = (p[1 - long] - j).abs() < 1.0 || (p[3 - long] - j).abs() < 1.0;
+            (joint && edged) || wide(p, j)
+        });
+        // cut at the boards across, and at the blocks where it would run into them
+        let mut cuts: Vec<(f64, f64)> = across.iter().map(|c| (c - t / 2.0, c + t / 2.0)).collect();
+        if j - t / 2.0 < slo + t + BLOCK || j + t / 2.0 > shi - t - BLOCK {
+            cuts.extend(at.iter().map(|&a| (a, a + BLOCK)));
+        }
+        for (a, b) in pieces(under.map(|p| (p[long], p[long + 2])), lo + t, hi - t, &cuts) {
             n += 1;
             board(&format!("Frame cross {n}"), a, j - t / 2.0, b - a, t);
         }
@@ -309,10 +328,6 @@ pub fn build(p: &Value, plans: &[[f64; 4]]) -> Result<(Commands, Value), String>
     // Blocks in the corners, and on a long frame pairs spaced evenly between them (#228), each
     // with a caster or a foot under its middle; a riser on the floor has neither.
     let mut n = 0;
-    let at = match under {
-        "none" => vec![],
-        _ => casters(lo + t, hi - t - BLOCK, &across, t)?,
-    };
     for a in at {
         for b in [slo + t, shi - t - BLOCK] {
             n += 1;
@@ -440,30 +455,30 @@ pub fn casters(first: f64, last: f64, across: &[f64], t: f64) -> Result<Vec<f64>
     }
 }
 
-/// The stretches `(from, to)` a cross board covers: the union of `spans`, within `lo..hi`, less a
-/// board `t` thick starting at each of `stops`. Stretches shorter than 1 mm are dropped.
+/// The stretches `(from, to)` a cross board covers: the union of `spans`, within `lo..hi`, less
+/// each of `cuts` (the boards across, the caster blocks it would meet). Stretches shorter than
+/// 1 mm are dropped.
 fn pieces(
     spans: impl Iterator<Item = (f64, f64)>,
     lo: f64,
     hi: f64,
-    stops: &[f64],
-    t: f64,
+    cuts: &[(f64, f64)],
 ) -> Vec<(f64, f64)> {
-    let mut cuts: Vec<(f64, f64)> = spans
+    let mut spans: Vec<(f64, f64)> = spans
         .map(|(a, b)| (a.max(lo), b.min(hi)))
         .filter(|(a, b)| b > a)
         .collect();
-    cuts.sort_by(|x, y| x.0.total_cmp(&y.0));
+    spans.sort_by(|x, y| x.0.total_cmp(&y.0));
     let mut out: Vec<(f64, f64)> = Vec::new();
-    for (a, b) in cuts {
+    for (a, b) in spans {
         match out.last_mut() {
             Some(last) if a <= last.1 + 1.0 => last.1 = last.1.max(b),
             _ => out.push((a, b)),
         }
     }
-    for &s in stops {
+    for &(c0, c1) in cuts {
         out = (out.into_iter())
-            .flat_map(|(a, b)| [(a, b.min(s)), (a.max(s + t), b)])
+            .flat_map(|(a, b)| [(a, b.min(c0)), (a.max(c1), b)])
             .filter(|(a, b)| b - a >= 1.0)
             .collect();
     }
