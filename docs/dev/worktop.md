@@ -1,0 +1,47 @@
+# Worktop
+
+Worktop over selected cabinets, and boards bought to length.
+
+- A board is a worktop, bought to length and not laid out on sheets, when its name contains
+  `Worktop` (`cutlist::worktop`), at its world box (`cutlist::turned` leaves it out, so a
+  mitred or cut-out piece is not measured by mesh). A worktop named otherwise is a board, and
+  so is a name with ` Tool ` in it (the tool station's shelf and battens).
+- A worktop (`worktop`) is numeric: measured from the cabinets' Side L, Side R, Back and Back
+  return world boxes, made at world coordinates in a component in the active component, which
+  must stand on the origin, unturned. It does not follow a cabinet; running Worktop again with
+  its name (or a piece picked) deletes its component and makes it again over the cabinets it
+  remembers (`cabinets` in its metadata, entry `worktop`), with its remembered values when no
+  cabinet is picked, the dialog's when one is. A picked piece belongs to the longest worktop
+  name it fits (`worktop::owners`). Quarter turns only (a side that does
+  not fill 80 % of its box is refused). A corner cabinet's leg is as deep as its end panel is
+  long. Runs are grouped by the way they face; two facing the same way must share a wall, and
+  facing each other only with a run across (a U). In a butt corner the longer run passes through
+  (equal: the first found). End panels and fillers are not part of the footprint: give an end
+  overhang. `back_overhang` (#295) moves each run's `wall` past its cabinets' backs and makes it that much
+  deeper, so corners still close. `layout: island` (#295, `worktop::island`): one `Piece` over the
+  bounding rectangle of every foot (as `base::plans` frames them), `right`/`back` from the first
+  cabinet's first foot, at the highest top; lower cabinets allowed (summary `not_under_top`), the
+  share of the rectangle outside the cabinets' own boxes as `uncovered`, refused under half covered;
+  `joint` hidden. The runs path is unchanged; its three refusals say "or choose Layout: Island or bench". Dog holes (one cylinder and a pattern) and the cut-out go into piece 1 only.
+  Tool station (`tool: benchtop`, `worktop::under`): an opening in piece 1 and, in the one
+  selected cabinet whose two sides (each square to the run) stand either side of it with its
+  middle within their depth, `<Name> Tool shelf` (18 mm) on `Tool batten L`/`R` (18 x 40),
+  numeric like the rest, Birch plywood (`lib.rs` assigns it after the worktop's material). The
+  cabinet's `Top` or `Rail front`/`Rail back` crossing the tool's space get the opening too
+  (`worktop::crossing`; `lib.rs` cuts them in the cabinet's component with `inside`, the box
+  taken into its frame by `worktop::local`); any other body of the cabinet in that space, or in
+  the shelf and battens' box, is refused, and so is an opening past the back's front face. Bolt holes
+  for the tool's feet (#172): `bolt_x`, `bolt_y`, a rectangle of `BOLT_D` 8 mm cylinder cuts through
+  the shelf round the tool's middle, each checked to be on the shelf; summary `tool.bolt_holes`. Side wing (#172):
+  `wing` (none, left, right) and `wing_length`, `<Name> Wing` a box past piece 1's end (square
+  ends only: a mitred end is refused), as deep and thick, on `<Name> Wing Leg 1`/`2` (`LEG` 40 mm
+  square, `LEG_IN` 30 in from the free end and the edges) from the lowest point of the picked
+  cabinets' bodies to the top's underside; `fittings::is_leg` takes them (hardware, not boards).
+  Fold-down wing (#172, `wing_support: fold`): no legs; the wing box is made in a sub-component
+  `<Name> Wing` (`component.create` in the worktop's commands, then back to the worktop's) on
+  `joint.as_built` revolute `<Name> Wing hinge` at the end's lower front corner, its axis the
+  piece's `back` (towards the wall on the right end, away on the left) so 0 to 90 folds it down.
+  Numeric like the worktop; brackets and hinges are neither modelled nor counted. The cut list
+  measures it by mesh, so at any angle (`cutlist::turned` always takes a worktop name ending ` Wing`). That cut is not remembered: Edit cabinet drops it, and a tool moved on a run again
+  leaves the old one. `piece_of` counts the three tool parts as the worktop's, so a run again
+  replaces them and picking one makes the worktop again.

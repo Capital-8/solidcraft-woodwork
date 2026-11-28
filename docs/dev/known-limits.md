@@ -1,0 +1,29 @@
+# Known limits
+
+The remaining known limits: dialog memory, world bounding boxes, grounding and placing of cabinets, exact-fit parts, labels.
+
+- The dialog cannot remember the last values (only Woodwork settings' stored defaults). A size the user changed stays as typed when Units changes.
+- `select` and cabinet placement (`place`) read world bounding boxes, so they are wrong for
+  a cabinet that is rotated off the axes.
+- A cabinet with doors or drawers cannot be made inside a component that has been moved:
+  the hinge cup holes fail with "not on a face of a body" (the shift described above).
+- A drawer's slide is `joint.as_built` at a fixed point from creation time. That is harmless
+  for a slide (only its direction matters), but it is off if the cabinet is made inside a
+  component that has already been moved.
+- A cabinet is grounded at the end of a run, because a joint only moves against something
+  fixed. Moving it later means ungrounding it first. A cabinet placed against another is
+  held by its link instead; moving it means deleting that joint (and grounding it, or its
+  doors do not open). Deleting the first cabinet of a run leaves the rest floating.
+- A cabinet on top keeps its place sideways when the one under it changes width or depth:
+  that link follows upwards only. So does any link to a cabinet made before 0.1.8.
+- The first cabinet of a run is grounded on its own middle and grows to both sides, also a
+  corner cabinet: half of a longer return then goes to the back. Held to a neighbour it
+  grows away from it.
+- A corner cabinet for a left corner placed right of a cabinet (or the mirror image) has
+  its return's end there, not a back corner: it gets the older link.
+- Parts are modelled as an exact fit, with no clearance for the back panel or shelves.
+- A board's label (`Kit::label`, the `labels` field) is its name only, not its size: text built
+  from parameters takes whole parameters (`number(Width)`), not expressions. A board is told
+  from its one size that is a thickness parameter, so the drawer boxes' 12 mm boards get
+  none. The label sits in the middle of the board's bounding box, which on a corner
+  cabinet's L-shaped board can be over the cut-out; a side's label is on its left face.
