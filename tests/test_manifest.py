@@ -184,3 +184,12 @@ def test_workshop_listing_matches_the_plugin(approval):
     assert listed >= groups, sorted(groups - listed)
     for f in workshop["files"]:
         assert "asset" in f or (ROOT / f["path"]).is_file(), f
+
+
+def test_fuel_covers_apply_settings_on_a_bench(approval):
+    """Apply settings rebuilds every cabinet and then runs Base and Worktop again, which used up
+    500 million fuel on a back-to-back bench. Ask for 20 billion, well under SolidCraft's default
+    host ceiling of 100 billion, so no user has to raise a preference."""
+    manifest = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
+    fuel = manifest["runtime"]["limits"]["fuel"]
+    assert 10_000_000_000 <= fuel <= 100_000_000_000, fuel
