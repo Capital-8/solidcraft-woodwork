@@ -37,3 +37,6 @@ Mobile base (`base`, `bolts`), screws, and the removed Frame function. The full 
   height back in Apply settings and Edit (`fitted` with lift 0). The worktops over the cabinets
   are made again at the end, kept height or not (`execute("worktop")` with their remembered
   values, nothing picked).
+- The worktops over a base's cabinets are made again with `_remake` (#320): the worktop takes
+  no selection then, so a board of the base picked in the Base dialog (Preview keeps the
+  selection through `select.clear`) is not refused as "not part of a cabinet or a worktop".

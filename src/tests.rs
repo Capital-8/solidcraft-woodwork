@@ -1478,3 +1478,30 @@ fn apply_settings_gives_a_cabinet_off_its_base_its_height_back() {
         "{params}"
     );
 }
+
+#[test]
+fn a_worktop_made_again_by_a_base_ignores_what_is_selected() {
+    // Preview keeps the selection (a board of the base) through `select.clear`
+    let remembered = json!({"metadata": {edit::KEY: {"entry": "worktop",
+        "params": {"name": "Worktop"}, "cabinets": ["A"]}}});
+    let mut called = Vec::new();
+    let mut inner = on_bench(true, &mut called);
+    let mut run = |command: &str, args: Value| match command {
+        "document.inspect" => Ok(
+            json!({"selection": [{"name": "Bench Frame front"}], "params": [],
+            "bodies": [{"name": "A Side L"}, {"name": "Bench Frame front"}]}),
+        ),
+        "component.list" => Ok(json!({"components": [
+            {"id": 1, "name": "A", "occurrences": []}, {"id": 4, "name": "Worktop", "occurrences": []}]})),
+        "component.metadata" if args["component"] == "Worktop" => Ok(remembered.clone()),
+        _ => inner(command, args),
+    };
+    let again = json!({"name": "Worktop", "selection": [], "_remake": true});
+    let err = execute("worktop", &again, &mut run)
+        .err()
+        .unwrap_or_default();
+    assert!(!err.contains("is not part of"), "{err}");
+    let no_flag = json!({"name": "Worktop", "selection": []});
+    let err = execute("worktop", &no_flag, &mut run).unwrap_err();
+    assert!(err.contains("is not part of"), "{err}");
+}

@@ -939,6 +939,8 @@ stands them on it:
   line as floor to top: its height is the line less the lift, and follows the line's dimension.
   Under a worktop, the box is lower by the worktop's thickness too and the worktop is made again
   on it, so the height you typed is the finished height (worktop + base + box).
+  Editing the base (pick one of its boards) leaves the worktop as it is: it is made again over its
+  remembered cabinets, with its name and options kept, whatever is picked.
 - **Made again:** run Base with the same **Name** to make it again, for example after a
   cabinet got wider or with another frame height. With nothing picked it takes the cabinets it
   remembers, and they go up or down to the new frame's top.

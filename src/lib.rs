@@ -1855,6 +1855,7 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                     let mut again = remembered.clone();
                     again["name"] = json!(worktop);
                     again["selection"] = json!([]);
+                    again["_remake"] = json!(true);
                     run("select.clear", json!({}))?;
                     execute("worktop", &again, run)?;
                 }
@@ -1889,7 +1890,13 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             };
             let (mut cabinets, mut old) = (Vec::<String>::new(), Vec::<String>::new());
             let (mut kept, mut any_cabinet) = (None, false);
-            for body in select::picked(params, &design) {
+            // `_remake`: made again by a Base run, from what it remembers, whatever is selected
+            let remake = params["_remake"] == true;
+            let picks = match remake {
+                true => Vec::new(),
+                false => select::picked(params, &design),
+            };
+            for body in picks {
                 if let Some(cabinet) = select::owner(&names, &body) {
                     cabinets.push(cabinet.to_string());
                     any_cabinet = true;
@@ -1915,6 +1922,7 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 (Some(values), false) => values,
                 _ => params.clone(),
             };
+            params.as_object_mut().map(|all| all.remove("_remake"));
             // its material and thickness from Woodwork settings, unless it remembers them
             settings::design(entry, &mut params, stored);
             let name = params["name"]

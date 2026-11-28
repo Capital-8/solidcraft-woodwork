@@ -618,3 +618,20 @@ def test_a_cabinet_along_a_side_follows_it_when_that_cabinet_moves(approval):
     assert after["A Side L"][0] - before["A Side L"][0] == 200, after["A Side L"]
     moved = [round(x - y) for x, y in zip(after["C Side R"], before["C Side R"])]
     assert moved == [200, 0, 0, 200, 0, 0], (before["C Side R"], after["C Side R"])
+
+
+def test_a_picked_base_board_edits_the_base_under_a_worktop(approval):
+    # With a worktop over the cabinets, Base run with a board of the base picked (as the dialog
+    # does, Preview too) makes the worktop again from what it remembers, not from that pick.
+    from build import PKG
+    face = lambda body: {"type": "face", "body": body, "index": 0}
+    raw = {"command": "plugin.run", "params": {"path": str(PKG), "approval": approval, "entry": "base",
+           "params": {"selection": [face("Bench Frame front")], "frame_height": 120}}}
+    results = designed(approval, NONE, [
+        plugin(approval, "cabinet", {"name": "A", "width": 600, "shelves": 0, "doors": 0}),
+        pick("A Side L"), plugin(approval, "base", {"name": "Bench", "frame_height": 100}),
+        pick("A Top"), plugin(approval, "worktop"),
+        pick("Bench Frame front"), raw, pick(), MEASURE])
+    assert results[6]["result"]["cabinets"] == ["A"], results[6]
+    box = boxes(results[8])
+    assert box["A Side L"][2] == 220 and box["Worktop"][2] == box["A Top"][5], (box["A Side L"], box["Worktop"])
