@@ -1183,6 +1183,34 @@ fn apply_settings_puts_a_cabinet_on_a_base_back_on_its_line_then_makes_the_base_
 }
 
 #[test]
+fn apply_settings_counts_the_base_made_again_as_a_progress_step() {
+    // A on Bench: A, then Bench, each a step of two
+    let mut called = Vec::new();
+    let _ = execute(
+        "rebuild",
+        &json!({"selection": []}),
+        &mut on_bench(true, &mut called),
+    );
+    let steps: Vec<(String, f64)> = (called.iter())
+        .filter(|(c, _)| c == "_progress")
+        .map(|(_, a)| {
+            (
+                a["message"].as_str().unwrap_or_default().to_string(),
+                a["fraction"].as_f64().unwrap_or(-1.0),
+            )
+        })
+        .collect();
+    assert_eq!(
+        steps,
+        [
+            ("A (1 of 2)".to_string(), 0.0),
+            ("Bench (2 of 2)".to_string(), 0.5)
+        ],
+        "{called:?}"
+    );
+}
+
+#[test]
 fn apply_settings_says_why_a_line_was_not_read_for_a_cabinet_on_a_base() {
     // the line's sketch deleted: A stays on its base, and Apply settings' `lines` says why
     let mut called = Vec::new();

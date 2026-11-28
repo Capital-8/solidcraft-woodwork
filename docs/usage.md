@@ -675,9 +675,11 @@ Place or Line and the dialog keeps your choice.
   and **Apply settings** builds it again from them: its width, height and place, so an edge or
   face of a wall, or a sketch line without a driving length dimension (or one only measured, a
   reference dimension), is followed by running Apply settings after changing it. A cabinet along
-  a line is built again by every Apply settings run for that reason. A body's edges and faces
-  are found again by their number on the body, so a change that renumbers them (a cut into the
-  wall) can make it read another one: pick the line again then. A line that can't be read any
+  a line is built again by every Apply settings run for that reason. A picked edge or face is
+  found again by where it is on its body (which sides of the board it runs along), so the cabinet
+  follows it when that body is built again, made bigger or moved; a line picked with an earlier
+  Woodwork by the point it was picked at, else by its number. If nothing is there any more, pick the line
+  again. A line that can't be read any
   more (deleted, suppressed, or no longer along X or Y) leaves the cabinet where it stands, and
   Apply settings' result says why under `lines`, beside what each cabinet along a line read.
   The summary of each Cabinet run says what follows what.
@@ -804,7 +806,7 @@ choice in the same run (`joint_spacing` with `joints`, `back_thickness` with `ba
 
 Builds cabinets again with the Woodwork settings, where they stand (the same name, links, panels
 and the materials of single parts you changed), as a long job: no 30 s limit, a row in the
-operations panel with a bar that moves on per cabinet ("A (2 of 6)"), and Cancel, which leaves
+operations panel with a bar that moves on per cabinet ("A (2 of 6)") and per base made again under them, and Cancel, which leaves
 the design as it was. A job has no Preview.
 
 - **Cabinets**: a part of each cabinet to build again (any board, a hinge or slide model

@@ -398,6 +398,11 @@ pub fn apply(
             wanted[key] = v.clone();
         }
     }
+    // On a base none at all (#281), also one made before the base dropped plinths: built with
+    // one, its sides change (a line along them reads another edge) and the base builds it again.
+    if on_base {
+        wanted["plinth"] = json!(0);
+    }
     // a cabinet left without a plinth keeps its type and set-back as they are
     if !on(&wanted["plinth"]) {
         for key in ["plinth_type", "plinth_setback"] {

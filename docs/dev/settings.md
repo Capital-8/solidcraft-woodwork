@@ -136,8 +136,10 @@ a hardware model's definition, is "not part of a cabinet". Each one's `edit::mer
 (what the settings give it now: the design-wide ones stored or default, the hook's four only
 stored, the plinth's only on a cabinet with one, and only what its entry takes; `None` when it
 has them all) or as made, then `rebuild` (Edit's path, shared: delete, `make`, panels,
-materials, place, links), with a `_progress` pseudo-command per cabinet that the guest's `run`
-turns into `control.progress`. The reply: `applied`, `changed` (each cabinet's fields that
+materials, place, links), with a `_progress` pseudo-command per cabinet and per base made again (a base and its worktops take as
+long as several cabinets) that the guest's `run` turns into `control.progress`. A cabinet on a base
+gets no plinth, also one that still remembers one (made before #281): built with one, its sides
+changed under a line picked along them and the base built it again. The reply: `applied`, `changed` (each cabinet's fields that
 changed), `skipped` (with `why`) and `message`. A cabinet without a plinth keeps its plinth type
 and set-back too, so it is skipped when nothing else differs.
 Apply settings never overwrites what was chosen for a cabinet. Design-wide (applied):

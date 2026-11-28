@@ -509,6 +509,11 @@ fn apply_gives_no_plinth_to_a_cabinet_on_a_base() {
     assert_eq!(p["plinth"], 120.0, "off a base it follows the settings");
     let p = apply("cabinet", &built, &raised, true).map_or(built.clone(), |(p, _)| p);
     assert_eq!(p["plinth"], 0.0, "on a base it keeps none");
+    // one that still remembers a plinth (made before the base dropped them) loses it
+    let mut old = built.clone();
+    old["plinth"] = json!(100.0);
+    let (p, changed) = apply("cabinet", &old, &made, true).unwrap();
+    assert_eq!(p["plinth"], 0, "{changed:?}");
 }
 
 #[test]
