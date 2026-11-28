@@ -1064,10 +1064,12 @@ one piece front to back.
 
 The worktop is a component of its own on the origin, grounded, with no parameters: it is measured
 from the cabinets as they stand. It does not follow when a cabinet changes; **run Worktop again**
-(with only a piece of it picked, or with nothing picked and its name) and it is made again as it
-was, over the same cabinets, with its name and options kept, replacing the old one. To change its
-options, pick its cabinets (a worktop piece too, if you like) and give its name: it is made again
-with the dialog's values. A diagonal corner cabinet
+with nothing picked and its name, and it is made again as it was, over the same cabinets, replacing
+the old one. To change it, **pick a piece to edit it**: the dialog opens with that worktop's
+values (its name says "Editing ..."); change what you want and run, and it is made again with the
+dialog's values over its cabinets. A board of a [base](#base) picked means the cabinets
+on that base; any other body in the pick is ignored. A worktop made before this version has no
+saved values: its dialog starts at the defaults. A diagonal corner cabinet
 gets the same square L as an L-shaped one. Dog holes and the cut-out go into the first piece, the
 longest; one that does not fit on it is refused. Two runs facing the same way along different
 walls, or facing each other, are two worktops: make each with its own name.

@@ -1876,20 +1876,20 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 .collect();
             // A component that is a worktop: the cabinets and the values it remembers.
             type Remembered = Option<(Vec<String>, Value)>;
-            let mut remembered = |component: &str| -> Result<Remembered, String> {
+            let mut remembered_as = |component: &str, kind: &str| -> Result<Remembered, String> {
                 if !components.contains(&component) {
                     return Ok(None);
                 }
                 let about = run("component.metadata", json!({"component": component}))?;
                 let ours = &about["metadata"][edit::KEY];
-                Ok((ours["entry"] == "worktop").then(|| {
+                Ok((ours["entry"] == kind).then(|| {
                     let all = ours["cabinets"].as_array().into_iter().flatten();
                     let cabinets = all.filter_map(|c| c.as_str().map(String::from)).collect();
                     (cabinets, ours["params"].clone())
                 }))
             };
             let (mut cabinets, mut old) = (Vec::<String>::new(), Vec::<String>::new());
-            let (mut kept, mut any_cabinet) = (None, false);
+            let (mut kept, mut any_cabinet, mut usable, mut unused) = (None, false, false, None);
             // `_remake`: made again by a Base run, from what it remembers, whatever is selected
             let remake = params["_remake"] == true;
             let picks = match remake {
@@ -1899,12 +1899,12 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             for body in picks {
                 if let Some(cabinet) = select::owner(&names, &body) {
                     cabinets.push(cabinet.to_string());
-                    any_cabinet = true;
+                    (any_cabinet, usable) = (true, true);
                     continue;
                 }
                 let mut found = false;
                 for c in worktop::owners(&body, &components) {
-                    if let Some((theirs, values)) = remembered(c)? {
+                    if let Some((theirs, values)) = remembered_as(c, "worktop")? {
                         old.push(c.to_string());
                         cabinets.extend(theirs);
                         kept.get_or_insert(values);
@@ -1912,14 +1912,39 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                         break;
                     }
                 }
-                check(
-                    found,
-                    &format!("`{body}` is not part of a cabinet or a worktop"),
-                )?;
+                // A board of a base (#239): the cabinets on that base.
+                for c in components.iter().filter(|_| !found) {
+                    if base::owner(&body, &[base::file(c).as_str()]).is_none() {
+                        continue;
+                    }
+                    if let Some((theirs, _)) = remembered_as(c, "base")? {
+                        cabinets.extend(theirs);
+                        (any_cabinet, found) = (true, true);
+                        break;
+                    }
+                }
+                usable |= found;
+                if !found {
+                    unused.get_or_insert(body);
+                }
             }
-            // Only a worktop picked: made again as it was, its name and options kept.
+            // any other body in the pick is left out, unless nothing else is picked
+            if let (false, Some(body)) = (usable, unused) {
+                return Err(format!(
+                    "`{body}` is not part of a cabinet, a worktop or a base"
+                ));
+            }
+            // Only a worktop picked: made again over its cabinets, its remembered values under
+            // the dialog's (which the hook starts at those).
             let mut params = match (kept, any_cabinet) {
-                (Some(values), false) => values,
+                (Some(mut values), false) => {
+                    for (key, value) in params.as_object().into_iter().flatten() {
+                        if key != "selection" {
+                            values[key] = value.clone();
+                        }
+                    }
+                    values
+                }
                 _ => params.clone(),
             };
             params.as_object_mut().map(|all| all.remove("_remake"));
@@ -1930,7 +1955,7 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 .unwrap_or("Worktop")
                 .trim()
                 .to_string();
-            let name = match remembered(&name)? {
+            let name = match remembered_as(&name, "worktop")? {
                 Some((theirs, values)) => {
                     // Run again with nothing picked: as it was made, over the same cabinets.
                     if cabinets.is_empty() {
@@ -1949,6 +1974,18 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                     free
                 }
             };
+            // its saved dialog values are named after its prefix: another worktop's would be taken over
+            if let Some(other) = (components.iter()).find(|c| {
+                **c != name
+                    && worktop::file(c) == worktop::file(&name)
+                    && !old.contains(&c.to_string())
+            }) {
+                if remembered_as(other, "worktop")?.is_some() {
+                    return Err(format!(
+                        "name: `{name}` would share its saved values with `{other}`; choose another"
+                    ));
+                }
+            }
             params["name"] = json!(name);
             // A top in a sheet material is split to fit the sheet the cut list lays out (#295):
             // its size less the trim each side, in mm, as the settings are now, also
@@ -2028,6 +2065,11 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             run(
                 "component.metadata.set",
                 json!({"component": name, "values": values}),
+            )?;
+            // its dialog's values, for the hook to fill the dialog when a piece of it is picked
+            run(
+                "_put_blob",
+                json!({"name": worktop::file(&name), "data": worktop::kept(&params)}),
             )?;
             if !old.is_empty() {
                 summary["replaced"] = json!(old);
@@ -2457,6 +2499,47 @@ pub fn dialog(entry: &str, values: &Value, run: Run) -> Result<Value, String> {
         };
         let kept = run("_get_blob", json!({"name": format!("base/{base}.json")}));
         return Ok(kept.map_or(json!({}), |k| base::fields(&k)));
+    }
+    // Worktop: a piece of a worktop picked fills the dialog with that worktop's values.
+    if entry == "worktop" {
+        let field = select::picked(values, &Value::Null);
+        let picked = match field.is_empty() {
+            true => run("_selection", json!({}))
+                .map(|d| select::picked(values, &d))
+                .unwrap_or_default(),
+            false => field,
+        };
+        let stored = run("storage.get", json!({"plugin": "woodwork"})).unwrap_or_default();
+        let files: Vec<&str> = (stored["blobs"].as_array().into_iter().flatten())
+            .filter_map(|b| b["name"].as_str())
+            .filter(|n| n.starts_with("worktop/"))
+            .collect();
+        let Some(file) = picked.iter().find_map(|b| worktop::file_owner(b, &files)) else {
+            return Ok(json!({}));
+        };
+        // only a worktop that is still in the design (a deleted or renamed one leaves its
+        // file): its body, or its first piece, is there
+        let design = run(
+            "document.inspect",
+            json!({"bodies": "names", "timeline": false}),
+        )
+        .unwrap_or_default();
+        let live = |name: &str| {
+            let there = |body: String| {
+                design["bodies"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .any(|b| *b == body)
+            };
+            (picked.iter()).any(|b| worktop::piece_of(b, name))
+                && (there(name.to_string()) || there(format!("{name} 1")))
+        };
+        let kept = run("_get_blob", json!({"name": file}));
+        return Ok(match kept {
+            Ok(k) if k["name"].as_str().is_some_and(live) => worktop::fields(&k),
+            _ => json!({}),
+        });
     }
     let stored = run("storage.get", json!({"plugin": "woodwork"}))?;
     // Apply settings: which cabinets the picked parts are, from our files' names (`storage.get`,

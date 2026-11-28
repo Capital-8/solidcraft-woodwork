@@ -17,6 +17,15 @@ def move(name, x, y=0):
     return {"command": "occurrence.move", "params": {"occurrence": f"{name}:1", "translate": [x, y, 0]}}
 
 
+def reopen(approval, body, **changes):
+    """Worktop opened on a piece, as the dialog does: its hook fills the fields from the worktop's
+    file; `changes` are the fields the user changes."""
+    from build import PKG
+    pick_field = [{"type": "face", "body": body, "index": 0}]
+    return {"command": "plugin.run", "params": {"path": str(PKG), "approval": approval, "entry": "worktop",
+            "params": {"selection": pick_field, **changes}}}
+
+
 def worktops(results):
     """The components named Worktop in a component.list reply."""
     return [c for c in results["components"] if c["name"] == "Worktop"]
@@ -31,7 +40,7 @@ def test_a_straight_run_with_a_gap_made_again(approval):
                    # B moved on: Worktop run again with the same name replaces it
                    move("B", 200), pick("A Top", "B Top"), plugin(approval, "worktop"), MEASURE, LIST,
                    # with only the worktop picked: over the cabinets it remembers
-                   pick("Worktop"), plugin(approval, "worktop"), LIST])
+                   pick("Worktop"), reopen(approval, "Worktop"), LIST])
     made, measure = results[5]["result"], results[6]
     assert made["bodies"] == ["Worktop"] and made["cabinets"] == ["A", "B"], made
     # over the gap, the back on the wall, 40 past the carcass fronts, on the tops
@@ -73,7 +82,7 @@ def mobile_bench(approval):
 
 def test_an_island_over_a_mobile_bench(approval):
     results = cli([*mobile_bench(approval), plugin(approval, "worktop", {"layout": "island", "back_overhang": 40}),
-                   MEASURE, pick("Worktop 1"), plugin(approval, "worktop"), MEASURE, LIST,
+                   MEASURE, pick("Worktop 1"), reopen(approval, "Worktop 1"), MEASURE, LIST,
                    # in deeper stock it is one piece
                    pick("A Top", "S Top", "C Top", "E Top"),
                    plugin(approval, "worktop", {"layout": "island", "back_overhang": 40, "stock_depth": 1200}), MEASURE])
@@ -235,7 +244,7 @@ def test_a_bench_top_with_dog_holes_and_a_rebated_cut_out(approval):
                    plugin(approval, "worktop", {"name": "Bench top", "material": "Birch plywood", **zone, **cutout}),
                    MEASURE, plugin(approval, "cutlist"),
                    # run again from its piece with the dialog's defaults: kept as it was
-                   pick("Bench top"), plugin(approval, "worktop"), MEASURE, LIST], "--save", str(saved))
+                   pick("Bench top"), reopen(approval, "Bench top"), MEASURE, LIST], "--save", str(saved))
     made, measure = results[2]["result"], results[3]
     # 9 by 4 holes in the zone, on the 96 mm grid: one cylinder and its pattern
     assert made["dog_holes"] == 36 and cylinders(measure, "Bench top") == 36, (made, cylinders(measure, "Bench top"))
@@ -262,7 +271,7 @@ def test_a_tool_station_flush_with_the_top(approval):
     results = cli([plugin(approval, "cabinet", {"name": "S", "width": 900, "depth": 650, "shelves": 0}),
                    unground("S"), move("S", 1000), pick("S Top"), plugin(approval, "worktop", tool), MEASURE, plugin(approval, "cutlist"),
                    # run again from its piece with the dialog's defaults: made as it was, tool and all
-                   pick("Worktop"), plugin(approval, "worktop"), MEASURE,
+                   pick("Worktop"), reopen(approval, "Worktop"), MEASURE,
                    # the cabinet as it was made, for its top's volume
                    plugin(approval, "cabinet", {"name": "T", "width": 900, "depth": 650, "shelves": 0}), MEASURE],
                   "--save", str(saved))
@@ -369,3 +378,35 @@ def test_side_wing_on_two_legs(approval):
                                        plugin(approval, "worktop", {"wing": "right", "wing_length": 4})])), encoding="utf-8")
     done = subprocess.run([CLI, "run", str(script), "--quiet"], capture_output=True, text=True)
     assert done.returncode and "wing length must be at least 70 mm" in done.stderr, done.stderr
+
+
+def test_a_picked_piece_opens_the_worktop_with_its_values(approval):
+    # The dialog hook starts the fields at the worktop's (the back overhang too): a run with
+    # only the piece picked and the left overhang changed keeps the rest.
+    raw = reopen(approval, "Worktop", left_overhang=30)
+    results = cli([plugin(approval, "cabinet", {"name": "A"}), pick("A Top"),
+                   plugin(approval, "worktop", {"back_overhang": 50, "left_overhang": 10}), MEASURE,
+                   pick(), raw, MEASURE, LIST])
+    assert boxes(results[3])["Worktop"] == [-310, -320, 720, 300, 330, 758], boxes(results[3])["Worktop"]
+    assert results[5]["result"]["replaced"] == ["Worktop"], results[5]
+    assert boxes(results[6])["Worktop"] == [-330, -320, 720, 300, 330, 758], boxes(results[6])["Worktop"]
+    assert len(worktops(results[7])) == 1
+
+
+def test_a_picked_base_board_means_the_cabinets_on_that_base(approval):
+    results = cli([plugin(approval, "cabinet", {"name": "A"}), pick("A Side L"),
+                   plugin(approval, "base", {"name": "Bench"}), pick("Bench Frame front"),
+                   plugin(approval, "worktop"), MEASURE])
+    assert results[4]["result"]["cabinets"] == ["A"], results[4]
+    assert "Worktop" in boxes(results[5])
+
+
+def test_two_worktops_may_not_share_their_saved_values(approval):
+    # `Bench top` and `Bench-top` have the same file name prefix: the second would take over the first's values
+    steps = [plugin(approval, "cabinet", {"name": "A"}), select("A Side R"), plugin(approval, "cabinet", {"name": "B", "place": "right"}),
+             pick("A Top"), plugin(approval, "worktop", {"name": "Bench top"}),
+             pick("B Top"), plugin(approval, "worktop", {"name": "Bench-top"})]
+    script = ROOT / "dist" / "refused-shared-name.json"
+    script.write_text(json.dumps(flat(steps)), encoding="utf-8")
+    done = subprocess.run([CLI, "run", str(script), "--quiet"], capture_output=True, text=True)
+    assert done.returncode and "would share its saved values with `Bench top`" in done.stderr, done.stderr

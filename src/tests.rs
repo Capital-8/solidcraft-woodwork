@@ -1505,3 +1505,57 @@ fn a_worktop_made_again_by_a_base_ignores_what_is_selected() {
     let err = execute("worktop", &no_flag, &mut run).unwrap_err();
     assert!(err.contains("is not part of"), "{err}");
 }
+
+/// The Worktop hook's reply for bodies picked in its field, with these files stored.
+fn worktop_hook(files: &[(&str, Value)], picks: &[&str]) -> Value {
+    let picks: Vec<Value> = (picks.iter())
+        .map(|b| json!({"type": "body", "name": b}))
+        .collect();
+    let mut run = |command: &str, args: Value| match command {
+        "storage.get" => {
+            let names: Vec<Value> = files.iter().map(|(n, _)| json!({"name": n})).collect();
+            Ok(json!({"blobs": names}))
+        }
+        "_get_blob" => Ok((files.iter())
+            .find(|(n, _)| args["name"] == *n)
+            .map(|(_, d)| d.clone())
+            .unwrap_or_default()),
+        // every file's worktop has its first piece in the design, but "Gone"
+        "document.inspect" => {
+            let live: Vec<Value> = (files.iter())
+                .filter_map(|(_, d)| d["name"].as_str())
+                .filter(|n| *n != "Gone")
+                .map(|n| json!(format!("{n} 1")))
+                .collect();
+            Ok(json!({"bodies": live, "selection": []}))
+        }
+        _ => Ok(json!({"bodies": [], "selection": []})),
+    };
+    dialog("worktop", &json!({"selection": picks}), &mut run).unwrap()
+}
+
+#[test]
+fn the_worktop_hook_starts_at_the_picked_worktops_values() {
+    let kept = json!({"name": "Bench top", "left_overhang": 25, "dog_holes": "all"});
+    let files = [
+        ("worktop/Bench_top.json", kept),
+        ("worktop/Bench.json", json!({"name": "Bench"})),
+    ];
+    let reply = worktop_hook(&files, &["Bench top 2"]);
+    assert_eq!(reply["left_overhang"]["default"], 25, "{reply}");
+    assert_eq!(reply["dog_holes"]["default"], "all");
+    assert_eq!(reply["name"]["hint"], "Editing Bench top");
+    // its tool's shelf too; any other body, or none, changes nothing
+    assert_eq!(
+        worktop_hook(&files, &["Bench top Tool shelf"])["name"]["default"],
+        "Bench top"
+    );
+    assert_eq!(worktop_hook(&files, &["A Side L"]), json!({}));
+    // a file whose worktop is gone supplies nothing
+    let gone = [(
+        "worktop/Gone.json",
+        json!({"name": "Gone", "left_overhang": 5}),
+    )];
+    assert_eq!(worktop_hook(&gone, &["Gone 1"]), json!({}));
+    assert_eq!(worktop_hook(&files, &[]), json!({}));
+}

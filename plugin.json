@@ -140,7 +140,7 @@
       },
       {
         "name": "worktop",
-        "effect": "edit",
+        "effect": "edit", "dialog_hook": true,
         "slots": [{ "kind": "menu", "name": "Worktop" }, { "kind": "ribbon", "name": "Worktop" }],
         "input_schema": {
           "type": "object", "x-solidcraft-icon": "icons/worktop.svg",

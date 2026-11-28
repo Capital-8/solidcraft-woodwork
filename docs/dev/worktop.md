@@ -14,8 +14,14 @@ Worktop over selected cabinets, and boards bought to length.
   return world boxes, made at world coordinates in a component in the active component, which
   must stand on the origin, unturned. It does not follow a cabinet; running Worktop again with
   its name (or a piece picked) deletes its component and makes it again over the cabinets it
-  remembers (`cabinets` in its metadata, entry `worktop`), with its remembered values when no
-  cabinet is picked, the dialog's when one is. A picked piece belongs to the longest worktop
+  remembers (`cabinets` in its metadata, entry `worktop`): with nothing picked, its remembered
+  values; with a piece picked, its remembered values (material, thickness, stock) under the
+  dialog's fields, which the dialog hook (as Base's, `worktop::file_owner`, `fields`) starts at
+  the values in `worktop/<prefix>.json` (`worktop::kept`: the dialog's fields only, written by
+  each run; a worktop made before has none) and Name's hint "Editing <name>"; with a cabinet
+  picked too, the dialog's. A picked board of a base (`base::owner`) stands for the cabinets
+  its component remembers; any other body is left out when something usable is picked, else
+  refused. A picked piece belongs to the longest worktop
   name it fits (`worktop::owners`). Quarter turns only (a side that does
   not fill 80 % of its box is refused). A corner cabinet's leg is as deep as its end panel is
   long. Runs are grouped by the way they face; two facing the same way must share a wall, and

@@ -1212,3 +1212,26 @@ fn dog_hole_places_carry_their_unit() {
         "{base}"
     );
 }
+
+#[test]
+fn a_piece_belongs_to_the_longest_worktop_file() {
+    let files = ["worktop/Worktop.json", "worktop/Worktop_2.json"];
+    assert_eq!(file_owner("Worktop 2", &files), Some(files[1]));
+    assert_eq!(file_owner("Worktop 1", &files), Some(files[0]));
+    assert_eq!(file_owner("Worktop Wing Leg 2", &files), Some(files[0]));
+    assert_eq!(file_owner("Worktops", &files), None);
+}
+
+#[test]
+fn a_worktops_file_keeps_the_dialogs_fields_and_hints_the_name() {
+    assert_eq!(file("Bench top"), "worktop/Bench_top.json");
+    assert_eq!(file("Bench top"), file("Bench-top"));
+    let params = json!({"name": "Bench top", "left_overhang": 25, "selection": [1], "material": "Oak",
+        "thickness": 38, "stock_length": 3000, "stock_depth": 610, "_sheet": [1, 2]});
+    let kept = kept(&params);
+    assert_eq!(kept, json!({"name": "Bench top", "left_overhang": 25}));
+    let reply = fields(&kept);
+    assert_eq!(reply["left_overhang"]["default"], 25);
+    assert_eq!(reply["name"]["default"], "Bench top");
+    assert_eq!(reply["name"]["hint"], "Editing Bench top");
+}

@@ -742,6 +742,72 @@ pub fn piece_of(body: &str, name: &str) -> bool {
     })
 }
 
+/// The file (`worktop/<prefix>.json`) holding the values a worktop was made with, for the
+/// dialog hook to fill the dialog when a piece of it is picked.
+pub fn file(name: &str) -> String {
+    format!("worktop/{}.json", crate::kit::prefix(name))
+}
+
+/// Which of the worktops whose files are `files` the body `body` is a piece of (`piece_of`, by
+/// the names' prefixes): the longest name first. None for any other body.
+pub fn file_owner<'a>(body: &str, files: &[&'a str]) -> Option<&'a str> {
+    let body = crate::kit::prefix(body);
+    (files.iter())
+        .filter(|f| {
+            let name = f
+                .strip_prefix("worktop/")
+                .and_then(|f| f.strip_suffix(".json"));
+            name.and_then(|w| body.strip_prefix(w)).is_some_and(|r| {
+                r.is_empty()
+                    || [
+                        "_Tool_shelf",
+                        "_Tool_batten_L",
+                        "_Tool_batten_R",
+                        "_Wing",
+                        "_Wing_Leg_1",
+                        "_Wing_Leg_2",
+                    ]
+                    .contains(&r)
+                    || (r.strip_prefix('_'))
+                        .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+            })
+        })
+        .max_by_key(|f| f.len())
+        .copied()
+}
+
+/// What a worktop's file keeps of its `params`: the dialog's fields (not the pick, the settings'
+/// material, thickness and stock, or the `_` values the run adds).
+pub fn kept(params: &Value) -> Value {
+    let mut kept = params.clone();
+    if let Some(all) = kept.as_object_mut() {
+        all.retain(|k, _| {
+            !k.starts_with('_')
+                && ![
+                    "selection",
+                    "material",
+                    "thickness",
+                    "stock_length",
+                    "stock_depth",
+                ]
+                .contains(&k.as_str())
+        });
+    }
+    kept
+}
+
+/// The Worktop dialog's values for an existing worktop, from its file `kept`: each field's
+/// default, and a hint on Name that it is that worktop being edited.
+pub fn fields(kept: &Value) -> Value {
+    let mut reply = json!({});
+    for (key, value) in kept.as_object().into_iter().flatten() {
+        reply[key] = json!({ "default": value });
+    }
+    let name = kept["name"].as_str().unwrap_or("Worktop");
+    reply["name"]["hint"] = json!(format!("Editing {name}"));
+    reply
+}
+
 /// The components of which `body` may be a piece, the longest name first: of "Worktop" and
 /// "Worktop 2", the body "Worktop 2" is the second's own before it is the first's piece 2.
 pub fn owners<'a>(body: &str, components: &[&'a str]) -> Vec<&'a str> {
