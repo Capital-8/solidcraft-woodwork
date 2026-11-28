@@ -138,7 +138,7 @@ length is Auto (the longest that fits its depth).
 
 ### Size by drawer inside
 
-With drawers: Outside (the default) takes Width and Depth as they are. Drawer inside works them out from the size wanted inside each drawer box (such as 672 x 672 mm for a 16 x 16 Gridfinity grid of 42 mm bins): the box's sides, the slides' 12.7 mm a side (or a dado runner's play, or a strip runner's strip and play; undermount: Blum's 42 mm, and the shortest slide that holds the box, with 3 mm behind it), the carcass sides, the room behind the box (none on dado or strip runners, where the box reaches the back) and the back. The cabinet is made with that outside size, which the summary gives, and remembers the drawer inside size: when the slides, the drawer boards or anything else around the boxes changes later (Woodwork settings and Apply settings, or Edit), its outside is worked out again so the boxes keep their inside. Edit shows Size by and the inside sizes for it; a width changed in Parameters is replaced by the one the inside needs at the next Edit or Apply settings. Not with Match selected.
+With drawers: Outside (the default) takes Width and Depth as they are. Drawer inside works them out from the size wanted inside each drawer box (such as 672 x 672 mm for a 16 x 16 Gridfinity grid of 42 mm bins): the box's sides, the slides' 12.7 mm a side (or a dado runner's play, or a strip runner's strip and play; undermount: Blum's 42 mm, and the shortest slide that holds the box, with 3 mm behind it), the carcass sides, the room behind the box (none on dado or strip runners, where the box reaches the back, and the false back's board and distance from it behind the asked depth) and the back. The cabinet is made with that outside size, which the summary gives, and remembers the drawer inside size: when the slides, the drawer boards or anything else around the boxes changes later (Woodwork settings and Apply settings, or Edit), its outside is worked out again so the boxes keep their inside. Edit shows Size by and the inside sizes for it; a width changed in Parameters is replaced by the one the inside needs at the next Edit or Apply settings. Not with Match selected.
 
 ### Plinth / toe kick
 
@@ -258,13 +258,17 @@ needs them. Change one in Parameters and every cabinet's holes follow:
 - **False back** (dado and strip runners, #258): a runner drawer has no stop, and pulled too far
   it tips out. So each runner drawer's box gets a second back inside it,
   `Name Drawer 1 False back`: a board between the box's sides, as high as them and as thick as
-  the box's boards, its front face at four fifths of the box's depth. It marks how far the
-  drawer may come out and keeps what is in it in the front four fifths. It follows a resize and
-  is a board in the cut list. Drawers on slides have none.
+  the box's boards, its back face **False back** (Woodwork settings' Drawers, 120 mm unless set)
+  in front of the box's back end. It marks how far the drawer may come out and keeps what is in
+  it in the front part. 0 makes no false back. After that it is the parameter
+  `Name_false_back`. It follows a resize and is a board in the cut list. Drawers on slides have
+  none. With Size by Drawer inside, the inside depth is the space in front of the false back
+  (the box's front board to the false back), so the box is deeper by the false back and its
+  distance from the back.
 
-  ![A runner drawer pulled out: its false back at four fifths of the box's depth.](images/false-back.png)
+  ![A runner drawer pulled out: its false back in front of the box's back.](images/false-back.png)
 
-  *A runner drawer pulled out: its false back at four fifths of the box's depth.*
+  *A runner drawer pulled out: its false back in front of the box's back.*
 - **Slide length** (Auto, set by the cabinet's depth): the standard side-mount
   ball-bearing lengths, 250, 270 and 300 to 650 mm in steps of 50, or 10 to 28 in in steps of
   2. **Auto**

@@ -64,6 +64,7 @@ fn table() -> Vec<(&'static str, &'static str, Def, To)> {
         ("tab_width", "", Length(120.0, 40.0, 600.0), Box),
         ("strip_thickness", "", Length(12.0, 6.0, 30.0), Box),
         ("strip_height", "", Length(18.0, 10.0, 60.0), Box),
+        ("false_back", "", Length(120.0, 0.0, 1000.0), Box),
         ("fronts", "", Choice("overlay"), Cabinets),
         ("double_dividers", "", Choice("no"), Box),
         ("handle_position", "", Choice("auto"), Cabinets),
@@ -674,6 +675,7 @@ pub const SECTIONS: [(&str, &[&str]); 8] = [
             "slide_type",
             "strip_thickness",
             "strip_height",
+            "false_back",
         ],
     ),
     (

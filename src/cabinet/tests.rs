@@ -1281,11 +1281,15 @@ fn runner_drawers_stop_against_the_back_and_slides_keep_their_room() {
 }
 
 #[test]
-fn runner_drawers_have_a_false_back_at_four_fifths_of_the_box() {
-    // #258: on dado and strip runners, between the sides, as high as them, its front face at
-    // 0.8 of the box's depth; drawers on slides have none
+fn runner_drawers_have_a_false_back_in_front_of_the_box_back() {
+    // #258, #290: on dado and strip runners, between the sides, as high as them, its back face
+    // `false_back` (120 mm) from the box's back end; drawers on slides have none
     for slide in ["wood", "strips"] {
         let (commands, _) = build(&json!({"drawers": 2, "slide_type": slide})).unwrap();
+        assert_eq!(
+            named(&commands, "Cabinet_false_back")["expression"],
+            "120 mm"
+        );
         for i in [1, 2] {
             let stop = named(&commands, &format!("Cabinet Drawer {i} False back"));
             let left = named(&commands, &format!("Cabinet Drawer {i} Left"));
@@ -1293,17 +1297,26 @@ fn runner_drawers_have_a_false_back_at_four_fifths_of_the_box() {
             assert_eq!(stop["height"], left["height"], "{slide}");
             assert_eq!(stop["corner"][2], left["corner"][2], "{slide}");
             let y = stop["corner"][1].as_str().unwrap();
-            assert!(y.contains("+ 0.8*"), "{slide}: {y}");
+            assert!(
+                y.contains("- Cabinet_false_back - Cabinet_drawer_thickness"),
+                "{slide}: {y}"
+            );
         }
+        // 0 is none
+        let (commands, _) =
+            build(&json!({"drawers": 2, "slide_type": slide, "false_back": 0})).unwrap();
+        assert!(!has(&commands, "Cabinet Drawer 1 False back"), "{slide}");
+        assert!(!has(&commands, "Cabinet_false_back"), "{slide}");
     }
     let (commands, _) = build(&json!({"drawers": 2})).unwrap();
     assert!(!has(&commands, "Cabinet Drawer 1 False back"));
-    // a shallow cabinet's 154 mm box: 18 mm boards would put the false back into the box's
-    // back, 12 mm ones leave it clear
+    // a shallow cabinet's 154 mm box: the false back 70 mm from its back leaves 18 mm boards
+    // 48 mm inside, 12 mm ones 60 mm; one nearer than a board is refused
     for slide in ["wood", "strips"] {
-        let p = |bt: f64| json!({"depth": 170, "drawers": 2, "slide_type": slide, "drawer_thickness": bt});
-        assert!(build(&p(18.0)).is_err(), "{slide}");
-        assert!(build(&p(12.0)).is_ok(), "{slide}");
+        let p = |bt: f64, fb: f64| json!({"depth": 170, "drawers": 2, "slide_type": slide, "drawer_thickness": bt, "false_back": fb});
+        assert!(build(&p(18.0, 70.0)).is_err(), "{slide}");
+        assert!(build(&p(12.0, 70.0)).is_ok(), "{slide}");
+        assert!(build(&p(12.0, 6.0)).is_err(), "{slide}");
     }
 }
 
@@ -1383,6 +1396,45 @@ fn strip_runners_sized_from_the_drawers_inside_leave_room_for_the_strips() {
 }
 
 #[test]
+fn a_false_back_taken_away_sets_its_parameter_to_0() {
+    // a cabinet built again with False back 0 keeps `false_back` and sets it to 0
+    let p = json!({"drawers": 2, "slide_type": "wood", "false_back": 0,
+                   "_existing": {"false_back": 120.0}});
+    let (commands, _) = build(&p).unwrap();
+    let change = commands
+        .iter()
+        .find(|c| c.0 == "parameters.change" && c.1["name"] == "Cabinet_false_back");
+    assert_eq!(change.unwrap().1["expression"], "0 mm");
+    assert!(!has(&commands, "Cabinet Drawer 1 False back"));
+}
+
+#[test]
+fn a_big_false_back_distance_still_sizes_from_the_inside() {
+    // the trial depth must not refuse it: 960 mm behind a 672 mm space
+    let mut p = json!({"drawers": 2, "slide_type": "wood", "sizing": "drawer",
+                       "drawer_width": 672, "drawer_depth": 672, "false_back": 960});
+    from_drawers(&mut p).unwrap();
+    assert!(build(&p).is_ok());
+}
+
+#[test]
+fn runner_drawers_sized_from_the_inside_in_front_of_the_false_back() {
+    // #290: the asked inside depth ends at the false back's front face, so the box is deeper
+    // by the false back's board and its distance from the box's back; none: as before
+    let depth = |fb: Option<f64>| {
+        let mut p = json!({"drawers": 2, "slide_type": "wood", "sizing": "drawer",
+                           "drawer_width": 672, "drawer_depth": 672});
+        if let Some(fb) = fb {
+            p["false_back"] = json!(fb);
+        }
+        from_drawers(&mut p).unwrap();
+        p["depth"].as_f64().unwrap()
+    };
+    assert_eq!(depth(None), depth(Some(0.0)) + 120.0);
+    assert_eq!(depth(Some(50.0)), depth(Some(0.0)) + 50.0);
+}
+
+#[test]
 fn a_cabinet_sized_from_its_drawers_inside() {
     // 16 x 16 Gridfinity bins: 672 mm inside; 12 mm box sides, 12.7 mm slides, 18 mm panels,
     // 10 mm behind the box and a 6 mm back 12 mm in from the rear
@@ -1412,7 +1464,7 @@ fn a_cabinet_sized_from_its_drawers_inside() {
     // reveal before an overlay carcass, so the shelves are that much shallower than the box
     for kind in ["wood", "strips"] {
         let mut p = json!({"drawers": 3, "slide_type": kind, "sizing": "drawer",
-                           "drawer_width": 672, "drawer_depth": 672});
+                           "drawer_width": 672, "drawer_depth": 672, "false_back": 0});
         from_drawers(&mut p).unwrap();
         let input = input::read(&Kit::new(&p).unwrap(), &p).unwrap();
         assert!(

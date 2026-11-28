@@ -1,6 +1,6 @@
 //! Reads and checks the dialog's fields. The numbers here only check the input.
 
-use super::drawers::{BOX_BEHIND, BOX_CLEAR, FALSE_BACK, SLIDE};
+use super::drawers::{BOX_BEHIND, BOX_CLEAR, SLIDE};
 use super::{GROOVE_INSET, RAIL_D};
 use crate::fittings::{DOOR_GAP, PITCH};
 use crate::kit::{check, num, Kit};
@@ -88,6 +88,9 @@ pub struct Input<'a> {
     /// under the bottom, which is wider than the box and slides on them. With `runner` for the
     /// play. `None` otherwise.
     pub strip: Option<[f64; 2]>,
+    /// Dado and strip runners (#290): how far the false back stands in front of the box's back,
+    /// in mm (its back face from the box's back end); 0 for none and on metal slides.
+    pub false_back: f64,
     /// Undermount slides (`slide_type` under_partial or under_full).
     pub under: bool,
     /// Finger joints at the drawer boxes' corners (`drawer_joints`, #131).
@@ -520,10 +523,22 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         !under || drawers == 0.0 || box_t[0] <= 16.0,
         "undermount slides need drawer box sides of 16 mm or less",
     )?;
-    // the false back (#258) must stand clear in front of the box's back
+    // The false back (#258, #290): 0 for none, else clear of the box's back, and leaving the
+    // space before it 50 mm deep inside at least.
+    let false_back = if wood {
+        size("false_back", 120.0)?
+    } else {
+        0.0
+    };
     check(
-        !wood || drawers == 0.0 || FALSE_BACK * box_d + box_t[0] <= box_d - box_t[0],
-        "too shallow for runner drawers: the false back would run into the box's back",
+        false_back == 0.0 || drawers == 0.0 || false_back >= box_t[0],
+        "the false back must be 0 (none) or at least a drawer board's thickness from the box's back",
+    )?;
+    check(
+        false_back == 0.0
+            || drawers == 0.0
+            || box_d - false_back - box_t[0] - if integrated { 0.0 } else { box_t[0] } >= 50.0,
+        "too shallow for runner drawers: the false back leaves the drawer less than 50 mm inside",
     )?;
     check(
         wood || under || drawers == 0.0 || box_d >= MIN_SLIDE,
@@ -618,6 +633,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         tab_w,
         runner: wood.then_some(runner),
         strip: strips.then_some(strip),
+        false_back,
         under,
         box_fingers,
         integrated,

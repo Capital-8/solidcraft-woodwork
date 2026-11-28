@@ -88,6 +88,8 @@ pub fn from_drawers(p: &mut Value) -> Result<(), String> {
     let mut trial = p.clone();
     trial["depth"] = json!(1000.0 / scale);
     trial["width"] = json!(1000.0 / scale);
+    // the false back's distance is no limit on the trial: read from `p` below
+    trial["false_back"] = json!(0);
     let input = input::read(&kit, &trial)?;
     check(input.drawers > 0.0, "drawer inside size needs drawers")?;
     let [bt, _] = input.box_t;
@@ -101,7 +103,19 @@ pub fn from_drawers(p: &mut Value) -> Result<(), String> {
         false => inside[0] + 2.0 * (bt + clear + input.t),
     };
     // An integrated front (#163) stands before the box: one box board in the depth, not two.
-    let mut box_d = inside[1] + if input.integrated { bt } else { 2.0 * bt };
+    // The inside is the space before the false back (#290) when there is one, which stands its
+    // thickness and `false_back` before the box's back end; else before the back board.
+    let front = if input.integrated { 0.0 } else { bt };
+    let false_back = match input.runner {
+        Some(_) => kit.size(p, "false_back", 120.0)?,
+        None => 0.0,
+    };
+    let behind = if false_back > 0.0 {
+        bt + false_back
+    } else {
+        bt
+    };
+    let mut box_d = inside[1] + front + behind;
     // on runners the box reaches the back (#257), from a reveal before an overlay carcass
     let mut shelf_d = match input.runner {
         Some(_) => box_d - if input.inset { 0.0 } else { input.reveal },

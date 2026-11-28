@@ -149,7 +149,7 @@ SHOTS = [
     ("strip-runners", "Strip runners: each drawer's bottom rests on a wooden strip on each side, no groove.",
      [lambda: run("settings", {"slide_type": "strips", "drawer_bottom": 9}), lambda: run("cabinet", {"drawers": 3})],
      [*cam([-100, 0, 420], 1000, yaw=-0.3, pitch=0.1), "--section", "y=150,flip"]),
-    ("false-back", "Runner drawers cut through: each box's false back at four fifths of its depth.",
+    ("false-back", "Runner drawers cut through: each box's false back in front of its back.",
      [lambda: run("settings", {"slide_type": "wood", "drawer_bottom": 9}),
       lambda: run("cabinet", {"drawers": 3, "plinth": 100, "handles": "pull"})],
      [*cam([0, 0, 420], 1400, yaw=-1.2), "--section", "YZ"]),

@@ -17,7 +17,6 @@ pub const BOX_BEHIND: f64 = 10.0; // room behind a box on slides, which stop it 
 pub const BOTTOM_GROOVE: f64 = 6.0;
 pub const BOTTOM_UP: f64 = 10.0;
 const HANDLE_EDGE: f64 = 40.0; // a handle at the top or bottom: from the front's edge
-pub const FALSE_BACK: f64 = 0.8; // a runner drawer's false back: its front face at this of the box depth
 
 /// A stack of drawers: a front, overlay or inset, and behind it a box that runs on slides. They
 /// are alike, or the top one is `drawer_height` and the rest share what is left, or beside
@@ -101,6 +100,17 @@ pub fn build(cabinet: &Cabinet) {
             },
             kit.parameter("runner_play", play, "wooden runner play round the bottom"),
         ]
+    });
+    // The false back's distance from the box's back (#290): a parameter while there is one.
+    // A cabinet that has it keeps it at 0 when the false back is taken away, so a later Edit
+    // reads 0 and not the old value.
+    let used = cabinet.input.false_back > 0.0;
+    let false_back = (wood.is_some() && (used || kit.has("false_back"))).then(|| {
+        kit.parameter(
+            "false_back",
+            cabinet.input.false_back,
+            "drawer false back from the box's back",
+        )
     });
     // The box's boards (sides, front and back) and its bottom: parameters while there are boxes.
     let [bt, bb] = match count > 0 {
@@ -376,12 +386,12 @@ pub fn build(cabinet: &Cabinet) {
             [&end_w, &bt, &back_h],
         );
         // Runner and strip drawers (#258): a false back between the sides, as high as them, its
-        // front face at `FALSE_BACK` of the box depth: a stop line that keeps the contents in the
-        // front part, as a runner drawer pulled too far tips out.
-        if wood.is_some() {
+        // back face `false_back` (#290) in front of the box's back end: a stop line that keeps
+        // the contents in the front part, as a runner drawer pulled too far tips out.
+        if let (Some(fb), true, true) = (&false_back, used, wood.is_some()) {
             panel(
                 &format!("{drawer} False back"),
-                [&inner_x, &format!("{y} + {FALSE_BACK}*{box_d}"), &bz],
+                [&inner_x, &format!("{y} + {box_d} - {fb} - {bt}"), &bz],
                 [&inner_w, &bt, &side_h],
             );
         }

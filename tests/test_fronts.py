@@ -343,10 +343,10 @@ def test_wooden_runners(approval):
     assert (round(bottom[0], 3), round(bottom[3], 3)) == (-300 + 13, 300 - 13), bottom
     assert shut["Cabinet Drawer 1 Left"][0] == -300 + 19 and shut["Cabinet Drawer 1 Left"][2] == bottom[5]
     assert abs(out["Cabinet Drawer 1 Front"][1] - (shut["Cabinet Drawer 1 Front"][1] - 363)) < 0.01
-    # the false back (#258): between the box's sides, as high as them, its front face at
-    # four fifths of the 544 mm box from the box's front; a board of the cut list
+    # the false back (#258): between the box's sides, as high as them, its back face 120 mm
+    # (False back, #290) from the box's back end; a board of the cut list
     stop, left, box = shut["Cabinet Drawer 1 False back"], shut["Cabinet Drawer 1 Left"], shut["Cabinet Drawer 1 Box front"]
-    assert abs(stop[1] - (box[1] + 0.8 * 544)) < 0.01, (stop, box)
+    assert abs(stop[4] - (box[1] + 544 - 120)) < 0.01, (stop, box)
     assert round(stop[0], 3) == round(left[3], 3) and (stop[2], stop[5]) == (left[2], left[5]), (stop, left)
     assert "Cabinet Drawer 1 False back" in [n for p in results[5]["result"]["parts"] for n in p["parts"]]
     # each side loses two grooves of 6 x 8 mm, front to back
@@ -359,6 +359,23 @@ def test_wooden_runners(approval):
     assert notes and "grooved for the drawer runners" in notes[0], cutlist["parts"]
     b = boxes(results[7])
     assert b["B Drawer 1 Bottom"][3] - b["B Drawer 1 Bottom"][0] > b["B Drawer 1 Right"][3] - b["B Drawer 1 Left"][0], b
+
+
+def test_drawer_inside_depth_is_in_front_of_the_false_back(approval):
+    # #290: Size by drawer inside 672 x 672 on dado runners: the space from the front's inside
+    # face to the false back's front face is 672 mm, whatever False back (Woodwork settings)
+    # asks; 0 gives none, and the inside is then up to the box's back as before.
+    for false_back in (120, 60, 0):
+        results = designed(approval, {"slide_type": "wood", "false_back": false_back}, [
+            plugin(approval, "cabinet", {"drawers": 1, "sizing": "drawer", "drawer_width": 672, "drawer_depth": 672}),
+            MEASURE])
+        b = boxes(results[1])
+        front = b["Cabinet Drawer 1 Box front"]
+        end = b["Cabinet Drawer 1 False back"][1] if false_back else b["Cabinet Drawer 1 Box back"][1]
+        assert abs((end - front[4]) - 672) < 0.01, (false_back, end, front)
+        if false_back:
+            back = b["Cabinet Drawer 1 Box back"]
+            assert abs((back[4] - b["Cabinet Drawer 1 False back"][4]) - false_back) < 0.01, b
 
 
 def test_strip_runners(approval):

@@ -472,6 +472,22 @@ fn the_grip_gap_comes_from_its_parameter() {
 }
 
 #[test]
+fn the_false_back_comes_from_its_parameter() {
+    // an inch cabinet: the distance as the design has it now (0 when taken away), in its unit
+    let made = remember(
+        "cabinet",
+        &json!({"units": "in", "slide_type": "wood", "false_back": 4.0}),
+        "A",
+    );
+    for (mm, shown) in [(50.8, 2.0), (0.0, 0.0)] {
+        let design = json!({"params": [{"name": "A_false_back", "value": mm}]});
+        let (_, params) = merge(&made[KEY], &json!({}), &design).unwrap();
+        assert_eq!(params["false_back"], shown);
+        assert_eq!(params["_existing"]["false_back"], mm);
+    }
+}
+
+#[test]
 fn edit_starts_at_the_cabinets_shelf_support() {
     // a cabinet on pilaster strips shows strips, not the `pins` fallback (#264)
     for entry in ["cabinet", "corner"] {
