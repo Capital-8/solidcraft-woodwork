@@ -703,7 +703,7 @@ pub fn mark(length: u64, width: u64) -> String {
 const BANDING_WASTE: f64 = 0.10; // ends trimmed off each edge
 
 /// The sheet sizes the dialog offers, length and width in mm.
-const SHEETS: [(&str, [f64; 2]); 4] = [
+pub const SHEETS: [(&str, [f64; 2]); 4] = [
     ("2440x1220", [2440.0, 1220.0]),
     ("2500x1250", [2500.0, 1250.0]),
     ("2800x2070", [2800.0, 2070.0]),

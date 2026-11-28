@@ -73,15 +73,35 @@ def mobile_bench(approval):
 
 def test_an_island_over_a_mobile_bench(approval):
     results = cli([*mobile_bench(approval), plugin(approval, "worktop", {"layout": "island", "back_overhang": 40}),
-                   MEASURE, pick("Worktop"), plugin(approval, "worktop"), MEASURE, LIST])
+                   MEASURE, pick("Worktop 1"), plugin(approval, "worktop"), MEASURE, LIST,
+                   # in deeper stock it is one piece
+                   pick("A Top", "S Top", "C Top", "E Top"),
+                   plugin(approval, "worktop", {"layout": "island", "back_overhang": 40, "stock_depth": 1200}), MEASURE])
     made = results[11]["result"]
     assert made["layout"] == "island" and made["not_under_top"] == ["S"], made
-    # one rectangle round them all, 40 past the front and the back, on the highest top
-    assert boxes(results[12])["Worktop"] == [-300, -320, 720, 1460, 880, 758], boxes(results[12])["Worktop"]
-    # run again from its piece: as it was
+    # the rectangle round them all, 40 past the front and the back, on the highest top, in two
+    # pieces of 610 mm stock meeting on the back-to-back line
+    box = boxes(results[12])
+    assert box["Worktop 1"] == [-300, -320, 720, 1460, 280, 758], box["Worktop 1"]
+    assert box["Worktop 2"] == [-300, 280, 720, 1460, 880, 758], box["Worktop 2"]
+    # run again from a piece: as it was
     assert results[14]["result"]["replaced"] == ["Worktop"], results[14]
-    assert boxes(results[15])["Worktop"] == [-300, -320, 720, 1460, 880, 758], boxes(results[15])["Worktop"]
+    assert boxes(results[15])["Worktop 2"] == [-300, 280, 720, 1460, 880, 758], boxes(results[15])["Worktop 2"]
     assert len(worktops(results[16])) == 1, worktops(results[16])
+    box = boxes(results[-1])
+    assert box["Worktop"] == [-300, -320, 720, 1460, 880, 758] and "Worktop 1" not in box, box
+
+
+def test_a_plywood_island_made_again_by_name_takes_the_trim_now(approval):
+    # 1200 deep fits a 1220 sheet less 10 mm trim each side; with 50 mm trim it no longer does
+    results = cli([*mobile_bench(approval),
+                   plugin(approval, "worktop", {"layout": "island", "back_overhang": 40, "material": "Birch plywood"}),
+                   setting(approval, {"trim": 50}), {"command": "select.clear", "params": {}},
+                   plugin(approval, "worktop", {"name": "Worktop"}), MEASURE])
+    assert results[11]["result"]["bodies"] == ["Worktop"], results[11]["result"]
+    made = results[-2]["result"]
+    assert made["bodies"] == ["Worktop 1", "Worktop 2"], made
+    assert "Worktop 2" in boxes(results[-1]), boxes(results[-1])
 
 
 def corner_kitchen(approval):

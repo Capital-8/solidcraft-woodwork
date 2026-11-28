@@ -765,7 +765,7 @@ It also holds what is the same for the whole design and is no field of the Cabin
 dialog: the back and its thickness, fronts (overlay or inset), **Double dividers**, handle position, the
 plinth's height, type and set-back (a cabinet only says Yes or No), labels, a French cleat's
 height and thickness; for the cut list the edge banding, the sizes it gives, the sheet size,
-saw kerf and edge trim, and the **Prices** for its [cost estimate](#cost-estimate); for a new worktop its material and thickness (the overhangs stay in
+saw kerf and edge trim, and the **Prices** for its [cost estimate](#cost-estimate); for a new worktop its material and thickness, and the worktop stock's depth and length (610 and 3000 mm; the overhangs stay in
 the Worktop dialog: they differ from run to run); and the joinery (**Joinery**, **Joinery inside**, and the sizes of the method
 chosen, shown only for it: **Joint spacing**, **Joint edge distance**, **Dowel diameter**,
 **Dowel length**, **Dado depth**, **Biscuit size**, **Cam size**, **Cam bolt length**, **Pocket
@@ -1021,7 +1021,14 @@ the picked cabinets, whichever way each faces (back to back, one turned across t
 | **Cut-out** | An opening through the first piece: **Plain**, or **Rebated** with a shallow ledge all round at the top (Ledge width and Ledge depth), so a router plate or a sink rim sits flush. Opening length and width, and its middle from the piece's left end and front edge. |
 | **Tool** | **Benchtop tool, flush**: an opening in the first piece for a table saw, mitre saw, planer or router table, which stands on a shelf inside the cabinet below so its table is flush with the top. Tool width (along the piece) and Tool depth are the tool's outline where it passes through the top (its table if that is wider than its base); Tool height is from where it stands to its table; Tool from left and Tool from front put its middle, as for the cut-out; Tool clearance is the gap all round in the opening (3 mm). |
 | **Material** | In Woodwork settings (Worktop material), oak by default. A worktop made again keeps what it was made with. |
-| **Name** | One piece is named `Worktop`; more are `Worktop 1`, `Worktop 2`, the longest first. |
+| **Name** | One piece is named `Worktop`; more are `Worktop 1`, `Worktop 2`, the longest first (an island's front to back, then left to right). |
+
+An island top bigger than what you buy is split into pieces that fit. In oak (worktop stock) that is
+Woodwork settings' **Worktop stock depth** and **Worktop stock length**; in a sheet material (birch
+plywood, MDF, white melamine) the sheet size less the edge trim. Joints go on the cabinets' edges
+where they can, such as the line where two runs stand back to back, and at least 50 mm clear of
+a cut-out or a tool's opening. Dog holes, a cut-out, a tool and a side wing take an island top of
+one piece only for now.
 
 The worktop is a component of its own on the origin, grounded, with no parameters: it is measured
 from the cabinets as they stand. It does not follow when a cabinet changes; **run Worktop again**

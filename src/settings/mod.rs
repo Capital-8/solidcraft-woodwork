@@ -96,6 +96,19 @@ fn table() -> Vec<(&'static str, &'static str, Def, To)> {
             Length(38.0, 3.175, 200.0),
             Worktop,
         ),
+        // the worktop stock an island top is split to fit (#295); sheet materials go by `sheet`
+        (
+            "worktop_stock_depth",
+            "stock_depth",
+            Length(610.0, 100.0, 3000.0),
+            Worktop,
+        ),
+        (
+            "worktop_stock_length",
+            "stock_length",
+            Length(3000.0, 300.0, 10000.0),
+            Worktop,
+        ),
         // no cabinet's: our board materials' opacity (`material::see_through`)
         ("see_through", "", Choice("off"), Nothing),
         ("camera", "", Choice("fit"), Nothing),
@@ -717,6 +730,8 @@ pub const SECTIONS: [(&str, &[&str]); 8] = [
             "prices",
             "worktop_material",
             "worktop_thickness",
+            "worktop_stock_depth",
+            "worktop_stock_length",
         ],
     ),
     (

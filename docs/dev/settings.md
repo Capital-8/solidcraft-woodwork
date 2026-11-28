@@ -60,7 +60,7 @@ Woodwork settings (storage, sections, design-wide choices, see-through boards), 
   (#233): the back corners' fingers over the back's own height, their own pair of rows when it
   differs from the sides', `fingers 3` and `4`); the cut list's `banding`, `cut_sizes`
   (its field `size`), `sheet`, `kerf`, `trim` (mm in every unit, `Def::Mm`); a worktop's
-  `worktop_material` and `worktop_thickness` (its `material` and `thickness`; a worktop made
+  `worktop_material`, `worktop_thickness`, `worktop_stock_depth`, `worktop_stock_length` (its `material`, `thickness`, `stock_depth`, `stock_length`; a worktop made
   again keeps its remembered ones). `settings::table` is the one list: key, the entry's field,
   `Def` (choice, length, mm number with bounds) and `To` (who takes it). Cabinet and Corner keep
   `plinth` as `yes`/`no` (`design` makes it the settings' height or 0; Match selected still

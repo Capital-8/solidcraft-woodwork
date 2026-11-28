@@ -346,7 +346,7 @@
         "slots": [{ "kind": "menu", "name": "Cut list and worktop settings" }],
         "input_schema": {
           "type": "object", "x-solidcraft-icon": "icons/settings.svg",
-          "required": ["banding", "cut_sizes", "sheet", "kerf", "trim", "worktop_material", "worktop_thickness"],
+          "required": ["banding", "cut_sizes", "sheet", "kerf", "trim", "worktop_material", "worktop_thickness", "worktop_stock_depth", "worktop_stock_length"],
           "properties": {
             "banding": { "type": "string", "title": "Edge banding", "description": "The cut list's edge strip: fronts all round, other boards at the front.", "oneOf": [{"const": "keep", "title": "Keep"}, {"const": "none", "title": "None"}, {"const": "0.4", "title": "0.4 mm"}, {"const": "1", "title": "1 mm"}, {"const": "2", "title": "2 mm"}], "default": "keep" },
             "cut_sizes": { "type": "string", "title": "Cut list sizes", "description": "The size the cut list gives a banded part.", "oneOf": [{"const": "keep", "title": "Keep"}, {"const": "finished", "title": "Finished"}, {"const": "cut", "title": "Cut", "description": "Less the banding."}], "default": "keep", "x-solidcraft-visible-when": {"not": {"field": "banding", "eq": "none"}} },
@@ -355,6 +355,8 @@
             "trim": { "type": "number", "title": "Edge trim (mm)", "description": "Cut off each sheet edge first.", "default": 10, "minimum": 0, "maximum": 50 },
             "worktop_material": { "type": "string", "title": "Worktop material", "description": "What a new worktop is made of.", "default": "keep", "oneOf": [{"const": "keep", "title": "Keep"}, {"const": "Birch plywood"}, {"const": "MDF"}, {"const": "White melamine"}, {"const": "Oak"}, {"const": "none", "title": "None"}] },
             "worktop_thickness": { "type": "number", "title": "Worktop thickness", "description": "A new worktop's thickness; 38 mm is usual in a kitchen.", "default": 38, "minimum": 0.125, "maximum": 200 },
+            "worktop_stock_depth": { "type": "number", "title": "Worktop stock depth", "description": "How deep the worktop you buy is; an island top is split to fit.", "default": 610, "minimum": 3.93, "maximum": 3000 },
+            "worktop_stock_length": { "type": "number", "title": "Worktop stock length", "description": "How long the worktop you buy is.", "default": 3000, "minimum": 11.81, "maximum": 10000 },
             "prices": { "type": "string", "title": "Prices", "description": "Optional, for a cost estimate in the cut list: name = price, separated by ; such as White melamine 18 = 42. Sheets by material and thickness, banding a metre, hardware a piece.", "default": "", "maxLength": 2000 }
           }
         }

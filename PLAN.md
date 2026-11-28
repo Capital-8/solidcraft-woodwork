@@ -154,7 +154,7 @@ Cabinets:
 - [x] Worktop over the selected cabinets: runs and corners (butt or mitre), gaps spanned, made again by running it again (#62)
 - [x] Worktop dog holes (96 mm grid, all over or in a zone) and a plain or rebated cut-out (#79)
 - [x] Worktop tool station: a benchtop tool in an opening, flush, on a shelf and battens in the cabinet below
-- [ ] Worktop over an island or bench (#295): back overhang (done), Layout Island or bench (one piece done), tops split to stock, sheet tops in the cut list, features on a split top
+- [ ] Worktop over an island or bench (#295): back overhang (done), Layout Island or bench (done), tops split to stock (done), sheet tops in the cut list, features on a split top
 - [ ] Plinth run over the selected cabinets: one long board across a run of cabinets with notched sides or on legs (Plinth type gives them no board of their own)
 - [x] End panels and fillers on a cabinet's end, kept by Edit cabinet (#57 part 2)
 - [ ] Plinth return: for cabinets on legs, later

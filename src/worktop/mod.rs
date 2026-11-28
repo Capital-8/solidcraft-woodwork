@@ -15,6 +15,7 @@ const TOLERANCE: f64 = 0.5; // mm
 const DOG: f64 = 20.0; // dog hole diameter, mm
 const GRID: f64 = 96.0; // between dog holes, mm: the MFT pattern
 const EDGE: f64 = 60.0; // least from a dog hole to the piece's edge, mm
+const CLEAR: f64 = 50.0; // least from a joint to a cut-out or a tool's opening, mm
 
 // ponytail: the tool's shelf is a fixed 18 mm board on 18 x 40 battens, not fields.
 const BOARD: f64 = 18.0; // the tool shelf's thickness, mm
@@ -231,6 +232,10 @@ impl Piece {
     }
 }
 
+/// The worktop materials that come in sheets, laid out in the cut list; any other (oak) is
+/// worktop stock, bought to length.
+const SHEET_MATERIALS: [&str; 3] = ["Birch plywood", "MDF", "White melamine"];
+
 /// A side wing's legs: their side, and how far in from the wing's edges, in mm.
 const LEG: f64 = 40.0;
 const LEG_IN: f64 = 30.0;
@@ -391,15 +396,21 @@ pub fn plan(
     Ok((pieces, top.map(|t| t.0).unwrap_or_default()))
 }
 
+/// An island or bench top: the whole of it as one piece, the height of its underside, the
+/// cabinets lower than that, the share of it no cabinet stands on, and the cabinets' edges on
+/// it (along it from its left end, across it from its front edge), where a joint is carried.
+pub struct Island {
+    pub piece: Piece,
+    pub top: f64,
+    pub lower: Vec<String>,
+    pub uncovered: f64,
+    pub edges: [Vec<f64>; 2],
+}
+
 /// An island or bench (#295): one piece over the rectangle round all the selected cabinets
 /// (as Mobile base frames them), whichever way each faces, its front the way the first one
-/// faces, at the highest cabinet's top. Also the cabinets lower than that, and the share of the
-/// rectangle no cabinet stands on.
-pub fn island(
-    measure: &Value,
-    cabinets: &[String],
-    overhangs: [f64; 4],
-) -> Result<(Piece, f64, Vec<String>, f64), String> {
+/// faces, at the highest cabinet's top.
+pub fn island(measure: &Value, cabinets: &[String], overhangs: [f64; 4]) -> Result<Island, String> {
     let [front_overhang, left_overhang, right_overhang, back_overhang] = overhangs;
     check(
         !cabinets.is_empty(),
@@ -415,7 +426,7 @@ pub fn island(
         (f64::INFINITY, f64::NEG_INFINITY),
         (f64::INFINITY, f64::NEG_INFINITY),
     );
-    let mut covered = 0.0;
+    let (mut covered, mut boxes) = (0.0, vec![]);
     for (feet, _) in &all {
         let mut own = [
             f64::INFINITY,
@@ -447,6 +458,7 @@ pub fn island(
                 a[3].min(b[3]),
             ]);
         }
+        boxes.push((r, b));
     }
     let area = (along.1 - along.0) * (across.1 - across.0);
     check(
@@ -467,7 +479,98 @@ pub fn island(
         left: (l, l),
         right_end: (r, r),
     };
-    Ok((piece, top, lower, round((1.0 - covered / area).max(0.0))))
+    let (x0, y0) = (l, across.0 - front_overhang);
+    let mut edges = [vec![], vec![]];
+    for (r, b) in boxes {
+        edges[0].extend([r.0 - x0, r.1 - x0]);
+        edges[1].extend([b.0 - y0, b.1 - y0]);
+    }
+    Ok(Island {
+        piece,
+        top,
+        lower,
+        uncovered: round((1.0 - covered / area).max(0.0)),
+        edges,
+    })
+}
+
+/// Where to joint a length from `lo` to `hi` into pieces at most `max` long: from `lo`, the
+/// furthest of `candidates` (cabinet edges, which carry the joint) from half `max` to `max` on and
+/// outside every `forbidden` stretch; with none, at `lo + max`, pulled back out of a forbidden
+/// stretch.
+pub fn joints(
+    lo: f64,
+    hi: f64,
+    max: f64,
+    candidates: &[f64],
+    forbidden: &[(f64, f64)],
+) -> Result<Vec<f64>, String> {
+    let blocked = |c: f64| forbidden.iter().find(|f| c > f.0 + 1e-6 && c < f.1 - 1e-6);
+    let mut cuts = vec![];
+    let mut at = lo;
+    while hi - at > max + 1e-6 {
+        // ponytail: an edge nearer than half the stock (a carcass front just past the front
+        // overhang) would leave a strip; the stock's reach is taken then, so a top jointed round
+        // an opening can end in a narrow last piece.
+        let edge = (candidates.iter().copied())
+            .filter(|&c| c >= at + max / 2.0 && c <= at + max + 1e-6 && blocked(c).is_none())
+            .fold(f64::NAN, f64::max);
+        let mut next = if edge.is_nan() { at + max } else { edge };
+        while let Some(f) = blocked(next) {
+            next = f.0;
+        }
+        check(
+            next > at + TOLERANCE,
+            "the cut-out or the tool's opening lies where the top must be jointed: move it, or use a bigger sheet or stock",
+        )?;
+        cuts.push(round(next));
+        at = next;
+    }
+    Ok(cuts)
+}
+
+/// `whole` cut into pieces that fit `max` (along its length, across its depth), the joints on
+/// the cabinets' `edges` where they can be and clear of `forbidden` rectangles on it (plus
+/// `CLEAR`): front to back, then left to right.
+// ponytail: the strips run along the piece's length, its front the first cabinet's; a top deeper
+// than it is long is cut the short way.
+pub fn split(
+    whole: &Piece,
+    edges: &[Vec<f64>; 2],
+    max: [f64; 2],
+    forbidden: &[[f64; 4]],
+) -> Result<Vec<Piece>, String> {
+    let stretches = |i: usize| -> Vec<(f64, f64)> {
+        (forbidden.iter())
+            .map(|r| (r[i] - CLEAR, r[i + 2] + CLEAR))
+            .collect()
+    };
+    let bounds = |end: f64, cuts: Vec<f64>| -> Vec<(f64, f64)> {
+        let all: Vec<f64> = [vec![0.0], cuts, vec![end]].concat();
+        all.windows(2).map(|w| (w[0], w[1])).collect()
+    };
+    let xs = bounds(
+        whole.length(),
+        joints(0.0, whole.length(), max[0], &edges[0], &stretches(0))?,
+    );
+    let ys = bounds(
+        whole.depth,
+        joints(0.0, whole.depth, max[1], &edges[1], &stretches(1))?,
+    );
+    let (s, front) = (whole.start(), whole.wall - whole.depth);
+    let mut pieces = vec![];
+    for &(y0, y1) in &ys {
+        for &(x0, x1) in &xs {
+            pieces.push(Piece {
+                wall: front + y1,
+                depth: y1 - y0,
+                left: (s + x0, s + x0),
+                right_end: (s + x1, s + x1),
+                ..whole.clone()
+            });
+        }
+    }
+    Ok(pieces)
 }
 
 /// The cabinet under a tool's opening on `piece` (a rectangle on it, as `fits` takes it): the
@@ -663,13 +766,33 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
     let (mut lower, mut uncovered) = (vec![], 0.0);
     let (pieces, top) = match layout.as_str() {
         "island" => {
-            let (piece, top, low, gap) = island(measure, cabinets, overhangs)?;
-            (lower, uncovered) = (low, gap);
-            (vec![piece], top)
+            let found = island(measure, cabinets, overhangs)?;
+            (lower, uncovered) = (found.lower, found.uncovered);
+            // Worktop stock is bought so deep and so long; a sheet material comes in sheets.
+            let max = match SHEET_MATERIALS.contains(&p["material"].as_str().unwrap_or("Oak")) {
+                true => {
+                    let sheet = |i: usize| p["_sheet"][i].as_f64().unwrap_or([2420.0, 1200.0][i]);
+                    [sheet(0), sheet(1)]
+                }
+                false => [size("stock_length", 3000.0)?, size("stock_depth", 610.0)?],
+            };
+            check(
+                max[0] > 0.0 && max[1] > 0.0,
+                "the worktop stock's length and depth must be more than 0",
+            )?;
+            (split(&found.piece, &found.edges, max, &[])?, found.top)
         }
         _ => plan(measure, cabinets, &joint, overhangs)?,
     };
     let count = pieces.len();
+    // ponytail: the features below go on piece 1; a split island top takes none yet.
+    let featured = ["dog_holes", "cutout", "tool", "wing"]
+        .iter()
+        .any(|k| p[k].as_str().is_some_and(|v| v != "none"));
+    check(
+        layout != "island" || count == 1 || !featured,
+        "dog holes, a cut-out, a tool or a side wing need an island top of one piece for now: choose stock or a sheet that covers it",
+    )?;
     let names: Vec<String> = (0..count).map(|n| body(&name, n, count)).collect();
     for (piece, body) in pieces.iter().zip(&names) {
         if piece.square() {

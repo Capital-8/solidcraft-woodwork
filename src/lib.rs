@@ -1827,6 +1827,16 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 }
             };
             params["name"] = json!(name);
+            // A top in a sheet material is split to fit the sheet the cut list lays out (#295):
+            // its size less the trim each side, in mm, as the settings are now, also
+            // over remembered values.
+            let cut = &stored["document"]["settings"];
+            let sheet = cutlist::SHEETS
+                .iter()
+                .find(|(n, _)| cut["sheet"] == *n)
+                .map_or([2440.0, 1220.0], |(_, size)| *size);
+            let trim = cut["trim"].as_f64().unwrap_or(10.0);
+            params["_sheet"] = json!(sheet.map(|v| v - 2.0 * trim));
             // Only the cabinets under it are measured. A cabinet deleted since a worktop
             // remembered it is left out.
             let measure = measured(names, &cabinets, run)?;

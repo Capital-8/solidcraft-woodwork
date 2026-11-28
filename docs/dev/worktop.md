@@ -22,7 +22,14 @@ Worktop over selected cabinets, and boards bought to length.
   bounding rectangle of every foot (as `base::plans` frames them), `right`/`back` from the first
   cabinet's first foot, at the highest top; lower cabinets allowed (summary `not_under_top`), the
   share of the rectangle outside the cabinets' own boxes as `uncovered`, refused under half covered;
-  `joint` hidden. The runs path is unchanged; its three refusals say "or choose Layout: Island or bench". Dog holes (one cylinder and a pattern) and the cut-out go into piece 1 only.
+  `joint` hidden. The runs path is unchanged; its three refusals say "or choose Layout: Island or bench". Split (#295, `worktop::split`, `joints`): the island
+  piece into pieces at most `[length, depth]`: `stock_length`/`stock_depth` (Woodwork settings
+  `worktop_stock_length` 3000, `worktop_stock_depth` 610, `To::Worktop`) for worktop stock, or
+  for a `SHEET_MATERIALS` top `_sheet` (the cut list's sheet less twice its trim, set by `lib.rs`
+  each run after any remembered values); joints on `Island::edges` (the cabinets' boxes) from half
+  the stock on, else at the stock's reach, clear of forbidden stretches (`CLEAR` 50 mm); strips
+  along the piece, numbered front to back then left to right. Features on a split island are
+  refused for now. Dog holes (one cylinder and a pattern) and the cut-out go into piece 1 only.
   Tool station (`tool: benchtop`, `worktop::under`): an opening in piece 1 and, in the one
   selected cabinet whose two sides (each square to the run) stand either side of it with its
   middle within their depth, `<Name> Tool shelf` (18 mm) on `Tool batten L`/`R` (18 x 40),

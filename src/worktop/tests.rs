@@ -908,7 +908,9 @@ fn an_island_is_one_top_over_back_to_back_runs_and_a_turned_end() {
     let err = refused(json!({}), &["A", "C", "E"], &m);
     assert!(err.contains("do not meet in a corner"), "{err}");
     assert!(err.contains("Layout: Island or bench"), "{err}");
-    let p = json!({"layout": "island", "back_overhang": 40, "left_overhang": 20});
+    // deep enough stock for one piece
+    let p =
+        json!({"layout": "island", "back_overhang": 40, "left_overhang": 20, "stock_depth": 1200});
     let (commands, summary) = build(&p, &names(&["A", "S", "C", "E"]), &m).unwrap();
     let top = named(&commands, "Worktop");
     // the rectangle round them all, 40 past the front and the back, on the highest top
@@ -924,7 +926,9 @@ fn an_island_is_one_top_over_back_to_back_runs_and_a_turned_end() {
 
 #[test]
 fn an_islands_front_is_the_way_the_first_cabinet_faces() {
-    let (piece, ..) = island(&bench(), &names(&["C", "A"]), [40.0, 0.0, 0.0, 0.0]).unwrap();
+    let piece = island(&bench(), &names(&["C", "A"]), [40.0, 0.0, 0.0, 0.0])
+        .unwrap()
+        .piece;
     // C faces +Y: its left is +X, so the piece runs from x = 1200 to 0, front edge at y = 600
     assert_eq!(
         piece.outline(),
@@ -935,7 +939,7 @@ fn an_islands_front_is_the_way_the_first_cabinet_faces() {
             [1200.0, 600.0]
         ]
     );
-    let (piece, ..) = island(&bench(), &names(&["E"]), [0.0; 4]).unwrap();
+    let piece = island(&bench(), &names(&["E"]), [0.0; 4]).unwrap().piece;
     assert_eq!(piece.length(), 1120.0);
     assert_eq!(piece.depth, 560.0);
 }
@@ -966,5 +970,84 @@ fn an_l_corner_cabinet_covers_only_its_legs() {
         [0.0; 4],
     )
     .unwrap();
-    assert_eq!(found.3, round(440.0 * 440.0 / 1e6));
+    assert_eq!(found.uncovered, round(440.0 * 440.0 / 1e6));
+}
+
+#[test]
+fn a_split_island_is_jointed_on_the_back_to_back_line() {
+    // 1200 deep in 610 mm oak stock: the joint on the line where A and S meet C, at y = 0
+    let p = json!({"layout": "island", "back_overhang": 40});
+    let (commands, summary) = build(&p, &names(&["A", "S", "C", "E"]), &bench()).unwrap();
+    let (one, two) = (named(&commands, "Worktop 1"), named(&commands, "Worktop 2"));
+    assert_eq!(one["corner"], json!([0.0, -600.0, 720.0]));
+    assert_eq!(two["corner"], json!([0.0, 0.0, 720.0]));
+    for piece in [one, two] {
+        assert_eq!(
+            [&piece["length"], &piece["width"]],
+            [&json!("1760 mm"), &json!("600 mm")]
+        );
+    }
+    assert_eq!(summary["bodies"], json!(["Worktop 1", "Worktop 2"]));
+    // in plywood it fits one sheet less its trim
+    let p = json!({"layout": "island", "back_overhang": 40, "material": "Birch plywood", "_sheet": [2420, 1200]});
+    let (_, summary) = build(&p, &names(&["A", "S", "C", "E"]), &bench()).unwrap();
+    assert_eq!(summary["bodies"], json!(["Worktop"]));
+    // a long top in short stock: cut on cabinet edges along it too, front strips first
+    let p = json!({"layout": "island", "back_overhang": 40, "stock_length": 1300});
+    let (_, summary) = build(&p, &names(&["A", "S", "C", "E"]), &bench()).unwrap();
+    let lengths: Vec<&Value> = (summary["pieces"].as_array().unwrap().iter())
+        .map(|p| &p["length"])
+        .collect();
+    assert_eq!(
+        lengths,
+        [&json!(1200.0), &json!(560.0), &json!(1200.0), &json!(560.0)]
+    );
+    // features on a split top are not made yet
+    let p = json!({"layout": "island", "dog_holes": "all"});
+    let err = refused(p, &["A", "S", "C", "E"], &bench());
+    assert!(err.contains("one piece for now"), "{err}");
+}
+
+#[test]
+fn joints_prefer_cabinet_edges_and_keep_clear_of_openings() {
+    // the furthest edge within reach
+    assert_eq!(
+        joints(0.0, 1200.0, 610.0, &[40.0, 600.0, 1160.0], &[]),
+        Ok(vec![600.0])
+    );
+    // no edge: at the stock's length, and on from there
+    assert_eq!(
+        joints(0.0, 2500.0, 1000.0, &[], &[]),
+        Ok(vec![1000.0, 2000.0])
+    );
+    // pulled back out of an opening
+    assert_eq!(
+        joints(0.0, 1500.0, 1000.0, &[], &[(900.0, 1100.0)]),
+        Ok(vec![900.0])
+    );
+    // an edge under the opening is skipped for one before it
+    assert_eq!(
+        joints(0.0, 1500.0, 1000.0, &[500.0, 950.0], &[(900.0, 1100.0)]),
+        Ok(vec![500.0])
+    );
+    // an opening wider than the stock reaches from the start: no way through
+    let err = joints(0.0, 1500.0, 600.0, &[], &[(-10.0, 700.0)]).unwrap_err();
+    assert!(err.contains("move it"), "{err}");
+    // split into pieces with the openings kept clear by 50 mm
+    let whole = island(
+        &bench(),
+        &names(&["A", "S", "C", "E"]),
+        [40.0, 0.0, 0.0, 40.0],
+    )
+    .unwrap();
+    let pieces = split(
+        &whole.piece,
+        &whole.edges,
+        [3000.0, 610.0],
+        &[[100.0, 560.0, 400.0, 700.0]],
+    )
+    .unwrap();
+    // the back-to-back line (600) is under the opening (510 to 750 with its clearance), the
+    // carcass front (40) too near: cut where the clearance starts
+    assert_eq!(pieces[0].depth, 510.0);
 }

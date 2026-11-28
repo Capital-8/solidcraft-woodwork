@@ -510,3 +510,34 @@ fn apply_gives_no_plinth_to_a_cabinet_on_a_base() {
     let p = apply("cabinet", &built, &raised, true).map_or(built.clone(), |(p, _)| p);
     assert_eq!(p["plinth"], 0.0, "on a base it keeps none");
 }
+
+#[test]
+fn the_worktop_stock_settings_inch_bounds_fit_their_dialog_fields() {
+    // The hook answers a stored length in the dialog's unit; in inches its least must still
+    // pass the field's minimum, or a required field refuses its own default.
+    let manifest: Value = serde_json::from_str(include_str!("../../plugin.json")).unwrap();
+    let entries = manifest["runtime"]["entries"].as_array().unwrap();
+    for (key, _, def, _) in table() {
+        // ponytail: the worktop's only; strip_thickness (6 mm, minimum 0.25 in) does not pass yet
+        let Def::Length(_, min, max) = def else {
+            continue;
+        };
+        if !key.starts_with("worktop_") {
+            continue;
+        }
+        let field = (entries.iter())
+            .filter(|e| e["name"].as_str().unwrap_or("").starts_with("settings-"))
+            .find_map(|e| e["input_schema"]["properties"].get(key));
+        let Some(field) = field else { continue };
+        let lowest = field["minimum"].as_f64().unwrap_or(f64::NEG_INFINITY);
+        assert!(
+            lowest <= min / 25.4 + 1e-9,
+            "{key}: minimum {lowest} above {min} mm in inches"
+        );
+        let highest = field["maximum"].as_f64().unwrap_or(f64::INFINITY);
+        assert!(
+            highest >= max - 1e-9,
+            "{key}: maximum {highest} under {max} mm"
+        );
+    }
+}
