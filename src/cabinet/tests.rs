@@ -410,9 +410,11 @@ fn a_door_hinges_on_its_outer_front_edge() {
         .as_str()
         .unwrap()
         .ends_with("* HW_pitch + HW_pitch/2"));
-    assert!(right
-        .iter()
-        .all(|c| c.1["targets"] != json!(["Cabinet Side L"])));
+    assert!(right.iter().all(|c| {
+        let name = c.1["name"].as_str().unwrap_or_default();
+        !name.contains(" hinge plate ")
+            || crate::kit::cut_into(&right, name) != json!(["Cabinet Side L"])
+    }));
     assert!(of("Cabinet Door handle 1")["base"][0]
         .as_str()
         .unwrap()
@@ -1793,8 +1795,13 @@ fn doors_hinge_on_the_sides_and_only_the_middle_ones_on_a_divider() {
     let (inset, _) =
         build(&json!({"width": 900, "dividers": 2, "doors": 3, "fronts": "inset"})).unwrap();
     let inset_plates = |side: &str| {
-        let all = inset.iter().filter(|c| c.1["targets"] == json!([side]));
-        all.filter(|c| c.1["name"].as_str().unwrap().contains(" hinge plate "))
+        let all = inset.iter().filter(|c| {
+            c.1["name"]
+                .as_str()
+                .unwrap_or_default()
+                .contains(" hinge plate ")
+        });
+        all.filter(|c| crate::kit::cut_into(&inset, c.1["name"].as_str().unwrap()) == json!([side]))
             .count()
     };
     assert_eq!(inset_plates("Cabinet Side R"), 0);
