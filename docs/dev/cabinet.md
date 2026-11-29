@@ -111,7 +111,12 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   doors, `INNER`) does the dividers' ends into the bottom and top (`Joint` along Z) and the
   rail into the sides, rows along the shelves' depth from `ein`; and without shelf pins (`input.fixed`)
   each shelf, per compartment, into the
-  side or divider at each end. A shelf right of a divider is `Joint::between`: half a pitch
+  side or divider at each end, a compartment's shelves at one end as a stack
+  (`Joinery::stack`, all but finger joints and dados): one cut through the board and every
+  shelf (`targets`), its pattern 2D, up the stack by the shelves' pitch (`count2` the shelves),
+  named after the lowest shelf. A cut costs more the more holes its board has, so a cut and a
+  pattern per shelf grew with the square of the shelves: a 2100 mm cabinet with five fixed
+  shelves went from 4.9 to 2.8 s (0.51.2). A shelf right of a divider is `Joint::between`: half a pitch
   along, one fewer, so the two shelves' holes in a divider do not meet; two dados opposite in a
   divider are refused past `(t - 3 mm)/2`. So a cabinet made with this branch's joinery and
   no pins gets joined shelves on its next Edit; one with no remembered method has `none` and
