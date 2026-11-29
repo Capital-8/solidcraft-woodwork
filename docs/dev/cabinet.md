@@ -128,7 +128,14 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   origin, where a pattern keeps its copies. A 2D pattern (bottom and top rows in one) made new
   bodies of the copies that missed the targets: not used. Time goes by the hole, about 70 ms
   each on this machine (each copy is a boolean), more in a big design: the default spacing is
-  250 mm. Measured in the sample kitchen: a box cabinet 3-7 s, the corner cabinets 7-8 s (about
+  250 mm. A cut costs about 10 ms, 9 more per cylinder it cuts and 6 more per hole already in
+  the board (0.51.2, measured on a 2000 mm board): one at a time, a board's holes cost the square
+  of their number. So `fittings::hole` (hinge cups and plates, handles, slide screws) makes
+  each cylinder a body named as its feature and `Kit::finish` cuts each board's in one
+  `solid.combine` (`<Board> holes`), after the joints and pins, whose many cuts are cheaper on
+  a board without them; a board with one such hole gets the plain cut back (a combine is a
+  command more, and each command costs more the bigger the design). A 2100 mm cabinet with two
+  doors (four hinges each) went from 3.0 to 2.0 s. Measured in the sample kitchen: a box cabinet 3-7 s, the corner cabinets 7-8 s (about
   4 without joinery). `finish` adds
   the parameters the cut list counts from, `<Prefix>_dowels`, `_confirmats`, `_screws` (the rows'
   counts summed; `parameters.change` on an edit, `0` when no longer used: `joint::COUNTS` go

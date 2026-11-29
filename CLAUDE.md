@@ -122,8 +122,11 @@ Read only the docs/dev file for the area you change; update it in the same PR.
   on another moving part: a corner cabinet's second door is jointed to the first (`Door return
   fold`, or `Door fold` when the pair hangs on the return), not to the cabinet, so it follows it.
   The fold turns out of the cabinet, onto the first door's face.
-- **A hole is a cylinder cut, never `solid.hole`.** `fittings::hole`, the pin rows and the joints
-  cut `solid.cylinder` with `operation: cut` out of the one board named in `targets`. A
+- **A hole is a cylinder cut, never `solid.hole`.** The pin rows and the joints
+  cut `solid.cylinder` with `operation: cut` out of the one board named in `targets`;
+  `fittings::hole` makes the cylinder a body of its own and `Kit::finish` cuts a board's holes
+  in one `solid.combine` (`<Board> holes`) after every other cut (a board's only hole is cut
+  directly): each cut costs more the more holes its board already has. A
   `solid.hole` keeps the face it was picked on, and in a design with many cabinets that
   face is not found again when the history is rebuilt (`the reference ... no longer exists
   as it was picked`): deleting any cabinet in the sample kitchen failed the dowel holes of

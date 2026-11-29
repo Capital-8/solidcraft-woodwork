@@ -260,3 +260,39 @@ fn a_parameter_value_is_found_in_the_reply_text() {
     assert_eq!(param_value(reply, "C_height"), Some(720.0));
     assert_eq!(param_value(reply, "C_depth"), None);
 }
+
+#[test]
+fn holes_drilled_into_a_board_are_cut_by_one_combine_at_the_end() {
+    let kit = Kit::new(&json!({"name": "A"})).unwrap();
+    let cylinder = |name: &str| ("solid.cylinder", json!({"name": name, "body_name": name}));
+    for (board, tool) in [("A Side L", "h1"), ("A Door", "c1"), ("A Side L", "h2")] {
+        kit.push(cylinder(tool));
+        kit.drill(board.into(), tool.into());
+    }
+    let last = vec![("solid.pattern.rectangular", json!({"name": "pins"}))];
+    let (commands, _) = kit.finish(last, [0.0; 3]);
+    // two holes: one combine, after everything else but the history folder
+    let combines: Vec<&Value> = (commands.iter())
+        .filter(|c| c.0 == "solid.combine")
+        .map(|c| &c.1)
+        .collect();
+    assert_eq!(combines.len(), 1);
+    assert_eq!(combines[0]["target"], "A Side L");
+    assert_eq!(combines[0]["tools"], json!(["h1", "h2"]));
+    assert_eq!(combines[0]["name"], "A Side L holes");
+    assert_eq!(commands[commands.len() - 2].0, "solid.combine");
+    // one hole: cut where it is made, into its own board only
+    let c1 = &commands.iter().find(|c| c.1["name"] == "c1").unwrap().1;
+    assert_eq!(
+        (&c1["operation"], &c1["targets"]),
+        (&json!("cut"), &json!(["A Door"]))
+    );
+    assert!(c1.get("body_name").is_none());
+    assert!(commands
+        .iter()
+        .find(|c| c.1["name"] == "h1")
+        .unwrap()
+        .1
+        .get("operation")
+        .is_none());
+}

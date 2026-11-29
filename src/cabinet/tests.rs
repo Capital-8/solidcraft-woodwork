@@ -402,14 +402,19 @@ fn a_door_hinges_on_its_outer_front_edge() {
     // the plate's screw holes on Side R, into it, about each cup's height
     let plate = of("Cabinet Side R hinge plate 1.2");
     assert_eq!(plate["axis"], json!([1, 0, 0]));
-    assert_eq!(plate["targets"], json!(["Cabinet Side R"]));
+    assert_eq!(
+        crate::kit::cut_into(&right, "Cabinet Side R hinge plate 1.2"),
+        json!(["Cabinet Side R"])
+    );
     assert!(plate["base"][2]
         .as_str()
         .unwrap()
         .ends_with("* HW_pitch + HW_pitch/2"));
-    assert!(right
-        .iter()
-        .all(|c| c.1["targets"] != json!(["Cabinet Side L"])));
+    assert!(right.iter().all(|c| {
+        let name = c.1["name"].as_str().unwrap_or_default();
+        !name.contains(" hinge plate ")
+            || crate::kit::cut_into(&right, name) != json!(["Cabinet Side L"])
+    }));
     assert!(of("Cabinet Door handle 1")["base"][0]
         .as_str()
         .unwrap()
@@ -960,7 +965,10 @@ fn drawer_slides_set_the_box_width_and_drill_both_sides() {
         .contains("HW_setback + floor((500 mm - 2*HW_setback) / HW_pitch) * HW_pitch"));
     let side = named(&commands, "Cabinet Side R Drawer 2 slide 1");
     assert_eq!(side["axis"], json!([1, 0, 0]));
-    assert_eq!(side["targets"], json!(["Cabinet Side R"]));
+    assert_eq!(
+        crate::kit::cut_into(&commands, "Cabinet Side R Drawer 2 slide 1"),
+        json!(["Cabinet Side R"])
+    );
     assert_eq!(
         side["base"][2],
         hole["base"][2].as_str().unwrap().replace("* 0", "* 1")
@@ -1675,8 +1683,10 @@ fn an_integrated_drawer_front_is_the_box_front() {
         assert_eq!(own["corner"][0], left["corner"][0], "{fronts}");
         let box_w = "((Cabinet_width - 2*Cabinet_thickness) - 2*HW_slide_t)";
         assert_eq!(own["length"], box_w, "{fronts}");
-        let handle = named(&commands, "Cabinet Drawer 1 Box front handle 2");
-        assert_eq!(handle["targets"], json!(["Cabinet Drawer 1 Box front"]));
+        assert_eq!(
+            crate::kit::cut_into(&commands, "Cabinet Drawer 1 Box front handle 2"),
+            json!(["Cabinet Drawer 1 Box front"])
+        );
         // the sides stay at box size, behind the front
         let side = |c: &[(&str, Value)]| named(c, "Cabinet Drawer 1 Left").clone();
         assert_eq!(side(&commands), side(&separate));
@@ -1766,9 +1776,16 @@ fn doors_hinge_on_the_sides_and_only_the_middle_ones_on_a_divider() {
     let models = crate::hardware::wanted(&commands);
     assert!(models.contains(&crate::hardware::hinge(crate::hardware::HALF_OVERLAY)));
     let plates = |side: &str| {
-        let all = commands.iter().filter(|c| c.1["targets"] == json!([side]));
-        all.filter(|c| c.1["name"].as_str().unwrap().contains(" hinge plate "))
-            .count()
+        let all = commands.iter().filter(|c| {
+            c.1["name"]
+                .as_str()
+                .unwrap_or_default()
+                .contains(" hinge plate ")
+        });
+        all.filter(|c| {
+            crate::kit::cut_into(&commands, c.1["name"].as_str().unwrap()) == json!([side])
+        })
+        .count()
     };
     assert_eq!((plates("Cabinet Side L"), plates("Cabinet Side R")), (4, 4));
     // inset doors fill their compartments: they alternate from the first as before, with no
@@ -1778,8 +1795,13 @@ fn doors_hinge_on_the_sides_and_only_the_middle_ones_on_a_divider() {
     let (inset, _) =
         build(&json!({"width": 900, "dividers": 2, "doors": 3, "fronts": "inset"})).unwrap();
     let inset_plates = |side: &str| {
-        let all = inset.iter().filter(|c| c.1["targets"] == json!([side]));
-        all.filter(|c| c.1["name"].as_str().unwrap().contains(" hinge plate "))
+        let all = inset.iter().filter(|c| {
+            c.1["name"]
+                .as_str()
+                .unwrap_or_default()
+                .contains(" hinge plate ")
+        });
+        all.filter(|c| crate::kit::cut_into(&inset, c.1["name"].as_str().unwrap()) == json!([side]))
             .count()
     };
     assert_eq!(inset_plates("Cabinet Side R"), 0);
@@ -1928,9 +1950,16 @@ fn double_dividers_give_each_door_its_own_board() {
     let models = crate::hardware::wanted(&commands);
     assert!(!models.contains(&crate::hardware::hinge(crate::hardware::HALF_OVERLAY)));
     let plates = |board: &str| {
-        let all = commands.iter().filter(|c| c.1["targets"] == json!([board]));
-        all.filter(|c| c.1["name"].as_str().unwrap().contains(" hinge plate "))
-            .count()
+        let all = commands.iter().filter(|c| {
+            c.1["name"]
+                .as_str()
+                .unwrap_or_default()
+                .contains(" hinge plate ")
+        });
+        all.filter(|c| {
+            crate::kit::cut_into(&commands, c.1["name"].as_str().unwrap()) == json!([board])
+        })
+        .count()
     };
     // Door 2 hinges on its left (the default): divider 1's right board
     let boards = [
@@ -2669,4 +2698,45 @@ fn pilaster_strips_need_a_deep_enough_shelf() {
     assert!(err.contains("121 mm"), "{err}");
     strips["depth"] = json!(169);
     assert!(build(&strips).is_ok());
+}
+
+#[test]
+fn a_boards_holes_are_cut_together_at_the_end() {
+    // a tall door has four hinges: eight plate holes in its side, which one at a time cost
+    // more each (a cut grows with the holes the board has), so a 2100 mm cabinet ran out of time
+    let p = json!({"height": 2100, "doors": 2, "drawers": 1, "handles": "knob"});
+    let (commands, _) = build(&p).unwrap();
+    let combines: Vec<&Value> = (commands.iter())
+        .filter(|c| c.0 == "solid.combine" && c.1["target"] == "Cabinet Side L")
+        .map(|c| &c.1)
+        .collect();
+    assert_eq!(combines.len(), 1);
+    let tools = combines[0]["tools"].as_array().unwrap();
+    let plates = tools
+        .iter()
+        .filter(|t| t.as_str().unwrap().contains(" hinge plate "));
+    assert_eq!(plates.count(), 8); // and the drawer slide's screw holes
+    assert_eq!(combines[0]["operation"], "cut");
+    let plate = &(commands.iter())
+        .find(|c| c.1["name"] == "Cabinet Side L hinge plate 4.2")
+        .unwrap()
+        .1;
+    assert_eq!(plate["body_name"], "Cabinet Side L hinge plate 4.2");
+    assert!(plate.get("operation").is_none());
+    // after every other cut: the joints' and pins' many cuts are cheaper before it
+    let at = |id: &str| commands.iter().position(|c| c.0 == id);
+    assert!(
+        at("solid.combine")
+            > commands
+                .iter()
+                .rposition(|c| c.0 == "solid.pattern.rectangular")
+    );
+    // a board's only hole is cut as it is made
+    let knob = &(commands.iter())
+        .find(|c| c.1["name"] == "Cabinet Drawer 1 Front handle 1")
+        .unwrap()
+        .1;
+    assert_eq!(knob["operation"], "cut");
+    assert_eq!(knob["targets"], json!(["Cabinet Drawer 1 Front"]));
+    assert!(knob.get("body_name").is_none());
 }

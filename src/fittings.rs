@@ -151,16 +151,21 @@ pub fn hole(
     depth: &str,
     what: &str,
 ) {
-    let name = &kit.name;
-    kit.push((
-        "solid.cylinder",
-        json!({
-            "base": position, "axis": into,
-            "diameter": d, "height": depth, "operation": "cut",
-            "targets": kit.targets(part),
-            "name": format!("{name} {part} {what}"),
-        }),
-    ));
+    let name = format!("{} {part} {what}", kit.name);
+    let mut args =
+        json!({"base": position, "axis": into, "diameter": d, "height": depth, "name": name});
+    match kit.targets(part).as_slice() {
+        // a body of its own, cut with the board's other holes by `Kit::finish`
+        [target] => {
+            args["body_name"] = json!(name);
+            kit.drill(target.clone(), name);
+        }
+        targets => {
+            args["operation"] = json!("cut");
+            args["targets"] = json!(targets);
+        }
+    }
+    kit.push(("solid.cylinder", args));
 }
 
 /// Where the hinge cups go on a door from `z0` up to `z1`, `door_h` mm high: one near each

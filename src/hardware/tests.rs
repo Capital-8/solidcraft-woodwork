@@ -264,8 +264,9 @@ fn the_models_are_counted_against_the_command_limit() {
     let made = definitions(&json!({}), &[HINGE.into(), PLATE.into()]).len() + 2;
     assert_eq!(cost(&commands), n + 4 + PARAMETERS.len() + made);
     let (cut, _) = crate::cabinet::build(&json!({"doors": 1, "hardware_models": "cut"})).unwrap();
-    assert_eq!(cut.len(), n - 2);
-    assert_eq!(cost(&cut), n - 2 + 4 + 4 + 1 + PARAMETERS.len() + made);
+    // no cups drilled, and so no combine of the door's holes
+    assert_eq!(cut.len(), n - 3);
+    assert_eq!(cost(&cut), n - 3 + 4 + 4 + 1 + PARAMETERS.len() + made);
     // a cabinet the models would take over the limit is made without them
     let big = json!({"width": 2400, "height": 2400, "dividers": 7, "doors": 8, "shelves": 3,
                      "handles": "pull", "door_handles": "pull"});
