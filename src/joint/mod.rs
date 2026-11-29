@@ -121,6 +121,8 @@ pub struct Joinery<'a> {
     rows: RefCell<Vec<Row>>,
     /// The fastener models of the joint being cut (`fastener`), for its row's body pattern.
     models: RefCell<Vec<String>>,
+    /// The joint being cut is the lowest of a stack (`stack`): every end board, and the rise.
+    stacked: RefCell<Option<(Vec<String>, String)>>,
     /// Fastener models: with Hardware models on and Fastener models `on` (off by default).
     fasteners: bool,
     slot: usize,         // in SLOTS
@@ -137,6 +139,8 @@ struct Row {
     features: Vec<String>,
     /// The fastener models, copied along by a pattern of bodies (copies `<name> (2)`, ...).
     models: Vec<String>,
+    /// A stack's (`Joinery::stack`): how many up, and the rise.
+    up: Option<(usize, String)>,
 }
 
 /// Which of a cabinet's methods a joint takes: the carcass's, the inside's, or the bottom's
@@ -273,6 +277,7 @@ impl<'a> Joinery<'a> {
             cuts: RefCell::default(),
             rows: RefCell::default(),
             models: RefCell::default(),
+            stacked: RefCell::default(),
             fasteners: kit.models != "off" && p["fastener_models"] == "on",
             slot,
             pocket_inside,
@@ -325,6 +330,23 @@ impl<'a> Joinery<'a> {
         self.joint_by(self.method(scope), j)
     }
 
+    /// Joints alike but for their end boards, each `rise` above the one before (fixed shelves):
+    /// one cut and one pattern for all of them, its copies up the stack too. A side's every cut
+    /// costs more the more holes it has, so a cut per shelf grew with the square of the shelves.
+    /// Finger joints and dados are cut one joint at a time.
+    pub fn stack(&self, scope: usize, joints: &[Joint], rise: &str) {
+        let method = self.method(scope);
+        let Some(first) = joints.first() else { return };
+        if joints.len() == 1 || matches!(method, "finger" | "dado" | "none") {
+            joints.iter().for_each(|j| self.joint(scope, j));
+            return;
+        }
+        let ends = joints.iter().map(|j| self.board(&j.end)).collect();
+        *self.stacked.borrow_mut() = Some((ends, rise.to_string()));
+        self.joint(scope, first);
+        *self.stacked.borrow_mut() = None;
+    }
+
     /// The cuts of one joint by `method`.
     pub fn joint_by(&self, method: &str, j: &Joint) {
         let method = method.to_string();
@@ -342,6 +364,12 @@ impl<'a> Joinery<'a> {
         };
         let name = format!("{} joint {} {}", self.kit.name, j.face, j.end);
         let (face, end) = (self.board(&j.face), self.board(&j.end));
+        let stacked = self.stacked.borrow().clone();
+        // every end board of a stack, which the copies up it reach
+        let ends = match &stacked {
+            Some((ends, _)) => ends.clone(),
+            None => vec![end.clone()],
+        };
         let t = &self.t;
         let mut features = Vec::new();
         let mut cut = |what: &str, base: [String; 3], axis: [i32; 3], d: String, h: String| {
@@ -350,9 +378,9 @@ impl<'a> Joinery<'a> {
                 _ => format!("{name} {method} {what}"),
             };
             let targets = match what {
-                "" if method == "dowels" => vec![face.clone(), end.clone()],
+                "" if method == "dowels" => [vec![face.clone()], ends.clone()].concat(),
                 "" => vec![face.clone()],
-                _ => vec![end.clone()],
+                _ => ends.clone(),
             };
             self.cylinder(&feature, base, json!(axis), &d, &h, targets);
             features.push(feature);
@@ -410,17 +438,10 @@ impl<'a> Joinery<'a> {
                 let feature = format!("{name} {method}");
                 let base = at(&entry);
                 let height = format!("{entry} - 10 mm");
-                self.cylinder(
-                    &feature,
-                    base,
-                    json!(axis),
-                    "9.5 mm",
-                    &height,
-                    vec![end.clone()],
-                );
+                self.cylinder(&feature, base, json!(axis), "9.5 mm", &height, ends.clone());
                 let pilot = format!("{feature} pilot");
                 let height = format!("10 mm + min({t} - 3 mm, 15 mm) / {cos}");
-                let targets = vec![end.clone(), face.clone()];
+                let targets = [ends.clone(), vec![face.clone()]].concat();
                 self.cylinder(&pilot, at("10 mm"), json!(axis), "3.5 mm", &height, targets);
                 self.fastener(|_| {});
                 features.extend([feature, pilot]);
@@ -480,7 +501,7 @@ impl<'a> Joinery<'a> {
                     "solid.box",
                     json!({
                         "length": size[0], "width": size[1], "height": size[2],
-                        "corner": corner, "operation": "cut", "targets": [face, end],
+                        "corner": corner, "operation": "cut", "targets": ([vec![face], ends].concat()),
                         "name": feature,
                     }),
                 ));
@@ -532,6 +553,7 @@ impl<'a> Joinery<'a> {
                             pitch: pitch.clone(),
                             features: vec![feature],
                             models: vec![],
+                            up: None,
                         }),
                     }
                 }
@@ -576,11 +598,16 @@ impl<'a> Joinery<'a> {
             self.counts.borrow_mut().push((item, "1".into()));
             return;
         }
-        self.counts.borrow_mut().push((item, count.clone()));
+        let up = stacked.map(|(ends, rise)| (ends.len(), rise));
+        let total = match &up {
+            Some((n, _)) => format!("{count} * {n}"),
+            None => count.clone(),
+        };
+        self.counts.borrow_mut().push((item, total));
         let mut rows = self.rows.borrow_mut();
         match rows
             .iter_mut()
-            .find(|r| r.along == j.along && r.count == count)
+            .find(|r| r.along == j.along && r.count == count && r.up == up)
         {
             Some(row) => {
                 row.features.extend(features);
@@ -593,6 +620,7 @@ impl<'a> Joinery<'a> {
                 pitch,
                 features,
                 models,
+                up,
             }),
         }
     }
@@ -678,21 +706,21 @@ impl<'a> Joinery<'a> {
         }
         let mut cuts = self.cuts.take();
         for row in self.rows.take() {
-            cuts.push((
-                "solid.pattern.rectangular",
-                json!({
-                    "features": row.features, "name": row.name,
-                    "dir1": row.along, "count1": row.count, "spacing1": row.pitch.clone(),
-                }),
-            ));
+            let mut pattern =
+                json!({"dir1": row.along, "count1": row.count, "spacing1": row.pitch});
+            if let Some((n, rise)) = &row.up {
+                pattern["dir2"] = json!([0, 0, 1]);
+                pattern["count2"] = json!(n);
+                pattern["spacing2"] = json!(rise);
+            }
+            let mut features = pattern.clone();
+            features["features"] = json!(row.features);
+            features["name"] = json!(row.name);
+            cuts.push(("solid.pattern.rectangular", features));
             if !row.models.is_empty() {
-                cuts.push((
-                    "solid.pattern.rectangular",
-                    json!({
-                        "bodies": row.models, "name": format!("{} fasteners", row.name),
-                        "dir1": row.along, "count1": row.count, "spacing1": row.pitch,
-                    }),
-                ));
+                pattern["bodies"] = json!(row.models);
+                pattern["name"] = json!(format!("{} fasteners", row.name));
+                cuts.push(("solid.pattern.rectangular", pattern));
             }
         }
         cuts

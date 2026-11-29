@@ -491,6 +491,8 @@ impl Cabinet<'_> {
         }
         // The same shelves in every compartment.
         for cell in 0..=n {
+            // the fixed shelves' joints at their left end and their right, each joined as a stack
+            let mut ends: [Vec<Joint>; 2] = Default::default();
             for i in 0..s {
                 // Height over the bottom panel: evenly spaced, or on the nearest row of pins.
                 let mut over = format!("{egap}*{} + {et}*{i}", i + 1);
@@ -526,10 +528,13 @@ impl Cabinet<'_> {
                 };
                 let mid = format!("{z} + {et}/2");
                 let right = format!("{x} + {ecell}");
-                for (face, plane, into) in [
+                for (k, (face, plane, into)) in [
                     (face(cell, false), &x, 1),
                     (face(cell + 1, true), &right, -1),
-                ] {
+                ]
+                .into_iter()
+                .enumerate()
+                {
                     let joint = Joint {
                         face,
                         end: part.clone(),
@@ -543,8 +548,11 @@ impl Cabinet<'_> {
                         // (a double divider's two boards each carry one shelf)
                         between: into == 1 && cell > 0 && !input.double,
                     };
-                    self.joinery.joint(INNER, &joint);
+                    ends[k].push(joint);
                 }
+            }
+            for stack in &ends {
+                self.joinery.stack(INNER, stack, &format!("{egap} + {et}"));
             }
         }
         if let Some(rail) = erail {

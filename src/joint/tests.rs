@@ -497,13 +497,27 @@ fn without_pins_the_shelves_are_fixed_and_joined_to_the_sides_and_dividers() {
     assert!(y.contains("K_joint_edge + ("), "{y}");
     let other = find(&commands, "K joint Divider 1 Shelf 1.1 dowels");
     assert_eq!(other["axis"], json!([-1, 0, 0]));
+    // a compartment's shelves are one stack at each end: one cut through all of them, and the
+    // pattern's copies up the stack too (a cut per shelf grew with the square of the shelves)
     assert!(
-        find(&commands, "K joint Side R Shelf 2.2 dowels")["targets"]
-            == json!(["K Side R", "K Shelf 2.2"])
+        find(&commands, "K joint Side R Shelf 2.1 dowels")["targets"]
+            == json!(["K Side R", "K Shelf 2.1", "K Shelf 2.2"])
     );
+    assert!(!commands
+        .iter()
+        .any(|c| c.1["name"] == "K joint Side R Shelf 2.2 dowels"));
+    let stack = row(&commands, "K joint Side R Shelf 2.1 dowels");
+    assert_eq!(
+        (&stack["dir2"], &stack["count2"]),
+        (&json!([0, 0, 1]), &json!(2))
+    );
+    assert!(stack["spacing2"]
+        .as_str()
+        .unwrap()
+        .ends_with("+ K_thickness"));
     let between = row(&commands, "K joint Divider 1 Shelf 2.1 dowels");
     assert!(between["count1"].as_str().unwrap().ends_with("- 1)"));
-    // dividers (2 ends) and shelves (2 ends each of 4)
+    // dividers (2 ends) and shelves (2 ends of 2 compartments, each a stack of 2)
     let dowels = (commands.iter())
         .find(|c| c.1["name"] == "K_dowels")
         .unwrap();
@@ -513,7 +527,15 @@ fn without_pins_the_shelves_are_fixed_and_joined_to_the_sides_and_dividers() {
             .unwrap()
             .matches("max(2")
             .count(),
-        2 + 8
+        2 + 4
+    );
+    assert_eq!(
+        dowels.1["expression"]
+            .as_str()
+            .unwrap()
+            .matches(" * 2")
+            .count(),
+        4
     );
     // a dado: the shelf as long again as the grooves
     let p = json!({"name": "K", "shelves": 1, "joints_inner": "dado"});
