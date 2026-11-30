@@ -131,6 +131,37 @@ pub fn matched(cabinet: &str, design: &Value) -> Result<Value, String> {
     Ok(json!({"prefix": from, "values": values, "names": names, "setup": setup}))
 }
 
+/// The run's shared parameter (#137) an expression names: the name of a `Run_` parameter the
+/// design has, on its own or less the lift a base took off (`lift` mm, #332). None for any
+/// other expression: one the user wrote, or one of another cabinet's.
+// ponytail: the lift is in each member's expression, not in the group's parameter: the group's
+// value stays the height from before the base took its part off, and the run's owner (whose
+// height the line gives) leaves the run, so the group's parameter drives the matched members
+// only.
+pub fn group(expression: &str, design: &Value, lift: f64) -> Option<String> {
+    let expression = expression.trim();
+    let name = match expression.split_once(" - ") {
+        // `Run_A_height - 208 mm`: the group's parameter less the lift a base took off
+        Some((name, off)) => {
+            let off = off.strip_suffix(" mm")?.trim().parse::<f64>().ok()?;
+            if (off - lift).abs() > 1e-6 {
+                return None;
+            }
+            name.trim()
+        }
+        None => expression,
+    };
+    if !name.starts_with("Run_") {
+        return None;
+    }
+    let taken = design["params"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .any(|p| p["name"] == name);
+    taken.then(|| name.to_string())
+}
+
 /// Whether an expression names one of the cabinet `prefix`'s parameters (`A_height`, not
 /// `BA_height` or `Tall`).
 fn names_own(expression: &str, prefix: &str) -> bool {
@@ -155,6 +186,8 @@ pub struct Kit {
     pub prefix: String,
     pub unit: &'static str,
     scale: f64, // mm per unit
+    lift: f64,  // `base_lift`: what a base took off the height, in mm (#303)
+    run: Value, // `_run`: a size's expression over its run's shared parameter (#137, #332)
     centre: RefCell<[String; 2]>,
     commands: RefCell<Commands>,
     bodies: RefCell<Vec<String>>,
@@ -199,8 +232,10 @@ impl Kit {
             prefix: prefix(name),
             unit,
             scale,
+            lift: p.get("base_lift").and_then(Value::as_f64).unwrap_or(0.0),
             link: p.get("_match").cloned().unwrap_or_default(),
             line: p.get("_line").cloned().unwrap_or_default(),
+            run: p.get("_run").cloned().unwrap_or_default(),
             existing: p.get("_existing").cloned().unwrap_or_default(),
             labels: p.get("labels").and_then(Value::as_bool).unwrap_or(false),
             models,
@@ -258,7 +293,16 @@ impl Kit {
             let over = self.line[key].as_str();
             let tolerance = if over.is_some() { 1e-3 } else { 1e-6 };
             if (now - mm_value).abs() > tolerance {
-                let expression = over.map_or(length, String::from);
+                let expression = match over {
+                    Some(over) => over.to_string(),
+                    // A size of a run keeps the run's shared parameter, less what a base took
+                    // off it (#332): the run follows whatever it follows, and so does the
+                    // cabinet, which is what the base's keep-height would take away.
+                    None => match self.run[key].as_str() {
+                        Some(group) => self.lowered(group),
+                        None => length,
+                    },
+                };
                 self.push((
                     "parameters.change",
                     json!({"name": id, "expression": expression}),
@@ -285,6 +329,17 @@ impl Kit {
             }),
         ));
         id
+    }
+
+    /// The run's shared parameter less what a base took off the height (`base_lift`, mm): the
+    /// cabinet keeps following the run (#332).
+    // ponytail: the lift is in the member's expression, not in the group's parameter: the
+    // group's value stays the height from before the base took its part off (`kit::group`).
+    fn lowered(&self, group: &str) -> String {
+        match self.lift > 0.0 {
+            true => format!("{group} - {} mm", (self.lift * 1e6).round() / 1e6),
+            false => group.to_string(),
+        }
     }
 
     /// The width and depth of the bounding box, as expressions: positions are shifted by half

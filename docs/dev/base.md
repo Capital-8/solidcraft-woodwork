@@ -33,10 +33,16 @@ Mobile base (`base`, `bolts`), screws, and the removed Frame function. The full 
   takes off only the difference and one run with No gives it back; no rebuild when it is the
   same; a line cabinet's numeric height too, the fallback when its line cannot be read. Height
   from line reads the line less `base_lift` (`along_line`, the expression `<dim> - <lift> mm`),
-  so Edit and Apply settings keep it. A cabinet whose base is gone (`reached_base` none) gets its
-  height back in Apply settings and Edit (`fitted` with lift 0). The worktops over the cabinets
-  are made again at the end, kept height or not (`execute("worktop")` with their remembered
-  values, nothing picked).
+  so Edit and Apply settings keep it. A cabinet of a run (Match selected) keeps following the
+  run: its height is the run's shared parameter less the lift (`Run_A_height - 208 mm`), not a
+  number, so it grows with the run (#332). The lift is in each member's expression, not in the
+  group's parameter: `Run_A_height` keeps the height from before the base took its part off,
+  and the run's owner, whose height the line gives, leaves the run and follows the line, so the
+  group's parameter drives the matched members only. A cabinet whose base is gone
+  (`reached_base` none)
+  gets its height back in Apply settings and Edit (`fitted` with lift 0). The worktops over the
+  cabinets are made again at the end, kept height or not (`execute("worktop")` with their
+  remembered values, nothing picked).
 - The worktops over a base's cabinets are made again with `_remake` (#320): the worktop takes
   no selection then, so a board of the base picked in the Base dialog (Preview keeps the
   selection through `select.clear`) is not refused as "not part of a cabinet or a worktop".

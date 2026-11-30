@@ -499,17 +499,22 @@ def test_a_base_keeps_the_overall_height(approval):
     # #303: A, 900 tall, on a riser 100 mm high (Keep overall height, the default off casters):
     # its top stays at 900, the cabinet now 800; so after Apply settings, and a run again with a
     # 150 mm frame keeps it there (750). On casters, No by default: the top goes up.
+    # A cabinet that is not in a run keeps a number for its height, not an expression (#332).
     results = designed(approval, NONE, [
         plugin(approval, "cabinet", {"name": "A", "width": 600, "height": 900, "shelves": 0, "doors": 0}),
         pick("A Side L"), plugin(approval, "base", {"name": "Bench", "under": "none", "frame_height": 100}),
         MEASURE, plugin(approval, "rebuild", {}), MEASURE,
         pick(), plugin(approval, "base", {"name": "Bench", "under": "none", "frame_height": 150}), MEASURE,
         plugin(approval, "cabinet", {"name": "B", "width": 600, "height": 900, "shelves": 0, "doors": 0}),
-        pick("B Side L"), plugin(approval, "base", {"name": "Cart"}), MEASURE])
+        pick("B Side L"), plugin(approval, "base", {"name": "Cart"}), MEASURE,
+        {"command": "document.inspect", "params": {"bodies": False, "timeline": False}}])
     for i, low in ((3, 100), (5, 100), (8, 150)):
         side = boxes(results[i])["A Side L"]
         assert side[2] == low and side[5] == 900, (i, side)
     assert boxes(results[12])["B Side L"][5] == 1070, boxes(results[12])["B Side L"]
+    params = {p["name"]: p.get("expression") for p in results[13]["params"]}
+    assert params["A_height"] == "750 mm", params["A_height"]
+    assert params["B_height"] == "900 mm", params["B_height"]
 
 
 def test_height_from_a_line_on_a_base_is_floor_to_top(approval):

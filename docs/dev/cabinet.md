@@ -65,6 +65,19 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   takes only that size out of the run. An older `_match` without `names` points at
   `<prefix>_<key>` as before; no migration. A matched cabinet gets a plinth only if the selected
   one has one. Material is not matched.
+- A cabinet of a run keeps following the run when a base lowers its height (#332): its height is
+  the run's shared parameter less the lift (`Run_A_height - 208 mm`), not a number, so it grows
+  with the run when the line or the group's parameter changes. `edit::merge` restores the group's
+  parameter the height follows from the design (`_run`; `kit::group` reads the design's
+  expression, the group's parameter on its own or less the lift a base took off, `base_lift`),
+  and `Kit::parameter_as` writes it. A size the user gave a value of its own is out of the run,
+  so it is a number as before.
+- The lift is in each member's expression, not in the group's parameter (`kit::group`'s
+  `ponytail:`), and two things follow: the group's value stays the height from before the base
+  took its part off (`Run_A_height` reads the line's 910 while the cabinets are 702), and the
+  run's owner leaves the run when a base lowers its height, because its own parameter is the
+  line's expression again (`A_height = "Top_l1 - 208 mm"`). The group's parameter then drives
+  the matched members only: a change of it by hand moves them and not the owner.
 - **Joinery at build** (`src/joint/`): the cabinet's `joints` (a Woodwork setting, filled in by
   `settings::design`; carcass: sides to bottom and top, a `top: rails` cabinet's rails one fastener each,
   `Joint::single`) is `none`, `dowels` (the default), `confirmat` or `screws` (4 x 50 mm, a thinner confirmat: `SCREW`), `cam` (thread hole in the face board, cam housing and shank in the end board from the face

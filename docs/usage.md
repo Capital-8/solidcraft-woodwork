@@ -626,7 +626,16 @@ the group.
   run never hangs on A), and points both A's and the new cabinet's parameters at it (`A_height = Run_A_height`,
   `B_height = Run_A_height`). Matching a cabinet that is already in a run joins that run: C
   matched to B points at `Run_A_height` too, not at B.
-- **Change the run:** change `Run_A_height` in Parameters, and every cabinet in the run follows.
+- **Change the run:** change `Run_A_height` in Parameters, and every cabinet in the run follows —
+  except the run's owner when its height comes from a line: a base with **Keep overall height**
+  gives the owner the line's expression again, and it follows the line from then on (see below).
+- **A base under the run:** with **Keep overall height** the cabinets are built again lower by
+  what the base lifts them, and they keep following the run: the height is the group's parameter
+  less that lift (`B_height = Run_A_height - 208 mm`), so the run still grows together and the
+  matched cabinet still follows the one it matches. The lift is in each cabinet's expression, not
+  in the group's parameter: `Run_A_height` keeps the height from before the base took its part
+  off (it reads 910 while the cabinets are 702), and the run's owner, whose height the line
+  gives, follows the line and not the group.
 - **Take one cabinet out:** give its own parameter a value (`B_height = 700 mm` in Parameters,
   or a new height in Edit). Only that size leaves the run; the others stay in it.
 - **Delete a cabinet:** the group's parameters are not any cabinet's, so deleting a cabinet, A
@@ -955,6 +964,8 @@ stands them on it:
   again with No the cabinets get their height back, as does a cabinet whose base was deleted, at
   its next Apply settings or Edit. A cabinet with **Height from line** reads the
   line as floor to top: its height is the line less the lift, and follows the line's dimension.
+  A cabinet that was matched to another keeps following it: its height is the run's parameter
+  less the lift (`B_height = Run_A_height - 208 mm`), so the two grow together.
   Under a worktop, the box is lower by the worktop's thickness too and the worktop is made again
   on it, so the height you typed is the finished height (worktop + base + box).
   Editing the base (pick one of its boards) leaves the worktop as it is: it is made again over its

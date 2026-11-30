@@ -108,6 +108,101 @@ fn a_rebuilt_size_from_a_line_keeps_its_expression() {
 }
 
 #[test]
+fn a_rebuilt_height_of_a_run_keeps_its_expression() {
+    // A base with Keep overall height lowers the height (#303): a cabinet of a run keeps
+    // following its run (#332), so its height stays an expression over the run's shared
+    // parameter, less what the base took off, and not a plain number.
+    let design = json!({"params": [
+        {"name": "Run_A_height", "value": 910.0, "expression": "Top_l1"},
+        {"name": "B_height", "value": 910.0, "expression": "Run_A_height"},
+    ]});
+    let remembered = json!({"entry": "cabinet", "params": {"name": "B", "base_lift": 208}});
+    let (_, mut params) = crate::edit::merge(&remembered, &json!({}), &design).unwrap();
+    // the base lowered the height by the lift (208 mm)
+    params["height"] = json!(702);
+    let commands = crate::cabinet::build(&params).unwrap().0;
+    let change = commands.iter().find(|c| c.1["name"] == "B_height").unwrap();
+    assert_eq!(change.1["expression"], "Run_A_height - 208 mm");
+    // the base is gone: the cabinet gets its height back, and rejoins the run
+    let design = json!({"params": [
+        {"name": "Run_A_height", "value": 910.0, "expression": "Top_l1"},
+        {"name": "B_height", "value": 702.0, "expression": "Run_A_height - 208 mm"},
+    ]});
+    let remembered = json!({"entry": "cabinet", "params": {"name": "B", "base_lift": 208}});
+    let (_, mut params) = crate::edit::merge(&remembered, &json!({}), &design).unwrap();
+    params["base_lift"] = json!(0);
+    params["height"] = json!(910);
+    let commands = crate::cabinet::build(&params).unwrap().0;
+    let change = commands.iter().find(|c| c.1["name"] == "B_height").unwrap();
+    assert_eq!(change.1["expression"], "Run_A_height");
+    // a size of its own (the user gave it a value): out of the run, a plain number as before
+    let design = json!({"params": [
+        {"name": "B_height", "value": 700.0, "expression": "700 mm"},
+    ]});
+    let remembered = json!({"entry": "cabinet", "params": {"name": "B"}});
+    let (_, mut params) = crate::edit::merge(&remembered, &json!({}), &design).unwrap();
+    params["height"] = json!(492);
+    let commands = crate::cabinet::build(&params).unwrap().0;
+    let change = commands.iter().find(|c| c.1["name"] == "B_height").unwrap();
+    assert_eq!(change.1["expression"], "492 mm");
+}
+
+#[test]
+fn the_group_a_height_follows_is_recognised() {
+    // `edit::merge` restores the run's shared parameter the height follows (#332): the
+    // parameter itself, or the parameter less what a base took off.
+    let run = |expression: &str, lift: f64| {
+        let design = json!({"params": [
+            {"name": "Run_A_height", "value": 910.0, "expression": "Top_l1"},
+            {"name": "B_height", "value": 702.0, "expression": expression},
+        ]});
+        let remembered = json!({"entry": "cabinet", "params": {"name": "B", "base_lift": lift}});
+        let (_, params) = crate::edit::merge(&remembered, &json!({}), &design).unwrap();
+        params["_run"].clone()
+    };
+    assert_eq!(run("Run_A_height", 0.0), json!({"height": "Run_A_height"}));
+    assert_eq!(
+        run("Run_A_height - 208 mm", 208.0),
+        json!({"height": "Run_A_height"})
+    );
+    // another lift (the base's is another), another expression: not the run's
+    assert_eq!(run("Run_A_height - 208 mm", 170.0), json!(null));
+    assert_eq!(run("Run_A_height - 208 in", 208.0), json!(null));
+    assert_eq!(run("Top_l1 - 208 mm", 208.0), json!(null));
+    assert_eq!(run("700 mm", 0.0), json!(null));
+    // the height given another value (Edit): the cabinet leaves the run, as it does today
+    let design = json!({"params": [
+        {"name": "Run_A_height", "value": 910.0, "expression": "Top_l1"},
+        {"name": "B_height", "value": 910.0, "expression": "Run_A_height"},
+    ]});
+    let remembered = json!({"entry": "cabinet", "params": {"name": "B"}});
+    let (_, params) = crate::edit::merge(&remembered, &json!({"height": 800}), &design).unwrap();
+    assert_eq!(params["_run"], json!(null));
+    let (_, params) = crate::edit::merge(&remembered, &json!({"height": 910}), &design).unwrap();
+    assert_eq!(params["_run"], json!({"height": "Run_A_height"}));
+}
+
+#[test]
+fn an_inch_design_keeps_its_run_after_an_edit() {
+    // The Edit dialog shows the height rounded to 1e-4 of the cabinet's unit, so the run's
+    // parameter is compared with that rounding: the design's height and the dialog's are the
+    // same size (#332).
+    let design = json!({"params": [
+        {"name": "Run_A_height", "value": 900.00074, "expression": "900.0007 in"},
+        {"name": "B_height", "value": 730.00074, "expression": "Run_A_height - 170 mm"},
+    ]});
+    let remembered =
+        json!({"entry": "cabinet", "params": {"name": "B", "units": "in", "base_lift": 170}});
+    // the height as the dialog shows it: 28.7402 in
+    let (_, params) =
+        crate::edit::merge(&remembered, &json!({"height": 28.7402}), &design).unwrap();
+    assert_eq!(params["_run"], json!({"height": "Run_A_height"}));
+    // a height of its own: the cabinet leaves the run
+    let (_, params) = crate::edit::merge(&remembered, &json!({"height": 30.0}), &design).unwrap();
+    assert_eq!(params["_run"], json!(null));
+}
+
+#[test]
 fn a_matched_plinth_takes_the_set_back_when_there_is_one() {
     let design = json!({"params": [
         {"name": "A_height", "value": 900.0}, {"name": "A_plinth", "value": 100.0},
