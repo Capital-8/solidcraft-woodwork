@@ -115,7 +115,13 @@ The kitchen in the banner is in the repo:
   an oak worktop with a sink cut-out, a different joinery method on several cabinets, a shelf
   added with an Edit, a shop drawing of every cabinet, and some doors and a drawer left open.
 
-To rebuild it, run `python build.py` and then `python examples/kitchen.py`.
+The mobile workbench from the YouTube video is there too: [`examples/workbench.sc`](examples/workbench.sc),
+its cut list [`examples/workbench-cutlist.csv`](examples/workbench-cutlist.csv), and the script
+[`examples/workbench.py`](examples/workbench.py): two sketches, a saw bay, four cabinets on a line,
+a worktop with dog holes and a timber base on casters. It was made with the next release's plugin
+and SolidCraft 0.52, so open it in SolidCraft 0.52 or newer.
+
+To rebuild the kitchen, run `python build.py` and then `python examples/kitchen.py`.
 
 ## Build from source
 
