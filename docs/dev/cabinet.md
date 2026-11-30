@@ -80,7 +80,9 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   `Joinery::extension` is the thickness, so the end board runs through the face board, and each
   joint is two box cuts in the overlap (`joint::finger`): `<face> finger <end>` from the second
   finger on, `<end> finger <face>` from the first, `w = run / (2*floor(run/(2*fw)) + 1)` with
-  `fw` the parameter `<Prefix>_finger_width` (auto, 0: the expression `<Prefix>_thickness`),
+  `fw` the parameter `<Prefix>_finger_width` (auto, 0: the expression `<Prefix>_thickness`, so
+  the parameter holds the thickness; Apply settings tells the auto and a width of its own
+  apart),
   repeated every `2w` by two shared rows (`<Name> fingers <n>`) for the whole shell: 8 cuts and
   2 patterns a cabinet. The cut list notes the boards (`cutlist::fingered`, `_fingered`).
   Over a plinth board or notch (`closed_bottom` in `Joinery::new`) the bottom's joints take the

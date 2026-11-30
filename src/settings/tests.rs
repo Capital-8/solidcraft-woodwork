@@ -340,6 +340,49 @@ fn apply_follows_changed_defaults_and_keeps_what_was_chosen() {
 }
 
 #[test]
+fn apply_reports_no_change_for_a_cabinet_with_finger_joints() {
+    // A cabinet with finger joints: the width is a mode, 0 as wide as the boards are thick
+    // (#333). Nothing changed: nothing is reported.
+    let stored = json!({"document": {"settings": {"joints": "finger"}}});
+    let mut built = json!({"units": "mm", "thickness": 18.0, "plinth": 0.0});
+    design("cabinet", &mut built, &stored);
+    // what `edit::merge` reads from the design: the auto, so the mode is 0
+    assert_eq!(built["finger_width"], 0.0);
+    assert!(
+        apply("cabinet", &built, &stored, false).is_none(),
+        "nothing changed"
+    );
+    // a width that changed is applied and reported
+    let wider = json!({"document": {"settings": {"joints": "finger", "finger_width": 30}}});
+    let (p, changed) = apply("cabinet", &built, &wider, false).unwrap();
+    assert_eq!(changed, ["finger_width"]);
+    assert_eq!(p["finger_width"], 30.0);
+}
+
+#[test]
+fn apply_reports_a_finger_width_that_goes_to_auto_and_back() {
+    // The auto and a fixed width are different choices, though the same width today: a
+    // cabinet fixed at the boards' thickness goes back to the auto, and an auto one to a
+    // fixed width of the same 18 mm (#333). Both are reported and applied.
+    let stored = json!({"document": {"settings": {"joints": "finger"}}});
+    let mut built = json!({"units": "mm", "thickness": 18.0, "plinth": 0.0});
+    design("cabinet", &mut built, &stored);
+    // the width fixed at the boards' thickness
+    built["finger_width"] = json!(18.0);
+    let auto = json!({"document": {"settings": {"joints": "finger", "finger_width": 0}}});
+    let (p, changed) = apply("cabinet", &built, &auto, false).unwrap();
+    assert_eq!(changed, ["finger_width"]);
+    assert_eq!(p["finger_width"], 0.0);
+    // and the other way round: the auto to a fixed width of the same 18 mm
+    let mut auto = json!({"units": "mm", "thickness": 18.0, "plinth": 0.0});
+    design("cabinet", &mut auto, &stored);
+    let fixed = json!({"document": {"settings": {"joints": "finger", "finger_width": 18}}});
+    let (p, changed) = apply("cabinet", &auto, &fixed, false).unwrap();
+    assert_eq!(changed, ["finger_width"]);
+    assert_eq!(p["finger_width"], 18.0);
+}
+
+#[test]
 fn apply_takes_the_hardware_models_both_ways() {
     let mut built = json!({"units": "mm", "plinth": 0.0});
     design("cabinet", &mut built, &json!({}));

@@ -11,6 +11,7 @@ pub const KEY: &str = "io.github.tomasdjo.woodwork";
 /// The sizes that are design parameters: on an edit they are read from the design, where the
 /// user may have changed them, not from what was remembered.
 /// `wall_rail` is here so that `Kit` knows the cabinet has it (see `cabinet::build`).
+/// The finger width is read as its mode: 0 is as wide as the boards are thick (#333).
 const SIZES: [&str; 35] = [
     "width",
     "height",
@@ -462,6 +463,20 @@ pub fn merge(
         if let Some(mm) = found.and_then(|p| p["value"].as_f64()) {
             // the reveal is a mm field whatever the cabinet's unit
             let scale = if key == "reveal" { 1.0 } else { scale };
+            // The finger width of 0 is "as wide as the boards are thick": the parameter is
+            // then the thickness, not a width of its own (#333). Its expression says which
+            // it is: the auto and a width of the same size are different choices.
+            // ponytail: the mode is read from the expression's text: a parameter written by
+            // hand that means the thickness in another way is classified as a fixed width,
+            // though it keeps its own expression and follows the thickness as that says
+            let mm = match key {
+                "finger_width"
+                    if found.is_some_and(|p| p["expression"] == format!("{prefix}_thickness")) =>
+                {
+                    0.0
+                }
+                _ => mm,
+            };
             params.insert(key.into(), json!((mm / scale * 1e6).round() / 1e6));
             existing.insert(key.into(), json!(mm));
         }

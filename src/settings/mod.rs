@@ -433,7 +433,15 @@ pub fn apply(
     let mut out = params.clone();
     let mut changed = Vec::new();
     for (key, value) in wanted.as_object().into_iter().flatten() {
-        if !same(&out[key.as_str()], value) {
+        // The finger width is a mode: 0 is as wide as the boards are thick, a number a
+        // width of its own (#333). The two are different choices, though the same width
+        // today, so they are compared as the modes they are and not as widths (`edit::merge`
+        // reads the mode from the design parameter's expression).
+        let differs = match key.as_str() {
+            "finger_width" => !crate::edit::same(&out[key.as_str()], value),
+            _ => !same(&out[key.as_str()], value),
+        };
+        if differs {
             out[key.as_str()] = value.clone();
             changed.push(key.clone());
         }

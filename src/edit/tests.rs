@@ -219,6 +219,27 @@ fn the_top_survives_an_edit() {
 }
 
 #[test]
+fn the_finger_width_is_read_as_its_mode() {
+    // The finger width of 0 is "as wide as the boards are thick": the parameter is then the
+    // thickness, not a width of its own (#333). Its expression says which it is, and the
+    // two are different choices, though the same width today.
+    let made = remember("cabinet", &json!({"joints": "finger"}), "A");
+    let auto = json!({"params": [
+        {"name": "A_finger_width", "value": 18.0, "expression": "A_thickness"},
+    ]});
+    let (_, params) = merge(&made[KEY], &json!({}), &auto).unwrap();
+    assert_eq!(params["finger_width"], 0.0);
+    assert_eq!(params["_existing"]["finger_width"], 0.0);
+    // a width of its own is that width
+    let fixed = json!({"params": [
+        {"name": "A_finger_width", "value": 18.0, "expression": "18 mm"},
+    ]});
+    let (_, params) = merge(&made[KEY], &json!({}), &fixed).unwrap();
+    assert_eq!(params["finger_width"], 18.0);
+    assert_eq!(params["_existing"]["finger_width"], 18.0);
+}
+
+#[test]
 fn the_plinth_type_survives_an_edit() {
     for entry in ["cabinet", "corner"] {
         let made = remember(entry, &json!({"plinth": 100, "plinth_type": "legs"}), "A");

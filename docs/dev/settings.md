@@ -152,7 +152,15 @@ long as several cabinets) that the guest's `run` turns into `control.progress`. 
 gets no plinth, also one that still remembers one (made before #281): built with one, its sides
 changed under a line picked along them and the base built it again. The reply: `applied`, `changed` (each cabinet's fields that
 changed), `skipped` (with `why`) and `message`. A cabinet without a plinth keeps its plinth type
-and set-back too, so it is skipped when nothing else differs.
+and set-back too, so it is skipped when nothing else differs. The finger width is a mode, not a
+width: 0 is "as wide as the boards are thick", a number a width of its own, and the two are
+different choices though the same width today, so Apply settings tells them apart and a change
+between them is reported and applied (#333). The mode is read from the design parameter's
+expression (`<Prefix>_thickness` is the auto): a parameter written by hand that means the
+thickness in another way is classified as a fixed width, not as the auto. Apply settings
+treats it as one: a change to the auto is reported and applied, and the parameter is given
+the thickness's expression. Until then the parameter keeps its own expression, and it follows
+the thickness as that expression says.
 Apply settings never overwrites what was chosen for a cabinet. Design-wide (applied):
 material, thickness, reveal, joinery and its sizes, hardware models, hinge angle, slide type,
 fastener models, back/drawer/cleat thicknesses, plinth height and set-back (on a cabinet with a

@@ -849,7 +849,12 @@ the design as it was. A job has no Preview.
   updating Woodwork.
 
 The reply names the cabinets `applied`, what `changed` in each, and those `skipped` and why
-(already has these settings, or not part of a cabinet).
+(already has these settings, or not part of a cabinet). A setting that did not change is not
+reported. **Finger width** 0 means "as wide as the boards are thick", and a width of its own is
+another choice, though the same width today: Apply settings tells them apart, so changing
+between the two is a change and is applied. It reads them from the cabinet's parameter
+(`Name_finger_width`): the auto is the expression `Name_thickness`, a width of its own a
+number, so one written by hand in another way is read as a fixed width.
 
 ## Panel
 

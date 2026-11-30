@@ -213,6 +213,54 @@ def test_apply_settings_follows_a_changed_default(approval):
     assert box["W Bottom"][2] == 0 and not any(b.startswith("W Leg") for b in box), box["W Bottom"]
 
 
+def test_apply_settings_reports_no_change_for_finger_joints(approval):
+    # A with finger joints: the width of 0 is "as wide as the boards are thick", so its
+    # parameter follows the thickness. Apply settings with nothing changed: nothing is reported
+    # (#333). A width that changed is applied and reported, and once more nothing is.
+    light = {"shelves": 0, "depth": 300}
+    results = cli([setting(approval, {"joints": "finger"}),
+                   plugin(approval, "cabinet", {"name": "A", "place": "origin", **light}),
+                   plugin(approval, "rebuild", {}),
+                   setting(approval, {"joints": "finger", "finger_width": 30}),
+                   plugin(approval, "rebuild", {}),
+                   {"command": "document.inspect", "params": {"bodies": False, "timeline": False}},
+                   plugin(approval, "rebuild", {})])
+    nothing = results[2]["result"]
+    assert nothing["applied"] == [] and nothing["changed"] == {}, nothing
+    assert nothing["skipped"] == [{"cabinet": "A", "why": "already has these settings"}], nothing
+    wider = results[4]["result"]
+    assert wider["applied"] == ["A"] and wider["changed"] == {"A": ["finger_width"]}, wider
+    finger = next(p for p in results[5]["params"] if p["name"] == "A_finger_width")
+    assert finger["value"] == 30 and finger["expression"] == "30 mm", finger
+    again = results[6]["result"]
+    assert again["applied"] == [] and again["changed"] == {}, again
+
+
+def test_apply_settings_goes_from_a_fixed_finger_width_to_auto(approval):
+    # A with finger joints and the width fixed at the boards' thickness (18 mm). The setting
+    # back to auto (0): a change, reported and applied, so the parameter follows the thickness
+    # again (#333). And the other way round: the auto to a fixed width of the same 18 mm.
+    light = {"shelves": 0, "depth": 300}
+    inspect = {"command": "document.inspect", "params": {"bodies": False, "timeline": False}}
+    results = cli([setting(approval, {"joints": "finger", "finger_width": 18}),
+                   plugin(approval, "cabinet", {"name": "A", "place": "origin", **light}),
+                   inspect,
+                   setting(approval, {"joints": "finger", "finger_width": 0}),
+                   plugin(approval, "rebuild", {}), inspect,
+                   setting(approval, {"joints": "finger", "finger_width": 18}),
+                   plugin(approval, "rebuild", {}), inspect])
+    fixed = next(p for p in results[2]["params"] if p["name"] == "A_finger_width")
+    assert fixed["value"] == 18 and fixed["expression"] == "18 mm", fixed
+    auto = results[4]["result"]
+    assert auto["applied"] == ["A"] and auto["changed"] == {"A": ["finger_width"]}, auto
+    followed = next(p for p in results[5]["params"] if p["name"] == "A_finger_width")
+    assert followed["expression"] == "A_thickness", followed
+    again = results[7]["result"]
+    assert again["applied"] == ["A"] and again["changed"] == {"A": ["finger_width"]}, again
+    own = next(p for p in results[8]["params"] if p["name"] == "A_finger_width")
+    assert own["value"] == 18 and own["expression"] == "18 mm", own
+
+
 def test_apply_hardware_models_both_ways(approval):
     # A with doors and a drawer, models shown. Settings Hardware models None, applied with a
     # hinge model picked (what a user clicks to turn the models off): no HW copies left in A,

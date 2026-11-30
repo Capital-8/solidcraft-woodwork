@@ -716,6 +716,25 @@ fn finger_joints_interleave_at_the_shell_corners_in_shared_rows() {
 }
 
 #[test]
+fn a_finger_width_that_goes_to_auto_is_rebuilt_as_the_thickness() {
+    // The finger width of 0 is the auto, "as wide as the boards are thick" (#333): what is
+    // compared is the mode, not the width. A cabinet that had a width of its own and is set
+    // to the auto is rebuilt with the thickness's expression.
+    let p = json!({"name": "K", "joints": "finger", "thickness": 18,
+        "_existing": {"finger_width": 18}});
+    let (commands, _) = crate::cabinet::build(&p).unwrap();
+    let change = (commands.iter())
+        .find(|c| c.0 == "parameters.change" && c.1["name"] == "K_finger_width")
+        .unwrap();
+    assert_eq!(change.1["expression"], "K_thickness");
+    // one that is already the auto: the width is kept as it is
+    let p = json!({"name": "K", "joints": "finger", "thickness": 18,
+        "_existing": {"finger_width": 0}});
+    let (commands, _) = crate::cabinet::build(&p).unwrap();
+    assert!(!commands.iter().any(|c| c.1["name"] == "K_finger_width"));
+}
+
+#[test]
 fn over_a_plinth_the_bottom_is_not_finger_jointed_unless_asked() {
     // a plinth board: the sides reach the floor below the bottom, where fingers would be
     // closed mortises; the bottom is butted, whatever Joinery inside is

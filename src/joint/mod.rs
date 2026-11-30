@@ -258,10 +258,12 @@ impl<'a> Joinery<'a> {
         let sizes = (sizes.into_iter())
             .map(|(key, v)| {
                 let id = match (key, v) {
-                    // auto: the boards' thickness, which it follows
+                    // auto: the boards' thickness, which it follows. What is compared is the
+                    // mode (0), not the thickness: the auto and a width of the same size are
+                    // different choices (#333).
                     ("finger_width", 0.0) => {
                         let thick = format!("{}_thickness", kit.prefix);
-                        kit.parameter_as(key, t.0, comment(key), thick)
+                        kit.parameter_as(key, v, comment(key), thick)
                     }
                     _ => kit.parameter(key, v, comment(key)),
                 };

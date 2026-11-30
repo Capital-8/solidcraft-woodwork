@@ -144,8 +144,9 @@ fn names_own(expression: &str, prefix: &str) -> bool {
 pub struct Kit {
     link: Value,     // `_match`, or null
     line: Value,     // `_line`: a size's expression over a picked line's dimension (#147)
-    existing: Value, // `_existing`: the parameters an edited cabinet already has, in mm
-    labels: bool,    // write each board's name and size on it
+    existing: Value, // `_existing`: the parameters an edited cabinet already has, in mm (the
+    // finger width's is its mode: 0 is as wide as the boards)
+    labels: bool, // write each board's name and size on it
     /// `hardware_models`: on, off or cut (`crate::hardware::model`)
     pub models: &'static str,
     /// `hinge_angle`: how far a door opens, in degrees, the hinge joint's limit
@@ -244,7 +245,9 @@ impl Kit {
     }
 
     /// `parameter` with its expression given: a length that stays in mm whatever the dialog's
-    /// unit, such as the reveal.
+    /// unit, such as the reveal. `mm_value` is what the parameter is to have, in mm, and what
+    /// it has now (`_existing`) is what it keeps when the two are the same: the finger
+    /// width's is its mode (0 is as wide as the boards), not its width.
     pub fn parameter_as(&self, key: &str, mm_value: f64, comment: &str, length: String) -> String {
         let id = format!("{}_{key}", self.prefix);
         // A cabinet that is built again keeps its parameters, and whatever they are linked
