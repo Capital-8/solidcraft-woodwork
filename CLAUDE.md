@@ -34,7 +34,8 @@ Read only the docs/dev file for the area you change; update it in the same PR.
 
 | File | What |
 |---|---|
-| `plugin.json` | Manifest: entries, dialog schemas, allowed commands, version | |
+| `plugin.json` | Manifest: entries, dialog schemas, allowed commands, version |
+ |
 | `src/lib.rs` | Entry dispatch (`execute`) and the wasm guest |
 | `src/<module>/mod.rs`, `tests.rs` | Each module below that has unit tests is a folder |
 | `src/kit/` | Shared by the cabinet builders |
@@ -48,22 +49,26 @@ Read only the docs/dev file for the area you change; update it in the same PR.
 | `src/base/` | Base (#101, #302 |
 | `src/worktop/` | Worktop over the selected cabinets |
 | `src/material.rs` | Board materials |
-| `src/cutlist/` | Cut list, edge banding and grain from `inspect.measure`, and the sheets to buy from the cutting layouts | |
+| `src/cutlist/` | Cut list, edge banding and grain from `inspect.measure`, and the sheets to buy from the cutting layouts |
+ |
 | `src/nesting/` | Cutting layouts |
 | `src/cost/` | Cost estimate (#56) |
 | `src/pdf/` | The cut list as an A4 PDF, written by hand with the viewer's own Helvetica (WinAnsi text, no embedded font),... |
 | `src/dxf/` | The cutting layouts as DXF R12, a file per sheet, written by hand |
 | `src/drawing/` | Shop drawings |
-| `src/select/` | Finds the selected cabinet and its parts by body name | |
+| `src/select/` | Finds the selected cabinet and its parts by body name |
+ |
 | `src/settings/` | Woodwork settings |
 | `icons/*.svg` | One icon a function, named in its input schema (`x-solidcraft-icon`), shown on the ribbon, in the menu and in... |
-| `build.py` | Unit tests, wasm build, package, runs the end-to-end tests, optional install | |
+| `build.py` | Unit tests, wasm build, package, runs the end-to-end tests, optional install |
+ |
 | `tests/test_*.py` | End-to-end tests, one file per function of the plugin |
 | `docs/intro-video.jpg` | The introduction video's thumbnail with a play button, the README's second picture |
 | `docs/banner.py` | Draws `docs/banner.png`, the README's first picture (plugin lists show it) |
 | `docs/workshop_card.py`, `docs/workshop/` | The SolidCraft Workshop pictures (`solidcraft-workshop.json`'s images), 1200x900 on `banner.py`'s dark... |
 | `scripts/usage_pictures.py`, `docs/images/` | The usage guide's pictures |
 | `examples/kitchen.py` | Builds the sample kitchen, `examples/kitchen.sc` and its cut list CSV, through the CLI |
+| `examples/workbench.py` | Builds the video's mobile workbench, `examples/workbench.sc` and its cut list CSV |
 
 ## Build, test, install
 
