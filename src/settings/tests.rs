@@ -517,28 +517,70 @@ fn apply_gives_no_plinth_to_a_cabinet_on_a_base() {
 }
 
 #[test]
-fn the_worktop_stock_settings_inch_bounds_fit_their_dialog_fields() {
+fn the_value_the_hook_shows_can_be_saved_again() {
+    // The hook shows a length with six decimals in the design's unit, so the value that comes
+    // back is a hair under the bound it was shown at: it has to be taken as the bound (#323).
+    let stored = json!({"document": {"settings": {"units": "in", "strip_thickness": 6}}});
+    let shown = fields("settings-drawers", &json!({}), &stored);
+    let shown = shown["strip_thickness"]["default"].as_f64().expect("shown");
+    assert_eq!(shown, 0.23622);
+    // saving it again is not refused, and the setting keeps its 6 mm
+    let patched = patch(&json!({"strip_thickness": shown}), &stored).unwrap();
+    assert_eq!(patched, json!({"settings": {}}));
+    // and it is stored as the bound it is, not as the value off it
+    let nothing = json!({"document": {"settings": {"units": "in"}}});
+    let patched = patch(&json!({"strip_thickness": shown}), &nothing).unwrap();
+    assert_eq!(patched, json!({"settings": {"strip_thickness": 6.0}}));
+    // a value under the bound by more than the tolerance is still refused
+    let error = patch(&json!({"strip_thickness": 0.23}), &stored).unwrap_err();
+    assert!(error.contains("strip_thickness"), "{error}");
+    // a mm design keeps its bound
+    let error = patch(&json!({"units": "mm", "strip_thickness": 5.999}), &stored).unwrap_err();
+    assert!(error.contains("strip_thickness"), "{error}");
+    // the same at the top of a range
+    let stored = json!({"document": {"settings": {"units": "in", "thickness": 50}}});
+    let shown = fields("settings-general", &json!({"units": "in"}), &stored);
+    let shown = shown["thickness"]["default"].as_f64().expect("shown");
+    assert_eq!(shown, 1.968504);
+    let patched = patch(&json!({"units": "in", "thickness": shown}), &stored).unwrap();
+    assert_eq!(patched, json!({"settings": {}}));
+}
+
+#[test]
+fn the_settings_inch_bounds_fit_their_dialog_fields() {
     // The hook answers a stored length in the dialog's unit; in inches its least must still
     // pass the field's minimum, or a required field refuses its own default.
     let manifest: Value = serde_json::from_str(include_str!("../../plugin.json")).unwrap();
     let entries = manifest["runtime"]["entries"].as_array().unwrap();
     for (key, _, def, _) in table() {
-        // ponytail: the worktop's only; strip_thickness (6 mm, minimum 0.25 in) does not pass yet
         let Def::Length(_, min, max) = def else {
             continue;
         };
-        if !key.starts_with("worktop_") {
-            continue;
-        }
         let field = (entries.iter())
             .filter(|e| e["name"].as_str().unwrap_or("").starts_with("settings-"))
             .find_map(|e| e["input_schema"]["properties"].get(key));
         let Some(field) = field else { continue };
-        let lowest = field["minimum"].as_f64().unwrap_or(f64::NEG_INFINITY);
-        assert!(
-            lowest <= min / 25.4 + 1e-9,
-            "{key}: minimum {lowest} above {min} mm in inches"
-        );
+        // ponytail: these keep their minimum rounded up to the design's unit, a hair over their
+        // least in inches, so an inch design cannot set it exactly (`known-limits.md`); their
+        // maximum is checked as every other length's. Every other length's minimum is checked
+        // below, so a new one has to be classified here.
+        if !matches!(
+            key,
+            "grip_gap"
+                | "joint_spacing"
+                | "joint_edge"
+                | "dowel_d"
+                | "dowel_length"
+                | "dado_depth"
+                | "cam_d"
+                | "cam_bolt"
+        ) {
+            let lowest = field["minimum"].as_f64().unwrap_or(f64::NEG_INFINITY);
+            assert!(
+                lowest <= min / 25.4 + 1e-9,
+                "{key}: minimum {lowest} above {min} mm in inches"
+            );
+        }
         let highest = field["maximum"].as_f64().unwrap_or(f64::INFINITY);
         assert!(
             highest >= max - 1e-9,

@@ -50,9 +50,10 @@ fn round(v: f64) -> f64 {
     (v * 1e6).round() / 1e6
 }
 
-/// A length in mm for the app, rounded.
+/// A length in mm for the app, rounded. A zero is a zero, not a minus zero.
 fn mm(v: f64) -> String {
-    crate::kit::mm(round(v))
+    let v = round(v);
+    crate::kit::mm(if v == 0.0 { 0.0 } else { v })
 }
 
 /// A plan box of a cabinet, or of one leg of a corner cabinet, and the way its front faces.
@@ -194,6 +195,15 @@ impl Piece {
         ]
         .map(|(u, y)| self.world(u - s, y))
         .to_vec()
+    }
+
+    /// Its outline in the world, every length with its unit: the rule is that every length sent
+    /// to the app carries its unit (#323).
+    fn outline_with_units(&self) -> Vec<Value> {
+        self.outline()
+            .iter()
+            .map(|p| json!([mm(p[0]), mm(p[1])]))
+            .collect()
     }
 
     /// Whether a point on the piece (as `world` takes it) is on it, its edge included.
@@ -913,7 +923,7 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
                 "solid.box",
                 json!({
                     "length": mm(size[0]), "width": mm(size[1]), "height": mm(thickness),
-                    "corner": [at[0], at[1], top], "operation": "new",
+                    "corner": [mm(at[0]), mm(at[1]), mm(top)], "operation": "new",
                     "name": body, "body_name": body,
                 }),
             ));
@@ -922,11 +932,12 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
         let sketch = format!("{body} outline");
         kit.push((
             "sketch.create",
-            json!({"plane": {"origin": [0, 0, top], "x_dir": [1, 0, 0], "y_dir": [0, 1, 0]}, "name": sketch}),
+            json!({"plane": {"origin": [mm(0.0), mm(0.0), mm(top)], "x_dir": [1, 0, 0], "y_dir": [0, 1, 0]},
+                   "name": sketch}),
         ));
         kit.push((
             "sketch.line",
-            json!({"points": piece.outline(), "closed": true}),
+            json!({"points": piece.outline_with_units(), "closed": true}),
         ));
         kit.push(("sketch.finish", json!({})));
         kit.push((
@@ -1057,7 +1068,7 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
                 "solid.box",
                 json!({
                     "length": mm(size[0]), "width": mm(size[1]), "height": mm(height),
-                    "corner": [at[0], at[1], z], "operation": "cut", "targets": targets,
+                    "corner": [mm(at[0]), mm(at[1]), mm(z)], "operation": "cut", "targets": targets,
                     "name": format!("{name} {key}"),
                 }),
             ));
@@ -1129,7 +1140,8 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
         if fold {
             // The hinge line: along the end's lower edge, pointing so that opening turns the
             // wing down (towards the wall on the right end, away from it on the left).
-            // ponytail: numbers, as the whole worktop is; it is made again with it.
+            // The point is a plain mm number: a joint's point is the one place the app takes
+            // without a unit (the rule's exception); it is made again with the worktop.
             let (end, sign) = if side == "left" {
                 (0.0, -1.0)
             } else {
@@ -1258,7 +1270,7 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
             let body = format!("{name} {key}");
             let mut args = json!({
                 "length": mm(size[0]), "width": mm(size[1]), "height": mm(height),
-                "corner": [at[0], at[1], round(z)], "operation": operation, "name": body,
+                "corner": [mm(at[0]), mm(at[1]), mm(z)], "operation": operation, "name": body,
             });
             match operation {
                 "cut" => args["targets"] = json!(targets),

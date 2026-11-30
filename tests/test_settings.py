@@ -281,3 +281,33 @@ def test_drawer_settings_in_inches(approval):
     stored = results[1].get("result", results[1])["settings"]
     assert round(stored["drawer_bottom"], 2) == 6.35, stored
     assert round(stored.get("tab_width", 120), 3) == 120, stored
+
+
+def test_the_strip_runners_thickness_saved_again_in_an_inch_design(approval):
+    # The dialog shows the thickness with six decimals (0.236220) and the user saves it again
+    # without touching it: the value it shows must be taken as the 6 mm it is, not refused
+    # (#323).
+    shown = round(6 / 25.4, 6)
+    results = cli([{"command": "document.units", "params": {"units": "in"}},
+                   plugin(approval, "settings", {"units": "in"}),
+                   entry_step(approval, "settings-drawers", {"slide_type": "strips",
+                                                             "strip_thickness": 6 / 25.4}),
+                   entry_step(approval, "settings-drawers", {"slide_type": "strips",
+                                                             "strip_thickness": shown})])
+    stored = results[-1].get("result", results[-1])["settings"]
+    assert round(stored["strip_thickness"], 3) == 6, stored
+
+
+def test_the_strip_runners_thickness_in_an_inch_design(approval):
+    # The strip runners' thickness is in the design's unit: in inches the field's minimum must
+    # let the least the setting allows (6 mm) through, or an inch design cannot set it (#323).
+    results = cli([{"command": "document.units", "params": {"units": "in"}},
+                   plugin(approval, "settings", {"units": "in"}),
+                   entry_step(approval, "settings-drawers", {"slide_type": "strips",
+                                                             "strip_thickness": 6 / 25.4}),
+                   plugin(approval, "cabinet", {"drawers": 1}), MEASURE])
+    stored = results[2].get("result", results[2])["settings"]
+    assert round(stored["strip_thickness"], 3) == 6, stored
+    # the strips of the new cabinet are 6 mm thick, as in mm
+    strip = boxes(results[-1])["Cabinet Side L strip 1"]
+    assert (round(strip[3] - strip[0], 3), round(strip[5] - strip[2], 3)) == (6, 18), strip

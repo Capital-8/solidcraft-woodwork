@@ -12,7 +12,9 @@ Worktop over selected cabinets, and boards bought to length.
   so is a name with ` Tool ` in it (the tool station's shelf and battens).
 - A worktop (`worktop`) is numeric: measured from the cabinets' Side L, Side R, Back and Back
   return world boxes, made at world coordinates in a component in the active component, which
-  must stand on the origin, unturned. It does not follow a cabinet; running Worktop again with
+  must stand on the origin, unturned. Every size and position it sends the app carries its
+  unit (mm), so an inch design reads them as mm (the wing hinge's point excepted, which the app
+  takes in mm) (#323). It does not follow a cabinet; running Worktop again with
   its name (or a piece picked) deletes its component and makes it again over the cabinets it
   remembers (`cabinets` in its metadata, entry `worktop`): with nothing picked, its remembered
   values; with a piece picked, its remembered values (material, thickness, stock) under the

@@ -101,6 +101,20 @@ def test_an_island_over_a_mobile_bench(approval):
     assert box["Worktop"] == [-300, -320, 720, 1460, 880, 758] and "Worktop 1" not in box, box
 
 
+def test_an_island_in_an_inch_design(approval):
+    # In an inch design the island top's pieces are the same as in mm: every size and position
+    # it sends the app carries its unit, so an inch design reads it as mm (#323).
+    results = cli([{"command": "document.units", "params": {"units": "in"}},
+                   *mobile_bench(approval),
+                   plugin(approval, "worktop", {"layout": "island", "back_overhang": 40 / 25.4, "units": "in"}),
+                   MEASURE])
+    box = boxes(results[-1])
+    # the rectangle round them all, 40 past the back and 1.5 in (38.1 mm) past the front, in
+    # two pieces of 610 mm stock meeting on the back-to-back line
+    assert box["Worktop 1"] == [-300, -318.1, 720, 1460, 280, 758], box["Worktop 1"]
+    assert box["Worktop 2"] == [-300, 280, 720, 1460, 880, 758], box["Worktop 2"]
+
+
 def test_a_plywood_island_made_again_by_name_takes_the_trim_now(approval):
     # 1200 deep fits a 1220 sheet less 10 mm trim each side; with 50 mm trim it no longer does
     results = cli([*mobile_bench(approval),

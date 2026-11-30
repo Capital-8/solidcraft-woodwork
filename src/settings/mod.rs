@@ -8,10 +8,16 @@ use serde_json::{json, Map, Value};
 /// The fields Settings keeps that the Cabinet and Corner dialogs show: the hook's defaults.
 const FIELDS: [&str; 3] = ["material", "thickness", "reveal"];
 
+/// The last decimal the hook shows a length with, in the dialog's unit: a value that comes back
+/// is that much under the bound it was shown at, so it is taken as the bound (#323).
+const SHOWN_DECIMAL: f64 = 1e-6;
+
 /// What a setting is: a choice and its default, a length (kept in mm, shown and given in the
 /// dialog's unit) or a number in mm in every unit, with its default and bounds in mm. A
 /// length's bounds are what both units of its field allow (0.125 in to 50 mm for a board): a
-/// default outside them makes the app drop the hook's whole reply.
+/// default outside them makes the app drop the hook's whole reply. The dialog's field shows
+/// its bounds in the design's unit, so its minimum is the least the setting allows in inches
+/// (6 mm as 0.23 for the strip runners' thickness), or an inch design cannot set it (#323).
 #[derive(Clone, Copy)]
 enum Def {
     Choice(&'static str),
@@ -167,6 +173,18 @@ pub fn patch(params: &Value, stored: &Value) -> Result<Value, String> {
                 let v = value.as_f64().ok_or(format!("`{key}` must be a number"))?;
                 let scale = if scaled { unit } else { 1.0 };
                 let mm = (v * scale * 1e6).round() / 1e6;
+                // The hook shows the length with six decimals in the dialog's unit, so the value
+                // that comes back is a hair under the bound it was shown at: it is taken as the
+                // bound, and the user can save the dialog as it is (#323). A value further under
+                // it is still refused: the bound is what the setting allows.
+                let tolerance = SHOWN_DECIMAL * scale;
+                let mm = if mm < min && min - mm <= tolerance {
+                    min
+                } else if mm > max && mm - max <= tolerance {
+                    max
+                } else {
+                    mm
+                };
                 if !(min..=max).contains(&mm) {
                     return Err(format!("`{key}` must be {min} to {max} mm"));
                 }

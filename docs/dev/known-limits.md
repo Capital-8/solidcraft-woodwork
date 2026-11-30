@@ -22,6 +22,10 @@ The remaining known limits: dialog memory, world bounding boxes, grounding and p
 - A corner cabinet for a left corner placed right of a cabinet (or the mirror image) has
   its return's end there, not a back corner: it gets the older link.
 - Parts are modelled as an exact fit, with no clearance for the back panel or shelves.
+- A setting's size is in the design's unit, but the bounds of its field are one number for both
+  units. The grip gap's least is 5 mm (0.197 in) and its field's least is 0.2 in (5.08 mm), so an
+  inch design cannot set 5 mm; the joinery sizes are the same, all but the finger width (whose
+  least is 0). Every other size's least can be set in inches.
 - A board's label (`Kit::label`, the `labels` field) is its name only, not its size: text built
   from parameters takes whole parameters (`number(Width)`), not expressions. A board is told
   from its one size that is a thickness parameter, so the drawer boxes' 12 mm boards get

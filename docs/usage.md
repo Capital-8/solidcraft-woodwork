@@ -248,7 +248,8 @@ needs them. Change one in Parameters and every cabinet's holes follow:
   higher as the strip needs to clear what is below it (the box's top stays where it was), and the
   box stands the strip's thickness plus 1 mm of play clear of each side. **Strip thickness**
   (6 to 30 mm) and **Strip height** (10 to 60 mm) in Woodwork settings' Drawers set them for new
-  cabinets. After that they are the parameters `Name_strip_thickness` and `Name_strip_height`,
+  cabinets, in the design's unit (in inches the strip's thickness starts at 0.23 in, so 6 mm can
+  be set). After that they are the parameters `Name_strip_thickness` and `Name_strip_height`,
   next to `Name_runner_play` (less than the strip's thickness). The strips are boards in the cut list, and no slides are counted. Their
   screw holes are not drilled.
 
@@ -762,7 +763,8 @@ see-through boards, camera). On the Model tab they are under one
 **Woodwork settings** button: click it, or its arrow, and pick a group. Each is also in the
 **Plugins > Woodwork** menu. A run of one changes only its own settings; the others keep what
 is stored. Units is in General and is kept: the other dialogs give their sizes in it, and each
-size's hint says which. A script runs the same entries (`woodwork.settings-general`,
+size's hint says which. A size in inches is shown with six decimals (0.236220 in for 6 mm) and
+can be saved again as it is. A script runs the same entries (`woodwork.settings-general`,
 `woodwork.settings-joinery`, ...), each with its own settings, its sizes in the stored units
 (General sets them).
 
