@@ -980,6 +980,115 @@ fn drawer_slides_set_the_box_width_and_drill_both_sides() {
 }
 
 #[test]
+fn the_slide_sits_at_the_bottom_the_middle_or_the_top_of_the_box_side() {
+    // #279: where the slide sits on the drawer box's side: the middle of its height (as
+    // before), its lower edge `SLIDE_EDGE` above the box's lower edge (bottom), or its upper
+    // edge that far below the side's top edge (top). The hole in the box side, the one in the
+    // carcass side beside it, and the slide's models follow it.
+    let place = |position: &str| {
+        let (commands, _) = build(&json!({"drawers": 2, "slide_position": position})).unwrap();
+        let side = named(&commands, "Cabinet Drawer 1 Left");
+        let bz = side["corner"][2].as_str().unwrap().to_string();
+        let height = side["height"].as_str().unwrap().to_string();
+        // the hole in the box side, and the one in the carcass side beside it
+        let hole = |what: &str| {
+            let found = (commands.iter())
+                .find(|c| c.1["name"].as_str().is_some_and(|n| n.starts_with(what)));
+            let found = found.unwrap_or_else(|| panic!("no {what}"));
+            found.1["base"][2].as_str().unwrap().to_string()
+        };
+        (
+            bz,
+            height,
+            hole("Cabinet Drawer 1 Left slide"),
+            hole("Cabinet Side L Drawer 1 slide"),
+        )
+    };
+    // the slide's edge is `drawers::SLIDE_EDGE` from the box side's edge, and the slide is
+    // as high as its tallest member
+    let edge = "5 mm";
+    let half = "22.5 mm";
+    // the middle of the side's height, as before
+    let (bz, height, box_hole, side_hole) = place("middle");
+    assert_eq!(box_hole, format!("{bz} + {height}/2"));
+    assert_eq!(side_hole, box_hole);
+    // the bottom: the slide's lower edge a little above the box's lower edge, or higher when
+    // the bottom's groove is deeper than that, so the hole stays clear of the groove
+    let (bz, _, box_hole, side_hole) = place("bottom");
+    assert_eq!(
+        box_hole,
+        format!("{bz} + max({edge} + {half}, 10 mm + Cabinet_drawer_bottom + HW_box_screw_d)")
+    );
+    assert_eq!(side_hole, box_hole);
+    // the top: its upper edge that far below the side's top edge, or higher when the bottom's
+    // groove would take the hole
+    let (bz, height, box_hole, side_hole) = place("top");
+    assert_eq!(
+        box_hole,
+        format!(
+            "{bz} + max({height} - {edge} - {half}, 10 mm + Cabinet_drawer_bottom + HW_box_screw_d)"
+        )
+    );
+    assert_eq!(side_hole, box_hole);
+    // the slides are on the box's sides only: undermount slides and runners keep their place
+    for kind in ["under_full", "wood", "strips"] {
+        let (commands, _) = build(&json!({"drawers": 1, "slide_position": "bottom",
+            "slide_type": kind}))
+        .unwrap();
+        let side = (commands.iter()).find(|c| {
+            c.1["name"]
+                .as_str()
+                .is_some_and(|n| n.starts_with("Cabinet Drawer 1 Left slide"))
+        });
+        assert!(side.is_none(), "{kind}: {side:?}");
+    }
+}
+
+#[test]
+fn the_slide_at_the_top_clears_the_bottom_groove_on_a_short_side() {
+    // #279: a side at its minimum height (50 mm) with a bottom of 12 mm is too short for the
+    // slide and the groove at once: the groove's band in the side is from `BOTTOM_UP` (10 mm)
+    // to the bottom's thickness (22 mm) above the box's lower edge, and the top position's
+    // hole (50 - 5 - 22.5 = 22.5 mm) would open into it, where the middle one (25 mm) and
+    // the bottom one do not. The top position is lifted clear of the groove, as the bottom
+    // one is.
+    let place = |position: &str| {
+        let (commands, _) = build(&json!({"drawers": 2, "slide_position": position,
+            "drawer_side_height": 50, "drawer_bottom": 12}))
+        .unwrap();
+        let side = named(&commands, "Cabinet Drawer 1 Left");
+        let bz = side["corner"][2].as_str().unwrap().to_string();
+        let height = side["height"].as_str().unwrap().to_string();
+        let hole = (commands.iter())
+            .find(|c| {
+                c.1["name"]
+                    .as_str()
+                    .is_some_and(|n| n.starts_with("Cabinet Drawer 1 Left slide"))
+            })
+            .unwrap_or_else(|| panic!("no slide hole"))
+            .1["base"][2]
+            .as_str()
+            .unwrap()
+            .to_string();
+        (bz, height, hole)
+    };
+    // the hole stands a hole's diameter above the groove's top, as at the bottom
+    let floor = "10 mm + Cabinet_drawer_bottom + HW_box_screw_d";
+    // the middle, as before
+    let (bz, height, hole) = place("middle");
+    assert_eq!(hole, format!("{bz} + {height}/2"));
+    // the bottom, clear of the groove
+    let (bz, _, hole) = place("bottom");
+    assert_eq!(hole, format!("{bz} + max(5 mm + 22.5 mm, {floor})"));
+    // the top: its rule's place, or clear of the groove
+    let (bz, height, hole) = place("top");
+    assert_eq!(
+        hole,
+        format!("{bz} + max({height} - 5 mm - 22.5 mm, {floor})")
+    );
+}
+
+#[test]
 fn a_french_cleat_and_its_wall_cleat() {
     let (commands, summary) = build(&json!({"wall_mount": "cleat"})).unwrap();
     let param = |n: &str| named(&commands, n)["expression"].clone();

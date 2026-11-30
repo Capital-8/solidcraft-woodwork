@@ -168,6 +168,7 @@ Cabinets:
 - [x] Shared hardware models (#70): a simple hinge (cup and arm in the door, mounting plate on the side) in each cup and a slide's two members on each drawer, copies of definitions in `Woodwork hardware` at the root, moving with the doors and drawers; field Hardware models (shown, none, or cutting the cups for SolidCraft 0.47)
 - [x] Drawer slide length: standard lengths in mm or inches, Auto the longest that fits, a field to choose one; the models, screw holes and the cut list's hardware line follow it
 - [x] Slide type (partial, full extension, over-travel) and hinge opening (95, 110, 165 degrees) set the joints' limits; hinges per door by its height (2 to 5)
+- [x] Slide position (#279): where the slide sits on the drawer box's side (bottom, middle or top), a design-wide setting; the box's and the carcass's holes and the slide's models follow it
 - [x] Drawer side and back heights (#221): lower box sides and back in Woodwork settings, parameters capped by the box and the sides
 - [x] Grooved fronts (#182): vertical or horizontal, square, round or V grooves on doors and drawer fronts, the count following a resize
 - [x] Strip runners (#146): Slide type Strip runners, a 12 x 18 mm strip on each side under each drawer, the bottom wider than the box resting on them, no groove; strips in the cut list (screw holes not drilled)

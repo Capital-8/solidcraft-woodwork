@@ -39,11 +39,13 @@ Woodwork settings (storage, sections, design-wide choices, see-through boards), 
   draws them as drag fields kept within their bounds, and `settings::patch` leaves out a value
   equal to the stored one (or the default), as the hook fills omitted keys for scripts too.
   **Design-wide settings** (`settings::CHOICES` and `joint::SIZES`): `joints`, `joints_inner`,
-  the joint sizes, `biscuit`, `pocket_face`, `hardware_models`, `hinge_angle`, `slide_type`
+  the joint sizes, `biscuit`, `pocket_face`, `hardware_models`, `hinge_angle`, `slide_type`,
+  `slide_position` (#279: where the slide sits on the drawer box's side)
   are no Cabinet or Corner field. `lib.rs` fills a new cabinet's params with them
   (`settings::design`: stored, else the default, lengths in its `units`; only keys absent, as
-  the unit tests give them; a corner skips `joints_inner` and `slide_type` and takes dowels for
-  a stored dado), so `make` remembers them and Edit rebuilds from those, not from the settings.
+  the unit tests give them; a corner skips `joints_inner`, `slide_type` and `slide_position`,
+  and takes dowels for a stored dado), so `make` remembers them and Edit rebuilds from those,
+  not from the settings.
   Over `plugin.run` and the tools they cannot be passed (undeclared, refused on an entry with
   conditions): a script runs the settings' section entries first. The Settings dialog's choices keep `keep` (the
   test helper sends schema defaults) but the hook answers the stored value or the default, so
@@ -110,7 +112,7 @@ Woodwork settings (storage, sections, design-wide choices, see-through boards), 
   a corner's return), top or corner shape, doors, drawers with their height and side, shelves,
   pins, dividers, hinge side, fronts, handles and position, back, plinth yes/no and type, wall
   mount, labels (`edit::CABINETS`, `BOX_ONLY`, `CORNER_ONLY`). What is design-wide (joinery,
-  hardware, hinge opening, slide type, thickness, reveal, plinth height and set-back) is Woodwork
+  hardware, hinge opening, slide type, slide position, thickness, reveal, plinth height and set-back) is Woodwork
   settings' and Rebuild cabinets'; `merge` refuses it (`build.plugin` turns such an Edit field into
   Settings, Rebuild cabinets and the setting back). Every field is required with a default and
   the hook starts each at the cabinet's value, so a run left as shown builds nothing
@@ -163,7 +165,7 @@ the thickness's expression. Until then the parameter keeps its own expression, a
 the thickness as that expression says.
 Apply settings never overwrites what was chosen for a cabinet. Design-wide (applied):
 material, thickness, reveal, joinery and its sizes, hardware models, hinge angle, slide type,
-fastener models, back/drawer/cleat thicknesses, plinth height and set-back (on a cabinet with a
+slide position, fastener models, back/drawer/cleat thicknesses, plinth height and set-back (on a cabinet with a
 plinth). Per cabinet with a Settings default (`settings::PER_CABINET`): plinth Yes/No (by its
 height), plinth type, handles, handle position, fronts, back, labels: it follows the new setting
 only when the cabinet's value equals the default it was made with, which it remembers as

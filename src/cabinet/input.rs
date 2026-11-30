@@ -106,6 +106,8 @@ pub struct Input<'a> {
     /// The slides' type (`hardware::SLIDE_TYPES`): its name in the cut list, and how far it
     /// pulls out, in mm
     pub slide_type: (&'a str, f64),
+    /// Where the slide sits on the drawer box's side (#279): `bottom`, `middle` or `top`.
+    pub slide_position: &'a str,
 }
 
 /// The lowest drawer front height but 0 (Auto), in mm: the smallest a drawer box fits behind.
@@ -561,6 +563,16 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         false => crate::hardware::travel(kind_of, slide.0),
     };
     let slide_type = (named, travel);
+    // Where the slide sits on the box side (#279): the middle of the side's height (as
+    // before), its lower edge above the box's lower edge (bottom) or its upper edge below
+    // the side's top edge (top). Side-mount slides only: undermount slides and runners have
+    // no place to choose.
+    let slide_position = match p.get("slide_position").and_then(Value::as_str) {
+        None | Some("middle") => "middle",
+        Some("bottom") => "bottom",
+        Some("top") => "top",
+        Some(_) => return Err("slide_position must be bottom, middle or top".into()),
+    };
     // An integrated front is only as wide as the box (#223), so a pull's two holes must fit it:
     // the box as `drawers` makes it for each slide type.
     let box_w = match (strips, grooved, under) {
@@ -642,5 +654,6 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         drawer_z,
         slide,
         slide_type,
+        slide_position,
     })
 }

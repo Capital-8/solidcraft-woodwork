@@ -117,6 +117,98 @@ def test_slides_drill_the_sides_and_the_boxes(approval):
     assert [h[0] for h in holes(results[12], 2.5)] == [-294] * 2, holes(results[12], 2.5)
 
 
+def test_the_slide_sits_at_the_bottom_the_middle_or_the_top_of_the_box_side(approval):
+    # #279: the slide's place on the drawer box's side, from the Woodwork settings: the
+    # middle of the side's height, its lower edge 5 mm above the box's lower edge, or its
+    # upper edge 5 mm below the side's top edge. The hole in the box side, the one in the
+    # carcass side beside it and the slide's model are at that height.
+    for position in ("middle", "bottom", "top"):
+        results = designed(approval, NONE | {"slide_position": position},
+                           [plugin(approval, "cabinet", {"drawers": 2}), MEASURE,
+                            faces("Cabinet Drawer 1 Left"), faces("Cabinet Side L")])
+        box = boxes(results[1])["Cabinet Drawer 1 Left"]
+        low, high = box[2], box[5]
+        z = round({"middle": (low + high) / 2, "bottom": low + 27.5,
+                   "top": high - 27.5}[position], 1)
+        left = holes(results[2], 1.5)
+        side = holes(results[3], 2.5)
+        assert [h[2] for h in left] == [z, z], (position, left)
+        assert [h[2] for h in side if h[2] == z] == [z, z], (position, side)
+        # the slide's models move with them: the cabinet member, 45 mm high, about the hole
+        members = [b for name, b in models(results[1]).items()
+                   if name.startswith("HW slide cabinet") and " (" in name]
+        heights = sorted(round((b[2] + b[5]) / 2, 1) for b in members)
+        assert len(heights) == 4 and heights[:2] == [z, z], (position, heights)
+
+
+def test_the_slide_at_the_bottom_clears_the_bottom_groove(approval):
+    # #279: at the bottom of the box side, the slide's hole is clear of the bottom groove: the
+    # groove's band in the side is from BOTTOM_UP (10 mm) above the box's lower edge to the
+    # bottom's thickness above it, so the hole stands a hole's diameter above the groove's top.
+    # With the thickest bottom there is (19 mm), it still is.
+    for bottom in (6, 19):
+        results = designed(approval, NONE | {"slide_position": "bottom"},
+                           [plugin(approval, "cabinet", {"drawers": 2, "drawer_bottom": bottom}),
+                            MEASURE, faces("Cabinet Drawer 1 Left")])
+        box = boxes(results[1])["Cabinet Drawer 1 Left"]
+        low = box[2]
+        z = round(low + max(27.5, 13 + bottom), 1)
+        found = holes(results[2], 1.5)
+        assert [h[2] for h in found] == [z, z], (bottom, found, z)
+        # the hole's lower edge above the groove's top, or it opens into the groove
+        assert z - 1.5 >= low + 10 + bottom, (bottom, z)
+
+
+def test_the_slide_clears_the_bottom_groove_on_a_short_side(approval):
+    # #279: a side at its minimum height (50 mm) with a bottom of 12 mm is too short for the
+    # slide and the groove at once: the groove's band in the side is from BOTTOM_UP (10 mm)
+    # above the box's lower edge to the bottom's thickness (22 mm) above it. The hole stays
+    # clear of it in every position: the top one (22.5 mm) would open into the groove, where
+    # the middle one (25 mm) and the bottom one do not.
+    for position in ("middle", "bottom", "top"):
+        results = designed(approval, NONE | {"slide_position": position},
+                           [plugin(approval, "cabinet", {"drawers": 2, "drawer_side_height": 50,
+                                                         "drawer_bottom": 12}),
+                            MEASURE, faces("Cabinet Drawer 1 Left")])
+        box = boxes(results[1])["Cabinet Drawer 1 Left"]
+        low, high = box[2], box[5]
+        found = holes(results[2], 1.5)
+        assert len(found) == 2, (position, found)
+        z = found[0][2]
+        assert found[1][2] == z, (position, found)
+        # the hole's lower edge above the groove's top, or it opens into the groove
+        assert z - 1.5 >= low + 10 + 12, (position, z, low)
+        # and inside the side
+        assert z + 1.5 <= high, (position, z, high)
+
+
+def test_apply_settings_moves_the_slide_and_an_edit_keeps_it(approval):
+    # #279: the slide's place on the box side is a design-wide setting: Apply settings gives it
+    # to the cabinets made before, and an Edit keeps the cabinet's own (an Edit does not read
+    # the settings).
+    picked = {"selection": [{"type": "body", "name": "Cabinet Side L"}]}
+    results = cli([setting(approval, {"slide_position": "bottom"}),
+                   plugin(approval, "cabinet", {"drawers": 2}), MEASURE, faces("Cabinet Drawer 1 Left"),
+                   setting(approval, {"slide_position": "top"}),
+                   plugin(approval, "rebuild", picked), MEASURE, faces("Cabinet Drawer 1 Left"),
+                   setting(approval, {"slide_position": "bottom"}),
+                   select("Cabinet Side L"),
+                   plugin(approval, "edit", {"width": 650}), MEASURE, faces("Cabinet Drawer 1 Left")])
+
+    def slide(measure, faces):
+        """The slide's hole's height in the box side, and the side's own lower and upper edges."""
+        box = boxes(results[measure])["Cabinet Drawer 1 Left"]
+        return [h[2] for h in holes(results[faces], 1.5)], box[2], box[5]
+
+    bottom, low, high = slide(2, 3)
+    assert bottom == [round(low + 27.5, 1)] * 2, bottom
+    top, low, high = slide(6, 7)
+    assert top == [round(high - 27.5, 1)] * 2, top
+    assert results[5]["result"]["changed"] == {"Cabinet": ["slide_position"]}, results[5]
+    kept, low, high = slide(11, 12)
+    assert kept == top, (kept, top)
+
+
 def test_the_cut_list_counts_hinges(approval):
     results = cli([plugin(approval, "cabinet", {"doors": 2, "drawers": 1}), plugin(approval, "cutlist")])
     hardware = {h["item"]: h["qty"] for h in results[1]["result"]["hardware"]}

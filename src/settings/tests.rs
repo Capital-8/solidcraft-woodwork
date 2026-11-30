@@ -147,6 +147,31 @@ fn design_fills_new_cabinets_from_the_settings() {
 }
 
 #[test]
+fn the_slide_position_is_design_wide_and_applied_to_the_cabinets() {
+    // #279: where the slide sits on the drawer box's side (bottom, middle, top): a design-wide
+    // setting, so a new cabinet takes it and remembers it, and Apply settings gives it to the
+    // cabinets made before.
+    let stored = json!({"document": {"settings": {"slide_position": "bottom"}}});
+    let mut p = json!({"units": "mm"});
+    design("cabinet", &mut p, &stored);
+    assert_eq!(p["slide_position"], "bottom");
+    // nothing stored: the middle of the side, as before
+    let mut p = json!({"units": "mm"});
+    design("cabinet", &mut p, &json!({}));
+    assert_eq!(p["slide_position"], "middle");
+    // a corner cabinet has no drawers
+    let mut p = json!({});
+    design("corner", &mut p, &stored);
+    assert!(p.get("slide_position").is_none(), "{p}");
+    // Apply settings gives a cabinet made with another one the setting
+    let mut built = json!({"units": "mm"});
+    design("cabinet", &mut built, &json!({}));
+    let (p, changed) = apply("cabinet", &built, &stored, false).unwrap();
+    assert_eq!(p["slide_position"], "bottom");
+    assert_eq!(changed, ["slide_position"]);
+}
+
+#[test]
 fn patch_leaves_out_numbers_as_stored_or_default() {
     let stored = json!({"document": {"settings": {"plinth": 100}}});
     let params = json!({"units": "in", "plinth": 3.937008, "reveal": 2, "thickness": 0.75});

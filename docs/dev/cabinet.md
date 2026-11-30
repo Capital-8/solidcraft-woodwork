@@ -359,7 +359,27 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   rest of the drawer fronts, older drawers, as `Drawer slide, pair`). **Slide type**
   (`slide_type`, Woodwork settings and Edit, `BOX_ONLY`: `partial`, `full` by default, `over`;
   `hardware::SLIDE_TYPES`, `travel`: 75 %, 100 %, +25 mm) is the drawer joint's limit
-  (`Input::slide_type`), and 2-section slides have no middle member. **Hinge opening**
+  (`Input::slide_type`), and 2-section slides have no middle member. **Slide position**
+  (`slide_position`, #279: where the slide sits on the drawer box's side): a design-wide
+  setting, in the Drawers group (`Box`, so no corner cabinet takes it), `middle` by default.
+  `Input::slide_position` reads it; `drawers`' `slide_z` is the middle of the side's height
+  (`bz + side_h/2`), the slide's lower edge `SLIDE_EDGE` (5 mm) above the box's lower edge
+  (`bottom`) or its upper edge that far below the side's top edge (`top`, so it follows the
+  side's height). The edge is measured on the slide as a whole (its tallest member,
+  `hardware::MEMBERS`, 45 mm, half of it), so the drawer member (35 mm) stands level with the
+  bottom board's underside (`BOTTOM_UP`, 10 mm) while the slide keeps that edge (a bottom of
+  14 mm or less). The hole is clear of the bottom groove: the groove's band in the side is from
+  `BOTTOM_UP` to the bottom's thickness above the box's lower edge, so at the bottom the hole
+  stands a hole's diameter (`HW_box_screw_d`) above the groove's top, and a thicker bottom's
+  groove lifts the slide (`max`) and the drawer member with it. The `top` position is lifted
+  the same way when the side is too short for the rule and the groove at once (at its minimum
+  height, 50 mm, with a bottom of 10 mm or more), so its hole always stands a hole's diameter
+  above the groove's top, as at the bottom. The box side's holes, the carcass side's beside
+  them and the slide's models all follow `slide_z`. Side-mount slides only: undermount slides
+  and runners keep their place (they are built before `slide_z`).
+  Known limit: the `middle` position, as before, lands in the groove's band when the side is
+  short: at its minimum height (50 mm) with a bottom of 14 mm or more.
+  **Hinge opening**
   (`hinge_angle`, Woodwork settings and Edit: 95, 110 by default, 165; `Kit::hinge_angle`) is
   every door hinge joint's limit, the box cabinet's, the corner's first door and the diagonal
   door; a corner's fold stays 90 (it lays the second door flat on the first). The hinge model

@@ -16,6 +16,11 @@ pub const BOX_BEHIND: f64 = 10.0; // room behind a box on slides, which stop it 
                                   // underside this far up from their lower edge.
 pub const BOTTOM_GROOVE: f64 = 6.0;
 pub const BOTTOM_UP: f64 = 10.0;
+/// How far the slide's edge stands from the box side's edge when the slide is at the bottom or
+/// the top of it (#279): the drawer member (35 mm) then stands level with the bottom board's
+/// underside, the groove's floor (`BOTTOM_UP`), as long as the bottom's groove does not lift
+/// the slide (see `slide_z`).
+pub const SLIDE_EDGE: f64 = 5.0;
 const HANDLE_EDGE: f64 = 40.0; // a handle at the top or bottom: from the front's edge
 
 /// A stack of drawers: a front, overlay or inset, and behind it a box that runs on slides. They
@@ -571,12 +576,34 @@ pub fn build(cabinet: &Cabinet) {
             }
             false => grooved(&format!("{z} + {}", mm(BOTTOM_UP))),
         }
-        // The slides' screw holes, in the middle of the box side's height: into each box side
+        // The slides' screw holes: in the middle of the box side's height, or at its bottom or
+        // top (#279): the slide's lower edge `SLIDE_EDGE` above the box's lower edge (bottom),
+        // its upper edge that far below the side's top edge (top). Into each box side
         // from outside, `HW_setback` behind the box's front and the last whole `HW_pitch`
         // before `HW_setback` from the slide's back end; and into the carcass side beside it,
         // as far behind the front of the opening. The box's are named with the slide's
         // length, which the cut list's hardware reads.
-        let slide_z = format!("{bz} + {side_h}/2");
+        let edge = mm(SLIDE_EDGE);
+        let half = mm(hardware::MEMBERS[0].2 / 2.0); // the slide's height: its tallest member
+        let slide_z = match cabinet.input.slide_position {
+            // At the bottom, the hole is clear of the bottom groove: the groove's band in the
+            // side is from `BOTTOM_UP` to the bottom's thickness above the box's lower edge, so
+            // the hole stands a hole's diameter above the groove's top. A thick bottom's groove
+            // then lifts the slide, the edge from the box's lower edge grows with it.
+            "bottom" => format!(
+                "{bz} + max({edge} + {half}, {} + {bb} + HW_box_screw_d)",
+                mm(BOTTOM_UP)
+            ),
+            // At the top, the hole is clear of the bottom groove too: a side can be too short
+            // for the rule and the groove at once (at its minimum height, 50 mm, with a bottom
+            // of 10 mm or more), and then the slide is lifted until the hole stands a hole's
+            // diameter above the groove's top, as at the bottom.
+            "top" => format!(
+                "{bz} + max({side_h} - {edge} - {half}, {} + {bb} + HW_box_screw_d)",
+                mm(BOTTOM_UP)
+            ),
+            _ => format!("{bz} + {side_h}/2"),
+        };
         let right_x = format!("{right} + {bt}");
         let halves = [
             ("Left", &x, 1, "Side L", et.clone(), -1),
