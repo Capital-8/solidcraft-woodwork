@@ -110,6 +110,9 @@ Read only the docs/dev file for the area you change; update it in the same PR.
   (that version in `plugin.json` and `Cargo.toml`, tag `vX.Y.Z-rc.N`): a tag with a hyphen
   becomes a GitHub pre-release, which the README's latest-release link skips. When the
   candidates have settled, the version loses its suffix and `vX.Y.Z` is the full release.
+- **Claim an issue before working on it:** comment `/claim`, check that the bot assigned you
+  (or, if GitHub refused the assignment, replied "Claimed by" you and added `in progress`),
+  and don't work on an issue someone else holds (CONTRIBUTING.md, "Claim an issue first").
 - **Branches and pull requests, never straight to main.** One branch per function, one commit
   per function, with `docs/usage.md` updated (and `README.md`'s short list when a function is
   added) and `PLAN.md` ticked in the same commit. Do not push

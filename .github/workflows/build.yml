@@ -55,6 +55,8 @@ jobs:
         run: cargo fmt --check
       - name: Clippy
         run: cargo clippy --all-targets -- -D warnings
+      - name: Claim bot tests
+        run: node --test scripts/claim/claim.test.js
 
       - name: Get the SolidCraft CLI
         env:

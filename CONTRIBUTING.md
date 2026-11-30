@@ -12,9 +12,18 @@ You need Rust with the `wasm32-unknown-unknown` target, `wasm-tools`, Python 3 a
 
 All four must pass. CI runs them on the SolidCraft version named in `.github/workflows/build.yml`.
 
+## Claim an issue first
+
+Comment `/claim` on the issue before you start, and check that the bot assigned you (if GitHub
+refuses the assignment, its "Claimed by" reply and the `in progress` label are the claim). It refuses an
+issue someone else holds, so two people don't fix the same one. Open a draft PR with `Part of #N`
+or `Closes #N` within 72 h, or the claim lapses; once that PR is open the claim holds while it
+gets pushes (it lapses after 14 days without one). A PR that references a free issue that way
+claims it by itself. `/unclaim` releases an issue you no longer work on.
+
 ## Pull requests
 
-- One branch and one pull request per feature or fix, into `develop`. No stacked PR chains; a PR is
+- Claim the issue first (above). One branch and one pull request per feature or fix, into `develop`. No stacked PR chains; a PR is
   merged on its own once it is done and green.
 - Every fix and every function has a test that fails without it.
 - Update `docs/usage.md` in the same PR (and `README.md` when a function is added).
