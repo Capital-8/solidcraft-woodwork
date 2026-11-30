@@ -226,14 +226,15 @@
         "slots": [{ "kind": "menu", "name": "General settings" }],
         "input_schema": {
           "type": "object", "x-solidcraft-icon": "icons/settings.svg",
-          "required": ["units", "material", "thickness", "back", "back_thickness", "labels"],
+          "required": ["units", "material", "thickness", "back", "back_thickness", "labels", "about"],
           "properties": {
             "units": { "type": "string", "title": "Units", "description": "Unit of the sizes below; kept in mm.", "default": "mm", "oneOf": [{"const": "mm", "title": "Millimetres"}, {"const": "in", "title": "Inches"}] },
             "material": { "type": "string", "title": "Material", "description": "New cabinets' material; Keep leaves it.", "default": "keep", "oneOf": [{"const": "keep", "title": "Keep"}, {"const": "Birch plywood"}, {"const": "MDF"}, {"const": "White melamine"}, {"const": "Oak"}, {"const": "none", "title": "None"}] },
             "thickness": { "type": "number", "title": "Panel thickness", "description": "New cabinets' board thickness.", "minimum": 0.125, "maximum": 50, "default": 18 },
             "back": { "type": "string", "title": "Back", "description": "New cabinets' back board: in a groove, overlaid or none.", "default": "keep", "oneOf": [{"const": "keep", "title": "Keep"}, {"const": "groove", "title": "In a groove", "description": "In a slot in the sides, top and bottom."}, {"const": "rabbet", "title": "In a rabbet", "description": "In a step along the rear edges of the sides, top and bottom."}, {"const": "overlay", "title": "Overlaid", "description": "Screwed onto the rear edges."}, {"const": "none", "title": "None"}] },
             "back_thickness": { "type": "number", "title": "Back thickness", "description": "Usually thinner than the rest, such as 6 mm.", "default": 6, "minimum": 0.125, "maximum": 50, "x-solidcraft-visible-when": {"field": "back", "in": ["groove", "rabbet", "overlay"]} },
-            "labels": { "type": "string", "title": "Labels", "description": "Writes each board's cut list name on it.", "default": "keep", "oneOf": [{"const": "keep", "title": "Keep"}, {"const": "no", "title": "No"}, {"const": "yes", "title": "Yes"}] }
+            "labels": { "type": "string", "title": "Labels", "description": "Writes each board's cut list name on it.", "default": "keep", "oneOf": [{"const": "keep", "title": "Keep"}, {"const": "no", "title": "No"}, {"const": "yes", "title": "Yes"}] },
+            "about": {"type": "string", "title": "Version", "description": "The installed Woodwork; the link opens its GitHub page.", "default": "woodwork", "oneOf": [{"const": "woodwork", "title": "Woodwork"}], "x-solidcraft-section": "About", "x-solidcraft-help": "https://github.com/TomasDJo/solidcraft-woodwork/blob/main/README.md#solidcraft-woodwork"}
           }
         }
       },

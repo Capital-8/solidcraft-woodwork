@@ -6,7 +6,7 @@ from helpers import *
 
 DRAWN = {"type", "title", "description", "default", "minimum", "maximum", "minLength", "maxLength", "oneOf", "maxItems", "x-solidcraft-visible-when",
          "x-solidcraft-enabled-when",
-         "x-solidcraft-defaults", "x-solidcraft-selection", "x-solidcraft-help"}
+         "x-solidcraft-defaults", "x-solidcraft-selection", "x-solidcraft-help", "x-solidcraft-section"}
 WHEN = "x-solidcraft-visible-when"
 PICKS = "x-solidcraft-selection"  # a pick field of another name (Cabinet's Line): exactly version 1 and accept
 
@@ -106,9 +106,14 @@ def test_choices_have_titles(approval):
             assert field["default"] in values, at
             for o in options:
                 assert set(o) <= {"const", "title", "description"} and isinstance(o["const"], str) and o.get("title", o["const"]), at
-    assert choices == 78, choices
+    assert choices == 79, choices
     # SolidCraft 0.45 refuses a manifest over 64 KiB; the package carries it without white space.
     packed = (PKG / "plugin.json").read_bytes()
+    # The one difference: General's About shows the version, filled by build.py (#336).
+    general = next(e for e in manifest["runtime"]["entries"] if e["name"] == "settings-general")
+    about = general["input_schema"]["properties"]["about"]
+    assert about["x-solidcraft-help"] == "https://github.com/TomasDJo/solidcraft-woodwork/blob/main/README.md#solidcraft-woodwork"
+    about["oneOf"][0]["title"] = f"Woodwork {manifest['version']}"
     assert json.loads(packed) == manifest and len(packed) < 64 * 1024, len(packed)
     # The settings dropdown (`runtime.ribbon_groups`, SolidCraft 0.50): one Model-tab button
     # listing exactly the settings' section entries, each with a menu slot of its own.

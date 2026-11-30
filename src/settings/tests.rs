@@ -522,6 +522,9 @@ fn a_section_dialog_gets_only_its_fields() {
     // nothing is stored but what a run gives
     let patched = patch(&json!({"joints": "none"}), &Value::Null).unwrap();
     assert_eq!(patched, json!({"settings": {"joints": "none"}}));
+    // General's About (the version, #336) is shown only, never stored
+    let about = patch(&json!({"about": "woodwork"}), &Value::Null).unwrap();
+    assert_eq!(about, json!({"settings": {}}));
 }
 
 #[test]
