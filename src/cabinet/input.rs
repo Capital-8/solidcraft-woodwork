@@ -509,6 +509,68 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         !strips || drawers == 0.0 || (0.0..strip[0]).contains(&play),
         "the runner play must be less than the strips are thick",
     )?;
+    // On strip runners each drawer but the top has the next drawer's strip above it as a
+    // kicker, and its box's sides reach up to it (#285): room for them under the front.
+    let lower = front_h + g - strip[1] - play - box_t[1];
+    // What the user can change: the strip height always, and the drawer front height when the
+    // drawers are with the doors (every front alike), or the cabinet's height when they are
+    // alone (their fronts share what is left of the top one's).
+    let lower_lever = match mixed {
+        true => "raise the drawer front height",
+        false => "make the cabinet taller",
+    };
+    check(
+        !strips || drawers < 2.0 || lower >= MIN_BOX_SIDE,
+        &format!(
+            "the runner strips are too tall for the drawer boxes: less room under the next drawer's strip, {} short of the {} the box side needs, so lower the strip height or {lower_lever}",
+            kit.length((MIN_BOX_SIDE - lower).max(0.0)),
+            kit.length(MIN_BOX_SIDE)
+        ),
+    )?;
+    // The top drawer's box reaches up to just under the top, or under the rail between the
+    // drawers and the doors (#285): room for its sides there too.
+    let lift = if inset && !mixed {
+        BOX_CLEAR
+    } else {
+        t + BOX_CLEAR
+    };
+    let rise = (strip[1] - BOX_CLEAR).max(0.0);
+    // A grip edge at the bottom of the drawer fronts raises them, and their boxes with them
+    // (#343): the room under the top is that much less.
+    let grip = match (handles == "grip", handle_at == "bottom") {
+        (true, true) => grip_gap.unwrap_or(0.0),
+        _ => 0.0,
+    };
+    // The top drawer's box stands on the top drawer's front: from the drawers' lower edge
+    // (`drawer_z`, at the top of the cabinet when they are over the doors), not from the
+    // cabinet's bottom, or a cabinet with the drawers at the top would have too much room.
+    let base = drawer_z + (drawers - 1.0) * (front_h + g) + lift + rise + box_t[1] + grip;
+    let over = match (mixed, drawers_top) {
+        (true, false) => plinth + o + g + drawers * (drawer_h + g) - g / 2.0 - t / 2.0,
+        _ => h - t,
+    };
+    // The room for the top drawer's box sides, under the top or under the rail.
+    let room = over - play - base;
+    // Where the room is: under the top, or under the rail between the doors and the drawers.
+    let place = match (mixed, drawers_top) {
+        (true, false) => "under the rail",
+        _ => "under the top",
+    };
+    // What the user can change: the strip height always, and the drawer front height when the
+    // room grows with it (the top drawer's own height), or the cabinet's height when the
+    // drawers share it (Auto).
+    let lever = match drawer_h > 0.0 {
+        true => "raise the drawer front height",
+        false => "make the cabinet taller",
+    };
+    check(
+        !strips || drawers == 0.0 || room >= MIN_BOX_SIDE,
+        &format!(
+            "the runner strips are too tall for the drawer boxes: less room {place}, {} short of the {} the box side needs, so lower the strip height or {lever}",
+            kit.length((MIN_BOX_SIDE - room).max(0.0)),
+            kit.length(MIN_BOX_SIDE)
+        ),
+    )?;
     // Dado runners (`wood`), and strip runners in the same way but on strips, not in grooves:
     // no slides, no stop.
     let grooved = kind_of == "wood";
@@ -576,8 +638,11 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     // An integrated front is only as wide as the box (#223), so a pull's two holes must fit it:
     // the box as `drawers` makes it for each slide type.
     let box_w = match (strips, grooved, under) {
-        (true, _, _) => inner_w - 2.0 * (strip[0] + play),
-        (_, true, _) => inner_w - 2.0 * runner[1],
+        // On runners (dado or strip) the box stands the play off each side (#285): on strips
+        // the box's sides are at the cabinet's sides, the strips under its bottom.
+        // ponytail: the dado runners' grooves still run out at the front (#261, open): the
+        // design that closes them gives the dado its own box width, and this arm with it.
+        (_, true, _) | (true, _, _) => inner_w - 2.0 * play,
         (_, _, true) => inner_w - 42.0 + 2.0 * box_t[0],
         _ => inner_w - 2.0 * SLIDE,
     };

@@ -394,8 +394,20 @@ def test_strip_runners(approval):
     assert (round(strip[0], 3), round(strip[3] - strip[0], 3), round(strip[5] - strip[2], 3)) == (-300 + 18, 12, 18), strip
     assert round(strip[5], 3) == round(bottom[2], 3), (strip, bottom)
     assert (round(bottom[0], 3), round(bottom[3], 3)) == (-300 + 19, 300 - 19), bottom
-    assert round(left[0], 3) == -300 + 18 + 13 and round(left[2], 3) == round(bottom[5], 3), left
+    assert round(left[2], 3) == round(bottom[5], 3), left
     assert round(b["Cabinet Side R strip 2"][3], 3) == 300 - 18, b["Cabinet Side R strip 2"]
+    # #285: the box's sides stand at the cabinet's sides, a play off each, and reach up to
+    # just under the strip above (the next drawer's strip is a kicker, so a drawer pulled out
+    # does not tip); the top drawer's reach up to just under the top
+    assert round(left[0], 3) == -300 + 18 + 1, left
+    assert round(b["Cabinet Drawer 1 Right"][0], 3) == 300 - 18 - 1 - 12, b["Cabinet Drawer 1 Right"]
+    assert round(left[5], 3) == round(b["Cabinet Side L strip 2"][2], 3) - 1, (left, b["Cabinet Side L strip 2"])
+    assert round(b["Cabinet Drawer 2 Left"][5], 3) == 720 - 18 - 1, b["Cabinet Drawer 2 Left"]
+    # #261: the strips stop 20 mm behind the front, so the face of the carcass stays clean
+    # with an empty slot; the bottom still reaches in front of them, and the drawer travels
+    assert round(strip[1], 3) == -280 + 20, strip
+    assert round(bottom[1], 3) == -280 - 2, bottom
+    assert round(bottom[1], 3) < strip[1], (bottom, strip)
     # the lowest strip stands on the carcass bottom, not in it; the box's top is as on slides
     assert strip[2] >= b["Cabinet Bottom"][5] - 0.01, (strip, b["Cabinet Bottom"])
     # no groove is cut in the sides
@@ -405,13 +417,45 @@ def test_strip_runners(approval):
     assert not [h for h in cutlist["hardware"] if "slide" in h["item"].lower()], cutlist["hardware"]
     parts = [n for p in cutlist["parts"] for n in p["parts"]]
     assert "Cabinet Side L strip 1" in parts and "Cabinet Side R strip 2" in parts, parts
-    # the strips' size from Woodwork settings: 15 x 22 mm, the box 15 + 1 mm clear of each side
+    # the strips' size from Woodwork settings: 15 x 22 mm; the box a play off each side (#285)
     other = designed(approval, {"slide_type": "strips", "strip_thickness": 15, "strip_height": 22}, [
         plugin(approval, "cabinet", {"drawers": 1}), MEASURE])
     b = boxes(other[1])
     strip = b["Cabinet Side L strip 1"]
     assert (round(strip[3] - strip[0], 3), round(strip[5] - strip[2], 3)) == (15, 22), strip
-    assert round(b["Cabinet Drawer 1 Left"][0], 3) == -300 + 18 + 16, b["Cabinet Drawer 1 Left"]
+    assert round(b["Cabinet Drawer 1 Left"][0], 3) == -300 + 18 + 1, b["Cabinet Drawer 1 Left"]
+    # #285: the top drawer has no strip above it, so its sides reach up to just under the top,
+    # not as high as the drawers below it: with three drawers the top box stays under the top
+    three = designed(approval, {"slide_type": "strips"}, [
+        plugin(approval, "cabinet", {"drawers": 3}), MEASURE])
+    b = boxes(three[1])
+    assert round(b["Cabinet Drawer 3 Left"][5], 3) == 720 - 18 - 1, b["Cabinet Drawer 3 Left"]
+    assert round(b["Cabinet Drawer 2 Left"][5], 3) < 720 - 18 - 1, b["Cabinet Drawer 2 Left"]
+
+
+def test_an_integrated_front_with_finger_joints(approval):
+    # #343: with an integrated front and finger joints the side runs forward through the
+    # front's depth, and its raised section (up to the strip above) would run into the front
+    # of the drawer above: the front's top edge cuts the side's front top corner off, so the
+    # raised section stays behind the front.
+    results = designed(approval, {"slide_type": "strips", "drawer_front": "integrated",
+                                  "drawer_joints": "finger"}, [
+        plugin(approval, "cabinet", {"drawers": 2}), MEASURE,
+        faces("Cabinet Drawer 1 Left"), faces("Cabinet Drawer 2 Left")])
+    b = boxes(results[1])
+    side = b["Cabinet Drawer 1 Left"]
+    front = b["Cabinet Drawer 1 Box front"]
+    # the side's front top corner is cut off, so its top face starts at the front's back face
+    # and not at the front's face: the raised section stays behind the front above it
+    top = [f["centroid"] for f in results[2]["faces"] if abs(f["centroid"][2] - side[5]) < 0.01]
+    assert len(top) == 1, top
+    assert abs(top[0][1] - (front[4] + side[4]) / 2) < 0.01, (top, side, front)
+    # the top drawer's side has no strip above it and reaches no higher than its own front,
+    # so it keeps its front top corner
+    upper = b["Cabinet Drawer 2 Left"]
+    top = [f["centroid"] for f in results[3]["faces"] if abs(f["centroid"][2] - upper[5]) < 0.01]
+    assert len(top) == 1, top
+    assert abs(top[0][1] - (upper[1] + upper[4]) / 2) < 0.01, (top, upper)
 
 
 def test_a_cabinet_sized_by_its_drawers_inside(approval):

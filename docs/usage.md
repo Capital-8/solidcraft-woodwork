@@ -138,7 +138,7 @@ length is Auto (the longest that fits its depth).
 
 ### Size by drawer inside
 
-With drawers: Outside (the default) takes Width and Depth as they are. Drawer inside works them out from the size wanted inside each drawer box (such as 672 x 672 mm for a 16 x 16 Gridfinity grid of 42 mm bins): the box's sides, the slides' 12.7 mm a side (or a dado runner's play, or a strip runner's strip and play; undermount: Blum's 42 mm, and the shortest slide that holds the box, with 3 mm behind it), the carcass sides, the room behind the box (none on dado or strip runners, where the box reaches the back, and the false back's board and distance from it behind the asked depth) and the back. The cabinet is made with that outside size, which the summary gives, and remembers the drawer inside size: when the slides, the drawer boards or anything else around the boxes changes later (Woodwork settings and Apply settings, or Edit), its outside is worked out again so the boxes keep their inside. Edit shows Size by and the inside sizes for it; a width changed in Parameters is replaced by the one the inside needs at the next Edit or Apply settings. Not with Match selected.
+With drawers: Outside (the default) takes Width and Depth as they are. Drawer inside works them out from the size wanted inside each drawer box (such as 672 x 672 mm for a 16 x 16 Gridfinity grid of 42 mm bins): the box's sides, the slides' 12.7 mm a side (or a runner's play, on dado or strip runners; undermount: Blum's 42 mm, and the shortest slide that holds the box, with 3 mm behind it), the carcass sides, the room behind the box (none on dado or strip runners, where the box reaches the back, and the false back's board and distance from it behind the asked depth) and the back. The cabinet is made with that outside size, which the summary gives, and remembers the drawer inside size: when the slides, the drawer boards or anything else around the boxes changes later (Woodwork settings and Apply settings, or Edit), its outside is worked out again so the boxes keep their inside. Edit shows Size by and the inside sizes for it; a width changed in Parameters is replaced by the one the inside needs at the next Edit or Apply settings. Not with Match selected.
 
 ### Plinth / toe kick
 
@@ -250,15 +250,28 @@ needs them. Change one in Parameters and every cabinet's holes follow:
   sides and counts no slides. A 9 mm bottom (Drawer bottom thickness) runs better than 6.
 - **Strip runners** (Slide type Strip runners, #146): the same, for a workshop without a router
   or dado blade. Instead of a groove, a wooden strip (`Name Side L strip 1` and on, 12 mm thick
-  and 18 mm high) is screwed to each side under each drawer, from the front of the opening to
-  the back. The drawer's bottom is wider than its box and rests on the strips' tops, set as much
+  and 18 mm high) is screwed to each side under each drawer, from 20 mm behind the front of the
+  opening to the back, so the face of the carcass stays clean with an empty slot. The drawer's
+  bottom is as wide as the opening less 1 mm of play a side and rests on the strips' tops, set as much
   higher as the strip needs to clear what is below it (the box's top stays where it was), and the
-  box stands the strip's thickness plus 1 mm of play clear of each side. **Strip thickness**
+  box's sides stand 1 mm of play clear of each side, reaching up to just under the strip above:
+  the next drawer's strip is a kicker, so a drawer pulled out does not tip. The top drawer's
+  sides reach up to just under the top (or under the rail, with the doors above, when the
+  drawers are at the bottom). **Strip thickness**
   (6 to 30 mm) and **Strip height** (10 to 60 mm) in Woodwork settings' Drawers set them for new
   cabinets, in the design's unit (in inches the strip's thickness starts at 0.23 in, so 6 mm can
   be set). After that they are the parameters `Name_strip_thickness` and `Name_strip_height`,
   next to `Name_runner_play` (less than the strip's thickness). The strips are boards in the cut list, and no slides are counted. Their
   screw holes are not drilled.
+
+  The strips take room of their own, and a cabinet with too little of it is refused: every
+  drawer's box side needs 50 mm, under the next drawer's strip and, for the top drawer, under
+  the top, or under the rail, with the doors above, when the drawers are at the bottom. The
+  message says how much room is missing and what to change: a shorter **Strip height** always,
+  and then the field the room grows with: a taller **Drawer front height** or a taller
+  **Height**. A grip edge at the bottom of the drawer fronts (handles at the bottom) raises
+  them, and their boxes with them, so the room under the top is that much less: such a
+  cabinet is refused sooner.
 
   ![Strip runners: each drawer's bottom rests on a wooden strip on each side, no groove.](images/strip-runners.png)
 
