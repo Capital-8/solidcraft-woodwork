@@ -104,7 +104,7 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   `Joint::single`) is `none`, `dowels` (the default), `confirmat` or `screws` (4 x 50 mm, a thinner confirmat: `SCREW`), `cam` (thread hole in the face board, cam housing and shank in the end board from the face
   away from `Joint::out`, the housing cut first: the shank into it is about a third cheaper than the other way round, #173; `<Prefix>_cam_d`, `_cam_bolt`), `pocket` (a 9.5 mm pocket and a pilot,
   cylinders on an axis at 15 degrees, a fixed angle: plugin runs take a non-axis `axis`; the
-  pocket in the end board's `out` face, or the other with `pocket_face: inside`), `biscuit` (a box cut through both boards
+  pocket in the end board's `out` face, or the other with `pocket_face: inside`; its seat `POCKET_SCREW` less the pilot's depth in the face board back from the joint, so the 32 mm screw ends 3 mm short of the face board's far face, #367; refused under 15 mm boards), `biscuit` (a box cut through both boards
   and a pattern, sizes from the `biscuit` choice, `SLOTS`, not parameters; a count parameter per
   size) or `dado` (box cabinets only: the end board
   is `Joinery::extension` (`<Prefix>_dado_depth`) longer at each end in the builder, and the

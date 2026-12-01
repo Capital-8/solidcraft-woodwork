@@ -12,15 +12,17 @@ Mobile base (`base`, `bolts`), screws, and the removed Frame function. The full 
   where the boards along are still more than the spacing apart, more by `stiffeners` on the short
   way, under such wide cabinets only, cut at the caster blocks they would run into. Each in
   pieces between the boards across (`pieces`), named `Frame cross n` like the rest.
-- Frame joints (#292, `base::frame_joints`, `frame_method`): the cabinet joinery (`Joinery`,
+- Frame joints (#292, `base::frame_joints`): the cabinet joinery (`Joinery`,
   `Joint`) on the frame, numerically: every board across (the ends, cross boards, stiffeners)
   into the front and back, every board along into the boards across at its ends (a free end
   none), every caster block into the board in front or behind it and the board across beside it.
   The row runs up the joint (`along` +Z, `run` the frame height), `joint_edge` `min(50, h/4)`,
-  so two a joint. No field (the manifest budget): screws, pocket screws in timber or boards of
-  40 mm or more; the caster blocks by `INNER` (`joints_inner`): screws too, but dowels where the
-  boards take pockets, as a pocket's entry worked out from the frame's thickness would fall
-  inside a 90 mm block. A block is joined to the boards across on both its sides. A base whose
+  so two a joint. No field (the manifest budget): pocket screws (#365), boards and timber alike,
+  each joint's `out` (its pocket face) towards the frame's middle (`frame_joints`' last item:
+  along the long way for a joint across it, a tie towards the low end; across it for one along),
+  so no pocket or head shows outside; the caster blocks by `INNER` (`joints_inner`) with dowels,
+  as a pocket's entry worked out from the frame's thickness would fall inside a 90 mm block. Pocket
+  screws need boards of 15 mm or more (the 8 mm dowels 12), the frame's minimum. A block is joined to the boards across on both its sides. A base whose
   prefix is another component's is refused (its parameters would be that one's). The sizes and counts are the base's parameters (`<Prefix>_joint_edge`,
   `_screws`, `_pocket_screws`, ...); `lib.rs` passes the design's as `_existing`, so a base made
   again changes them instead of adding them, and leaves `_existing` out of the base's file. The

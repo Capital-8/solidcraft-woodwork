@@ -476,23 +476,43 @@ def test_a_wide_turned_cabinet_at_the_end_of_back_to_back_runs(approval):
 
 
 def test_the_frame_is_joined_and_counted(approval):
-    # #292: under a 600 x 560 cabinet the frame's two ends go into the front and back and each
-    # corner block into the boards beside it, two screws up each 70 mm joint: 12 joints, 24
-    # screws in the cut list. Timber: pocket screws at the ends, dowels into the blocks.
+    # #292, #365: under a 600 x 560 cabinet the frame's two ends go into the front and back by
+    # pocket screws and each corner block into the boards beside it by dowels, two up each 70 mm
+    # joint: 8 pocket screws and 16 dowels in the cut list, in boards and in timber alike.
     bare = {"width": 600, "shelves": 0, "doors": 0}
     results = designed(approval, NONE, [
         plugin(approval, "cabinet", {"name": "A", **bare}),
         pick("A Side L"), plugin(approval, "base", {"name": "Bench"}), MEASURE, plugin(approval, "cutlist", {}),
         pick("A Side L"), plugin(approval, "base", {"name": "Bench", "frame_material": "timber"}),
         plugin(approval, "cutlist", {})])
+    # the front: four pocket screws' pilots and four dowels; an end: two pockets with their
+    # pilots at each joint and four dowels
     assert cylinders(results[3], "Bench Frame front") == 8, cylinders(results[3], "Bench Frame front")
-    assert cylinders(results[3], "Bench Frame left") == 8, cylinders(results[3], "Bench Frame left")
-    hardware = lambda i: {h["item"]: h["qty"] for h in results[i]["result"]["hardware"]}
-    assert hardware(4).get("Screw, 4 x 50 mm") == 24, hardware(4)
-    timber = hardware(7)
-    # the four end joints by pocket screws, the eight block joints by dowels
-    assert timber.get("Pocket screw, 32 mm") == 8 and "Screw, 4 x 50 mm" not in timber, timber
-    assert sum(q for item, q in timber.items() if item.startswith("Dowel,")) == 16, timber
+    assert cylinders(results[3], "Bench Frame left") == 12, cylinders(results[3], "Bench Frame left")
+    for i in (4, 7):
+        hardware = {h["item"]: h["qty"] for h in results[i]["result"]["hardware"]}
+        assert hardware.get("Pocket screw, 32 mm") == 8 and "Screw, 4 x 50 mm" not in hardware, hardware
+        assert sum(q for item, q in hardware.items() if item.startswith("Dowel,")) == 16, hardware
+
+
+def test_a_board_frame_shows_no_fastener_on_its_outside(approval):
+    # #365: a board frame under two 600 mm cabinets is pocket-screwed from its inside: the cut
+    # list has pocket screws and no screws, and every hole in Frame front, Frame left and Frame
+    # right stays clear of the board's outer face: that face is whole, as big as the board.
+    results = designed(approval, NONE, [
+        plugin(approval, "cabinet", {"name": "A", "width": 600, "shelves": 0, "doors": 0}), select("A Side R"),
+        plugin(approval, "cabinet", {"name": "B", "width": 600, "shelves": 0, "doors": 0, "place": "right"}),
+        pick("A Side L", "B Side L"), plugin(approval, "base", {"name": "Bench"}), MEASURE,
+        plugin(approval, "cutlist", {}),
+        faces("Bench Frame front"), faces("Bench Frame left"), faces("Bench Frame right")])
+    hardware = {h["item"]: h["qty"] for h in results[6]["result"]["hardware"]}
+    assert hardware.get("Pocket screw, 32 mm", 0) > 0 and "Screw, 4 x 50 mm" not in hardware, hardware
+    box = boxes(results[5])
+    for i, (part, normal) in enumerate([("front", [0, -1, 0]), ("left", [-1, 0, 0]), ("right", [1, 0, 0])]):
+        b = box[f"Bench Frame {part}"]
+        whole = (b[3] - b[0] if part == "front" else b[4] - b[1]) * (b[5] - b[2])
+        outer = [f for f in results[7 + i]["faces"] if f.get("plane_normal") == normal]
+        assert len(outer) == 1 and abs(outer[0]["area"] - whole) < 0.5, (part, whole, outer)
 
 
 def test_a_base_keeps_the_overall_height(approval):

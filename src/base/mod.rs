@@ -215,7 +215,7 @@ pub fn build(p: &Value, plans: &[[f64; 4]]) -> Result<(Commands, Value), String>
                 (30.0..=300.0).contains(&h),
                 "frame height must be 30 to 300 mm",
             )?;
-            check((3.0..=50.0).contains(&t), "thickness must be 3 to 50 mm")?;
+            check((15.0..=50.0).contains(&t), "thickness must be 15 to 50 mm")?;
             (t, h)
         }
     };
@@ -412,16 +412,11 @@ pub fn build(p: &Value, plans: &[[f64; 4]]) -> Result<(Commands, Value), String>
     }
     // The frame's joints (#292): each board end butting into another board's face, and each
     // caster block to the boards beside it, by the cabinet joinery, numerically.
-    // A caster block (90 thick, not the frame's thickness) by `INNER`: screws through a board
-    // frame into it; dowels in timber, where a pocket's entry would fall inside the block.
-    let method = frame_method(timber(&p)?.is_some(), t);
-    let blocks = if method == "screws" {
-        "screws"
-    } else {
-        "dowels"
-    };
+    // Pocket screws (#365), from the frame's inside so its outside shows no screw; a caster
+    // block (90 thick, not the frame's thickness) by `INNER`, dowels, where a pocket's entry
+    // would fall inside the block.
     let mut jp =
-        json!({"joints": method, "joints_inner": blocks, "joint_edge": (h / 4.0).min(50.0)});
+        json!({"joints": "pocket", "joints_inner": "dowels", "joint_edge": (h / 4.0).min(50.0)});
     for key in ["_existing", "fastener_models"] {
         jp[key] = p[key].clone();
     }
@@ -434,7 +429,8 @@ pub fn build(p: &Value, plans: &[[f64; 4]]) -> Result<(Commands, Value), String>
         0 => [l, s, 0],
         _ => [s, l, 0],
     };
-    for (face, end, [a, b], [l, s]) in frame_joints(&made.borrow(), t, [lo, slo, hi, shi]) {
+    for (face, end, [a, b], [l, s], [ol, os]) in frame_joints(&made.borrow(), t, [lo, slo, hi, shi])
+    {
         let scope = if end.contains("Block ") {
             INNER
         } else {
@@ -447,7 +443,7 @@ pub fn build(p: &Value, plans: &[[f64; 4]]) -> Result<(Commands, Value), String>
                 end,
                 at: to(a, b),
                 into: dir(l, s),
-                out: dir(s.abs(), l.abs()),
+                out: dir(ol, os),
                 along: [0, 0, 1],
                 run: mm(h),
                 single: false,
@@ -506,26 +502,20 @@ pub fn recess(
 /// the frame's long way and its short way, and its lengths those ways.
 type Board = (String, [f64; 4]);
 
-/// The frame's joint method (#292), fixed (no dialog field): screws, but pocket screws in
-/// timber or boards of 40 mm or more, too thick for 50 mm screws.
-pub fn frame_method(timber: bool, t: f64) -> &'static str {
-    match timber || t >= 40.0 {
-        true => "pocket",
-        false => "screws",
-    }
-}
+/// A frame joint as `frame_joints` gives it: the face board, the end board, the place, the way
+/// into the end board and the way to its pocket face.
+type FrameJoint = (String, String, [f64; 2], [i32; 2], [i32; 2]);
 
 /// The frame's joints (#292) among its `boards` (`t` thick, round `[lo, slo, hi, shi]`): the
 /// face board, the end board, where the end meets the face (along the long way and the short
-/// way, in the end board's middle) and the way into the end board. Each board across (the ends,
+/// way, in the end board's middle), the way into the end board, and the way across it to its
+/// face towards the frame's middle (#365), where its pockets go: towards the middle along the
+/// frame for a joint across it (one exactly in the middle towards the low end), across the frame
+/// for one along it, so no pocket is on the frame's outside. Each board across (the ends,
 /// the cross boards, the stiffeners) into the front and the back; each board along (not the
 /// front or back) into the boards across at its ends, a free end none; each caster block into
 /// the board in front or behind it and the board across beside it.
-pub fn frame_joints(
-    boards: &[Board],
-    t: f64,
-    [lo, slo, hi, shi]: [f64; 4],
-) -> Vec<(String, String, [f64; 2], [i32; 2])> {
+pub fn frame_joints(boards: &[Board], t: f64, [lo, slo, hi, shi]: [f64; 4]) -> Vec<FrameJoint> {
     let near = |a: f64, b: f64| (a - b).abs() < 0.5;
     let front_back = |part: &str| part == "Frame front" || part == "Frame back";
     let block = |part: &str| part.contains("Block ");
@@ -541,6 +531,14 @@ pub fn frame_joints(
             .map(|(p, _)| p.clone())
     };
     let mut out = Vec::new();
+    let mut push = |face: String, end: &String, at: [f64; 2], into: [i32; 2]| {
+        let inward = |x: f64, mid: f64| if x < mid { 1 } else { -1 };
+        let side = match into[0] {
+            0 => [inward(at[0], (lo + hi) / 2.0), 0],
+            _ => [0, inward(at[1], (slo + shi) / 2.0)],
+        };
+        out.push((face, end.clone(), at, into, side));
+    };
     for (part, [a, b, la, lb]) in boards {
         if front_back(part) {
             continue;
@@ -548,34 +546,34 @@ pub fn frame_joints(
         if block(part) {
             let (mid_a, mid_b) = (a + la / 2.0, b + lb / 2.0);
             if near(*b, slo + t) {
-                out.push(("Frame front".into(), part.clone(), [mid_a, *b], [0, 1]));
+                push("Frame front".into(), part, [mid_a, *b], [0, 1]);
             } else if near(b + lb, shi - t) {
-                out.push(("Frame back".into(), part.clone(), [mid_a, b + lb], [0, -1]));
+                push("Frame back".into(), part, [mid_a, b + lb], [0, -1]);
             }
             // each side on its own: a block can stand between two boards across
             if let Some(face) = across_at(*a, mid_b) {
-                out.push((face, part.clone(), [*a, mid_b], [1, 0]));
+                push(face, part, [*a, mid_b], [1, 0]);
             }
             if let Some(face) = across_at(a + la, mid_b) {
-                out.push((face, part.clone(), [a + la, mid_b], [-1, 0]));
+                push(face, part, [a + la, mid_b], [-1, 0]);
             }
         } else if near(*la, t) {
             // across: into the front and the back
             let mid = a + t / 2.0;
             if near(*b, slo + t) {
-                out.push(("Frame front".into(), part.clone(), [mid, *b], [0, 1]));
+                push("Frame front".into(), part, [mid, *b], [0, 1]);
             }
             if near(b + lb, shi - t) {
-                out.push(("Frame back".into(), part.clone(), [mid, b + lb], [0, -1]));
+                push("Frame back".into(), part, [mid, b + lb], [0, -1]);
             }
         } else if near(*lb, t) {
             // along: into the boards across at its ends
             let mid = b + t / 2.0;
             if let Some(face) = across_at(*a, mid).filter(|_| *a > lo) {
-                out.push((face, part.clone(), [*a, mid], [1, 0]));
+                push(face, part, [*a, mid], [1, 0]);
             }
             if let Some(face) = across_at(a + la, mid).filter(|_| a + la < hi) {
-                out.push((face, part.clone(), [a + la, mid], [-1, 0]));
+                push(face, part, [a + la, mid], [-1, 0]);
             }
         }
     }

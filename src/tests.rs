@@ -1413,7 +1413,7 @@ fn mobile_base_builds_a_cabinet_with_a_plinth_again_without_it() {
 #[test]
 fn a_base_made_again_changes_its_joinery_parameters_not_adds_them() {
     // #292: Bench has its frame joints' parameters already: they are changed (the screws'
-    // count), a count no longer used goes to 0 (the dowels'), none is added twice, and the
+    // count), a count no longer used goes to 0 (the plain screws', #365), none is added twice, and the
     // base's file does not keep `_existing`
     let mut called = Vec::new();
     {
@@ -1421,7 +1421,7 @@ fn a_base_made_again_changes_its_joinery_parameters_not_adds_them() {
         let mut run = |command: &str, args: Value| match command {
             "document.inspect" => Ok(json!({"selection": [{"name": "A Side L"}],
                 "params": [{"name": "Bench_joint_edge", "value": 17.5},
-                    {"name": "Bench_screws", "value": 24.0}, {"name": "Bench_dowels", "value": 16.0}],
+                    {"name": "Bench_pocket_screws", "value": 8.0}, {"name": "Bench_screws", "value": 24.0}],
                 "sketches": [], "bodies": [{"name": "A Side L"}, {"name": "A Side R"}]})),
             _ => inner(command, args),
         };
@@ -1437,11 +1437,11 @@ fn a_base_made_again_changes_its_joinery_parameters_not_adds_them() {
         named("parameters.add", "Bench_joint_edge").is_empty(),
         "{called:?}"
     );
-    assert!(named("parameters.add", "Bench_screws").is_empty());
-    let screws = named("parameters.change", "Bench_screws");
+    assert!(named("parameters.add", "Bench_pocket_screws").is_empty());
+    let screws = named("parameters.change", "Bench_pocket_screws");
     assert!(screws.len() == 1 && screws[0]["expression"].as_str().unwrap().contains("max(2"));
     assert_eq!(
-        named("parameters.change", "Bench_dowels")[0]["expression"],
+        named("parameters.change", "Bench_screws")[0]["expression"],
         "0"
     );
     let file = called

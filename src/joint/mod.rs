@@ -86,6 +86,9 @@ pub fn range(key: &str) -> (f64, f64) {
     }
 }
 
+/// A pocket screw's length, in mm.
+const POCKET_SCREW: f64 = 32.0;
+
 /// Where the end of one board meets the face of another. Positions are counted from the
 /// cabinet's front left bottom corner, as a panel's (`Kit::at` shifts them).
 pub struct Joint {
@@ -228,6 +231,10 @@ impl<'a> Joinery<'a> {
                 "a cam lock needs boards of 12 mm or more and a bolt that reaches past the cam's edge",
             )?;
         }
+        check(
+            !uses("pocket") || t.0 >= 15.0,
+            "pocket screws need boards of 15 mm or more, for the screw's head to sit below the face",
+        )?;
         check(
             !(uses("confirmat") || uses("screws")) || t.0 < 40.0,
             "boards of 40 mm or more are too thick for 50 mm screws",
@@ -436,15 +443,18 @@ impl<'a> Joinery<'a> {
                     }
                     p
                 };
+                // The pocket's seat as far back as lets the 32 mm screw end where its pilot
+                // does, up to 15 mm into the face board and 3 mm short of its far face (#367).
                 let entry = format!("{t} / 2 / {sin} + 5 mm"); // 5 mm outside the face
+                let seat = format!("{POCKET_SCREW} mm - min({t} - 3 mm, 15 mm) / {cos}");
                 let feature = format!("{name} {method}");
                 let base = at(&entry);
-                let height = format!("{entry} - 10 mm");
+                let height = format!("{entry} - ({seat})");
                 self.cylinder(&feature, base, json!(axis), "9.5 mm", &height, ends.clone());
                 let pilot = format!("{feature} pilot");
-                let height = format!("10 mm + min({t} - 3 mm, 15 mm) / {cos}");
+                let height = format!("{POCKET_SCREW} mm");
                 let targets = [ends.clone(), vec![face.clone()]].concat();
-                self.cylinder(&pilot, at("10 mm"), json!(axis), "3.5 mm", &height, targets);
+                self.cylinder(&pilot, at(&seat), json!(axis), "3.5 mm", &height, targets);
                 self.fastener(|_| {});
                 features.extend([feature, pilot]);
                 "pocket_screws"
@@ -792,7 +802,7 @@ pub fn hardware(prefix: &str, params: &Value) -> Vec<(String, u64)> {
             "dowels" => format!("Dowel, {} x {} mm", size("dowel_d"), size("dowel_length")),
             "screws" => "Screw, 4 x 50 mm".to_string(),
             "cams" => format!("Cam lock and bolt, {} mm", size("cam_d")),
-            "pocket_screws" => "Pocket screw, 32 mm".to_string(),
+            "pocket_screws" => format!("Pocket screw, {POCKET_SCREW} mm"),
             slot if slot.starts_with("biscuits") || slot == "dominos" => {
                 let found = SLOTS.iter().find(|s| s.2 == slot);
                 found.map(|s| s.3).unwrap_or_default().to_string()

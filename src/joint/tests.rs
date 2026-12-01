@@ -469,6 +469,21 @@ fn a_pocket_screw_goes_in_at_15_degrees_from_the_end_boards_outside_face() {
     );
     let pilot = find(&commands, "K joint Side L Bottom pocket pilot");
     assert_eq!(pilot["targets"], json!(["K Bottom", "K Side L"]));
+    // #367: the pilot is the 32 mm screw from the pocket's seat, so its tip stops up to 15 mm
+    // into the side and 3 mm short of its outside face, as the pocket ends at the seat
+    let seat = "32 mm - min(K_thickness - 3 mm, 15 mm) / 0.965926";
+    assert_eq!(pilot["height"], "32 mm");
+    assert!(pilot["base"][0].as_str().unwrap().contains(seat), "{pilot}");
+    assert!(
+        pocket["height"]
+            .as_str()
+            .unwrap()
+            .ends_with(&format!("- ({seat})")),
+        "{pocket}"
+    );
+    // too thin for the head to sit below the face: refused
+    let thin = crate::cabinet::build(&json!({"name": "K", "joints": "pocket", "thickness": 12}));
+    assert!(thin.is_err_and(|e| e.contains("pocket screws need boards of 15 mm or more")));
     // the top's from above, the right side's the other way
     let top = find(&commands, "K joint Side R Top pocket");
     assert_eq!(top["axis"], json!([0.965926, 0.0, -0.258819]));
