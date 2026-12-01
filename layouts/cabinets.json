@@ -1,10 +1,7 @@
 {"root": 0, "nodes": [
   {"widget": {"group": [1, 2, 3]}},
-  {"widget": {"toolbar": [
-    {"label": "Refresh", "icon": null, "entry": "cabinets"},
-    {"label": "Edit", "icon": null, "entry": "cabinets-edit"},
-    {"label": "Material", "icon": null, "entry": "cabinets-material"}]}},
-  {"widget": {"text": "Refresh lists the design's cabinets. A change to the design empties the list."}},
+  {"widget": {"toolbar": [{"label": "Refresh", "icon": null, "entry": "cabinets"}]}},
+  {"widget": {"text": "Click rows to pick cabinets: a function works on them when nothing is selected in the model. A change to the design empties the list and the pick."}},
   {"widget": {"table": {"bind": "/rows", "row_id": "id", "columns": [
     {"key": "name", "label": "Cabinet", "unit": null},
     {"key": "kind", "label": "Kind", "unit": null},
@@ -13,4 +10,4 @@
     {"key": "depth", "label": "Depth", "unit": "mm"},
     {"key": "material", "label": "Material", "unit": null},
     {"key": "fronts", "label": "Fronts", "unit": null}],
-    "select": "single", "on_select": null, "on_edit": "cabinets-edit"}}}]}
+    "select": "multi", "on_select": "cabinets-pick", "on_edit": null}}}]}

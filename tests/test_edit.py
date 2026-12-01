@@ -184,18 +184,29 @@ def test_mode_auto_edits_what_a_front_is_picked_of(approval):
 
 
 def test_cabinets_panel(approval):
-    # The Cabinets panel (0.53): Refresh (and the design-changed listener) runs `cabinets`,
-    # which fills the table, a row per cabinet. Edit and Material open their dialog on the picked
-    # row, which a script has no window for: the app says so, so the row reached the dialog.
-    press = lambda entry, row=None: plugin(approval, entry, {"panel": "cabinets", "event": "press", "path": entry,
-                                                              "row": row, "value": None})
+    # The Cabinets panel (0.53): Refresh fills the table (row ids "<revision> <cabinet>"), a click
+    # on a row picks that cabinet (kept per user, not in the design; a script names the cabinet),
+    # and a function with nothing selected works on the picked cabinets. The pick adds no undo
+    # step and leaves the revision as it is: Refresh after it gives the same ids. The listener's
+    # call empties the table, and a row of another revision is refused.
+    event = lambda entry, **more: plugin(approval, entry, {"panel": "cabinets", "event": "select", "path": entry,
+                                                            "value": None, **more})
     cabinets = [plugin(approval, "settings", NONE), plugin(approval, "cabinet", {"name": "A"}),
-                plugin(approval, "cabinet", {"name": "B", "place": "origin", "doors": 2})]
-    listener = plugin(approval, "cabinets", {"design": None})
-    results = cli([*cabinets, press("cabinets"), listener])
-    assert results[3]["result"]["cabinets"] == 2, results[3]
-    assert results[4]["result"]["cabinets"] == 0, results[4]  # the listener empties the table
-    assert "pick a cabinet in the Cabinets panel first" in refused([*cabinets, press("cabinets-edit")])
-    for entry, form in (("cabinets-edit", "cabinet"), ("cabinets-material", "material")):
-        error = refused([*cabinets, press(entry, "B")])
-        assert f"opening woodwork.{form} requires the app form" in error, error
+                select("A Side R"), plugin(approval, "cabinet", {"name": "B", "place": "right"}),
+                {"command": "select.clear", "params": {}}]
+    with tempfile.TemporaryDirectory(dir=ROOT / "dist") as settings:
+        LOCAL.env = os.environ | {"SOLIDCRAFT_SETTINGS_DIR": settings}
+        try:
+            results = cli([*cabinets, event("cabinets"), event("cabinets-pick", cabinet="A"),
+                           event("cabinets-pick", cabinet="B"), event("cabinets"),
+                           plugin(approval, "bolts", {}), plugin(approval, "cabinets", {"design": None})])
+            error = refused([*cabinets, event("cabinets-pick", row="0:0 A")])
+        finally:
+            del LOCAL.env
+    before, _, picked, after, bolts, emptied = (r["result"] for r in results[-6:])
+    assert before["cabinets"] == 2 and before["rows"][1].endswith(" B"), before
+    assert picked["picked"] == ["A", "B"], picked
+    assert after["rows"] == before["rows"], (before, after)
+    assert bolts["cabinets"] == ["A", "B"], bolts  # Connector bolts on the picked two
+    assert emptied["cabinets"] == 0, emptied
+    assert "the design changed: press Refresh in the Cabinets panel" in error, error

@@ -129,9 +129,9 @@ def test_choices_have_titles(approval):
     jobs = {e["name"] for e in manifest["runtime"]["entries"] if e["name"].startswith("settings-") and e.get("job")}
     assert jobs == set(sections) - {"settings-display"}, jobs
     # Each function names its icon, and the package has it (the settings' dialogs share one).
-    # The Cabinets panel's Edit and Material buttons are in no menu (0.53): no icon.
+    # The Cabinets panel's row clicks are in no menu (0.53): no icon.
     for entry in manifest["runtime"]["entries"]:
-        if entry["name"] in ("cabinets-edit", "cabinets-material"):
+        if entry["name"] == "cabinets-pick":
             continue
         icon = entry["input_schema"]["x-solidcraft-icon"]
         own = "settings" if entry["name"].startswith("settings") else entry["name"]

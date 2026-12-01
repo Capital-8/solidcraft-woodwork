@@ -30,6 +30,8 @@ fn a_run_that_builds_a_cabinet_frames_the_model() {
         Ok(json!({"document": {"settings": {"camera": "leave"}}}))
     };
     let _ = execute("cabinet", &json!({}), &mut run);
+    // (the Cabinets panel's pick, `with_pick`, comes before)
+    called.retain(|c| !c.starts_with('_'));
     // read once, first: it also holds the design-wide joinery and hardware
     assert_eq!(called[0], "storage.get");
     assert_eq!(called.last().unwrap(), "select.clear");
@@ -288,6 +290,8 @@ fn settings_patch_then_show_and_the_hook_names_our_data() {
         Ok(json!({"document": {"settings": {"material": "MDF"}}}))
     };
     let reply = dialog("cabinet", &json!({}), &mut run).unwrap();
+    // (the Cabinets panel's pick, `with_pick`, comes before)
+    asked.retain(|a| !a[0].as_str().unwrap_or_default().starts_with('_'));
     // our data, then the body names for Match selected: two reads
     assert_eq!(asked[0], json!(["storage.get", {"plugin": "woodwork"}]));
     assert_eq!(asked[1][0], "document.inspect");
@@ -1631,53 +1635,74 @@ fn the_worktop_hook_starts_at_the_picked_worktops_values() {
 }
 
 #[test]
-fn the_cabinets_panel_reads_on_refresh_empties_on_a_change_and_opens_the_dialogs() {
+fn the_cabinets_panel_picks_cabinets_for_the_functions() {
+    let token = json!({"document_id": "d", "revision": "r:1"});
+    let stored = std::cell::RefCell::new(Value::Null);
+    let selected = std::cell::RefCell::new(json!([]));
     let calls = std::cell::RefCell::new(Vec::new());
     let mut run = |command: &str, args: Value| {
-        calls.borrow_mut().push((command.to_string(), args));
+        calls.borrow_mut().push(command.to_string());
         Ok(match command {
-            "inspect.measure" => json!({"bodies": [{"name": "A Side L", "material": "Oak"}]}),
-            "document.inspect" => json!({"params": [{"name": "A_width", "value": 600.0}]}),
+            "_token" => token.clone(),
+            "_pick_get" => stored.borrow().clone(),
+            "_pick_set" => {
+                *stored.borrow_mut() = args;
+                Value::Null
+            }
+            "_selection" => json!({"selection": selected.borrow().clone()}),
+            "inspect.measure" => json!({"bodies": [{"name": "A Side L"}, {"name": "B Side L"}]}),
             _ => json!({}),
         })
     };
-    // the listener: the table emptied, nothing read
+    // the listener only empties the table
     let reply = execute("cabinets", &json!({"design": null}), &mut run).unwrap();
-    assert_eq!(reply["cabinets"], 0);
-    assert_eq!(calls.borrow().len(), 1);
     assert_eq!(
-        calls.borrow()[0],
-        (
-            "_panel".to_string(),
-            json!({"panel": "cabinets", "rows": []})
-        )
+        (&reply["cabinets"], calls.borrow().as_slice()),
+        (&json!(0), &["_panel".to_string()][..])
     );
-    // Refresh: the rows, and the panel opened
-    calls.borrow_mut().clear();
+    // Refresh: rows with the revision in their ids
     let reply = execute("cabinets", &json!({}), &mut run).unwrap();
-    assert_eq!(reply["cabinets"], 1);
-    let panel = calls.borrow().last().cloned().unwrap();
+    assert_eq!(reply["rows"], json!(["r:1 A", "r:1 B"]));
+    // a click adds a row, a second takes it out again
+    let click = |row: &str| json!({"panel": "cabinets", "event": "select", "row": row});
+    execute("cabinets-pick", &click("r:1 A"), &mut run).unwrap();
+    let reply = execute("cabinets-pick", &click("r:1 B"), &mut run).unwrap();
+    assert_eq!(reply["picked"], json!(["A", "B"]));
+    // a function with nothing selected takes the pick as the Side L of each
+    let sides = json!([{"type": "body", "name": "A Side L"}, {"type": "body", "name": "B Side L"}]);
     assert_eq!(
-        (panel.0.as_str(), &panel.1["show"]),
-        ("_panel", &json!(true))
+        with_pick("bolts", &json!({}), &mut run).unwrap()["selection"],
+        sides
     );
-    assert_eq!(panel.1["rows"][0]["width"], 600.0);
-    // Edit and Material: the dialog on the picked row's Side L
-    let side = json!([{"type": "body", "name": "A Side L"}]);
-    for (entry, form) in [
-        (
-            "cabinets-edit",
-            json!({"entry": "cabinet", "params": {"mode": "edit", "selection": side}}),
-        ),
-        (
-            "cabinets-material",
-            json!({"entry": "material", "params": {"scope": "cabinet", "selection": side}}),
-        ),
-    ] {
-        calls.borrow_mut().clear();
-        execute(entry, &json!({"row": "A"}), &mut run).unwrap();
-        assert_eq!(calls.borrow().as_slice(), [("_form".to_string(), form)]);
-        let err = execute(entry, &json!({"row": null}), &mut run).unwrap_err();
-        assert_eq!(err, "pick a cabinet in the Cabinets panel first");
-    }
+    assert_eq!(
+        with_pick("cutlist", &json!({}), &mut run).unwrap(),
+        json!({})
+    );
+    let err = with_pick("panel", &json!({}), &mut run).unwrap_err();
+    assert!(err.contains("2 cabinets are picked"), "{err}");
+    execute("cabinets-pick", &click("r:1 B"), &mut run).unwrap();
+    let one = with_pick("cabinet", &json!({"selection": []}), &mut run).unwrap();
+    assert_eq!(
+        one["selection"],
+        json!([{"type": "body", "name": "A Side L"}])
+    );
+    // the dialog's field or a selection in the model wins; Apply settings takes the pick anyway
+    let field = json!({"selection": [{"type": "body", "name": "B Door"}]});
+    assert_eq!(with_pick("material", &field, &mut run).unwrap(), field);
+    *selected.borrow_mut() = json!([{"type": "body", "name": "B Door"}]);
+    assert_eq!(
+        with_pick("material", &json!({}), &mut run).unwrap(),
+        json!({})
+    );
+    assert!(with_pick("rebuild", &json!({}), &mut run).unwrap()["selection"].is_array());
+    // after a change (another revision) the pick is gone, and an old row is refused
+    *selected.borrow_mut() = json!([]);
+    *stored.borrow_mut() =
+        json!({"design": {"document_id": "d", "revision": "r:0"}, "cabinets": ["A"]});
+    assert_eq!(with_pick("bolts", &json!({}), &mut run).unwrap(), json!({}));
+    let err = execute("cabinets-pick", &click("r:0 A"), &mut run).unwrap_err();
+    assert_eq!(
+        err,
+        "the design changed: press Refresh in the Cabinets panel"
+    );
 }

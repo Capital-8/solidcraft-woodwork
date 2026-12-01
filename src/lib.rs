@@ -948,6 +948,8 @@ pub fn execute(entry: &str, params: &Value, run: Run) -> Result<Value, String> {
         Ok(reply)
     };
     let run: Run = &mut run;
+    // the Cabinets panel's pick, when nothing is picked in the dialog or the model
+    let params = &with_pick(entry, params, run)?;
     // Cabinet's Mode Edit picked is Edit (one dialog for a new cabinet and a change to one);
     // Auto goes by what is picked (`select::auto`, as the dialog hook does).
     let mut params = params.clone();
@@ -2422,32 +2424,44 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
         // Its Refresh button, and Plugins > Woodwork > Cabinets panel, which also opens it again
         // once closed: a row per cabinet.
         "cabinets" => {
-            let rows = cabinets_panel(run)?;
-            Ok(json!({"cabinets": rows, "message": format!("{rows} cabinets in the panel")}))
+            let ids = cabinets_panel(run)?;
+            let message = format!("{} cabinets in the panel", ids.len());
+            Ok(json!({"cabinets": ids.len(), "rows": ids, "message": message}))
         }
-        // Its Edit and Material buttons (Edit also on a double click): the dialog, opened on the
-        // picked row's cabinet once this run is done (`forms@0.1`). The event's `row` is the row
-        // picked in the table, its id the cabinet's name.
-        "cabinets-edit" | "cabinets-material" => {
-            let row = (params["row"].as_str())
-                .filter(|row| !row.is_empty())
-                .ok_or("pick a cabinet in the Cabinets panel first")?;
-            let side = json!([{"type": "body", "name": format!("{row} Side L")}]);
-            let (form, fields) = match entry {
-                "cabinets-edit" => ("cabinet", json!({"mode": "edit", "selection": side})),
-                _ => ("material", json!({"scope": "cabinet", "selection": side})),
+        // A click on a row (a multi-select table: a click adds the row or takes it out again, in
+        // the app as here). The pick is kept per user with the design's revision: any change to
+        // the design ends it, as it empties the table (`panel_pick`).
+        "cabinets-pick" => {
+            let token = run("_token", json!({}))?;
+            let row = params["row"].as_str().unwrap_or_default();
+            // a row's id is "<revision> <cabinet>" (`cabinets_panel`); a script or an agent
+            // names the `cabinet`
+            let name = match (params["cabinet"].as_str(), row.split_once(' ')) {
+                (Some(cabinet), _) => cabinet.to_string(),
+                (_, Some((revision, name))) if token["revision"] == revision => name.to_string(),
+                _ => return Err("the design changed: press Refresh in the Cabinets panel".into()),
             };
-            run("_form", json!({"entry": form, "params": fields}))?;
-            Ok(json!({"cabinet": row, "form": form}))
+            let mut cabinets = panel_pick(run)?;
+            match cabinets.iter().position(|c| *c == name) {
+                Some(at) => {
+                    cabinets.remove(at);
+                }
+                None => cabinets.push(name),
+            }
+            run("_pick_set", json!({"design": token, "cabinets": cabinets}))?;
+            Ok(json!({ "picked": cabinets }))
         }
         _ => Err(format!("unknown entry `{entry}`")),
     }
 }
 
 /// Fills the Cabinets panel's table from the design's cabinets (`select::rows`) through the
-/// `_panel` pseudo-command (`ui.clear-data` and `ui.set-data` in the guest), and says how many.
-/// Read commands only: the design-changed listener runs it.
-fn cabinets_panel(run: Run) -> Result<usize, String> {
+/// `_panel` pseudo-command (`ui.clear-data` and `ui.set-data` in the guest), and gives the
+/// rows' ids: "<revision> <cabinet>", so a table filled after a change starts with no row picked
+/// in the app (it keeps a pick by id), as the pick it keeps here ends with the change.
+fn cabinets_panel(run: Run) -> Result<Vec<String>, String> {
+    let token = run("_token", json!({}))?;
+    let revision = token["revision"].as_str().unwrap_or_default();
     let names = body_names(run)?;
     let sides: Vec<&str> = select::names(&names)
         .filter(|name| name.ends_with(" Side L"))
@@ -2460,13 +2474,76 @@ fn cabinets_panel(run: Run) -> Result<usize, String> {
         "document.inspect",
         json!({"bodies": false, "timeline": false}),
     )?;
-    let rows = select::rows(&names, &sides, &design["params"]);
-    let count = rows.len();
+    let mut rows = select::rows(&names, &sides, &design["params"]);
+    for row in &mut rows {
+        row["id"] = json!(format!(
+            "{revision} {}",
+            row["name"].as_str().unwrap_or_default()
+        ));
+    }
+    let ids = rows
+        .iter()
+        .map(|r| r["id"].as_str().unwrap_or_default().to_string());
+    let ids = ids.collect();
     run(
         "_panel",
         json!({"panel": "cabinets", "rows": rows, "show": true}),
     )?;
-    Ok(count)
+    Ok(ids)
+}
+
+/// The cabinets picked in the Cabinets panel, if the pick was made on the design as it is now
+/// (same document and revision): else none.
+fn panel_pick(run: Run) -> Result<Vec<String>, String> {
+    let token = run("_token", json!({}))?;
+    let stored = run("_pick_get", json!({}))?;
+    if token.is_null() || stored["design"] != token {
+        return Ok(vec![]);
+    }
+    let names = stored["cabinets"].as_array().into_iter().flatten();
+    Ok(names.filter_map(|n| n.as_str().map(String::from)).collect())
+}
+
+/// The functions with a Selected field, and those that take one cabinet.
+const PICKS: [&str; 8] = [
+    "cabinet", "material", "panel", "base", "bolts", "worktop", "drawing", "rebuild",
+];
+const ONE: [&str; 2] = ["cabinet", "panel"];
+
+/// `params` with the panel's pick as the Selected field (each cabinet's Side L, as if it had
+/// been clicked in the model) when the field is empty and nothing is selected in the model:
+/// a selection in the model wins. Apply settings takes the pick over the model's selection, which
+/// it never reads. Material's Selected parts takes parts from the model only.
+fn with_pick(entry: &str, params: &Value, run: Run) -> Result<Value, String> {
+    let empty = params["selection"].as_array().is_none_or(|s| s.is_empty());
+    if !PICKS.contains(&entry) || !empty || (entry == "material" && params["scope"] == "parts") {
+        return Ok(params.clone());
+    }
+    let picked = panel_pick(run)?;
+    if picked.is_empty() {
+        return Ok(params.clone());
+    }
+    if entry != "rebuild" {
+        let design = run("_selection", json!({}))?;
+        if design["selection"]
+            .as_array()
+            .is_some_and(|s| !s.is_empty())
+        {
+            return Ok(params.clone());
+        }
+    }
+    if ONE.contains(&entry) && picked.len() > 1 {
+        return Err(format!(
+            "{} cabinets are picked in the Cabinets panel: this takes one",
+            picked.len()
+        ));
+    }
+    let mut params = params.clone();
+    let sides = picked
+        .iter()
+        .map(|c| json!({"type": "body", "name": format!("{c} Side L")}));
+    params["selection"] = Value::Array(sides.collect());
+    Ok(params)
 }
 
 /// What the build would refuse in the Cabinet dialog's own fields (`values`), with the
@@ -2494,6 +2571,8 @@ fn form_problem(values: &Value, stored: &Value) -> Option<(&'static str, String)
 /// settings. It runs outside a plugin run, so `storage.get` names our plugin. Edit's: the
 /// fields the selected cabinet does not take, hidden.
 pub fn dialog(entry: &str, values: &Value, run: Run) -> Result<Value, String> {
+    // the Cabinets panel's pick, as the run takes it (a refusal is the run's to say)
+    let values = &with_pick(entry, values, run).unwrap_or_else(|_| values.clone());
     // Mode Auto with a door, front, shelf... picked: Edit picked's fields, the new cabinet's
     // hidden (`select::auto`, as the run decides).
     let mut read = None;
@@ -2851,12 +2930,24 @@ mod guest {
             }
             return Ok(serde_json::Value::Null);
         }
-        // A dialog of ours, filled in, opened when the run is done (`forms@0.1`); a script or an
-        // agent gets `unsupported` (no window) and calls the entry with the values instead.
-        if command == "_form" {
-            let entry = args["entry"].as_str().unwrap_or_default();
-            craft::plugin::forms::open(entry, &args["params"].to_string())
-                .map_err(|e| format!("the {entry} dialog: {e:?}"))?;
+        // The design's identity and revision (`design@0.1`), null with none open.
+        if command == "_token" {
+            let token = craft::plugin::design_state::get_token()
+                .map_err(|e| format!("{command}: {e:?}"))?;
+            return Ok(serde_json::from_str(&token).unwrap_or_default());
+        }
+        // The Cabinets panel's pick, kept per user (`user-storage@0.1`, the key `pick`); a
+        // write adds no undo step and leaves the design as it is.
+        if command == "_pick_get" {
+            let pick = craft::plugin::user_storage::get("pick")
+                .map_err(|e| format!("{command}: {e:?}"))?;
+            return Ok(pick
+                .and_then(|p| serde_json::from_str(&p).ok())
+                .unwrap_or_default());
+        }
+        if command == "_pick_set" {
+            craft::plugin::user_storage::set("pick", &args.to_string())
+                .map_err(|e| format!("{command}: {e:?}"))?;
             return Ok(serde_json::Value::Null);
         }
         // A job's step (`apply`): the operations panel's bar and name.
@@ -2936,7 +3027,7 @@ mod guest {
                             unit: maybe(&c["unit"]),
                         })
                         .collect(),
-                    select: SelectionMode::Single,
+                    select: SelectionMode::Multi,
                     on_select: maybe(&table["on_select"]),
                     on_edit: maybe(&table["on_edit"]),
                 }),

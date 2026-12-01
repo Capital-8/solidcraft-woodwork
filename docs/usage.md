@@ -809,17 +809,23 @@ birch plywood, MDF, white melamine or oak. New cabinets get one in their dialog.
 
 A panel docked on the right (SolidCraft 0.53 or later) with a table of the design's cabinets:
 name, kind (box or corner), width, height and depth (in the design's units), the material of
-its left side, and its fronts ("2 doors", "1 door, 3 drawers", "open").
+its left side, and its fronts ("2 doors", "1 door, 3 drawers", "open"). It is a second way to
+pick cabinets, beside clicking their boards in the model.
 
-- **Refresh** fills the table. Any change to the design empties it again, so it never shows
-  sizes that are out of date: press Refresh after a change.
-- Pick a row, then **Edit** opens the Cabinet dialog on that cabinet (Mode Edit picked, as if
-  you had selected one of its boards), and **Material** the Material dialog for the whole
-  cabinet. A double click on a row is Edit too. Nothing changes until you press OK there.
-  Without a picked row both say "pick a cabinet in the Cabinets panel first".
-- Closed it? **Plugins > Woodwork > Cabinets panel** opens it again and fills it.
-
-The panel does not select the cabinet in the model.
+- **Refresh** fills the table. **Plugins > Woodwork > Cabinets panel** opens the panel again
+  after you closed it, and fills it.
+- **Click rows to pick cabinets**; a second click on a row takes it out again. Then open
+  Cabinet (Edit), Material, Panel, Base, Connector bolts, Worktop, Drawing or Apply settings as
+  usual: with nothing selected in the model, it works on the picked cabinets, as if you had
+  clicked each one's left side. Something selected in the model wins. Apply settings, which
+  never reads the model's selection, takes the picked cabinets, else all of them.
+- Cabinet and Panel take one cabinet: with more picked they say "2 cabinets are picked in the
+  Cabinets panel: this takes one". Material's **Selected parts** takes parts picked in the
+  model only.
+- Any change to the design empties the table and ends the pick, so neither is ever out of
+  date: press Refresh and pick again. A click on a row from before a change says "the design
+  changed: press Refresh in the Cabinets panel".
+- The pick is not a selection in the model: the boards are not highlighted there.
 
 ## Woodwork settings
 
