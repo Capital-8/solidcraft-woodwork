@@ -230,3 +230,75 @@ def test_a_run_over_a_size_of_the_first_cabinet_stands_on_its_own(approval):
     assert before["B Side L"][4] - before["B Side L"][1] == 600, before["B Side L"]
     assert after["B Side L"][4] - after["B Side L"][1] == 500, after["B Side L"]
     assert not [f["name"] for f in results[11]["timeline"] if f["error"]], results[11]["timeline"]
+
+
+def test_a_run_over_a_sketchs_dimension_follows_the_line(approval):
+    # #345: a sketch named "Cabinet plan" and a cabinet named "Cabinet": the line's dimension is
+    # `Cabinet_plan_l1`, which starts with the cabinet's prefix but is the sketch's own. The run
+    # takes the expression, so the run follows the line: both cabinets grow when it moves.
+    line = [{"type": "external_sketch_curve", "sketch": 1, "id": "l1"}]
+    results = designed(approval, NONE, [
+        {"command": "sketch.create", "params": {"plane": "XY", "name": "Cabinet plan"}},
+        {"command": "sketch.line", "params": {"points": [[200, 500], [1110, 500]]}},
+        {"command": "sketch.dimension", "params": {"entities": ["l1"], "value": "910 mm"}},
+        {"command": "sketch.finish", "params": {}},
+        plugin(approval, "cabinet", {"name": "Cabinet", "place": "line", "line": line,
+                                     "height_line": line, "width": 600, "shelves": 0, "doors": 0}),
+        select("Cabinet Top"),
+        plugin(approval, "cabinet", {"name": "B", "match": "selected", "place": "right",
+                                     "shelves": 0, "doors": 0}),
+        MEASURE,
+        {"command": "document.inspect", "params": {"bodies": False, "timeline": False}},
+        {"command": "parameters.change", "params": {"name": "Cabinet_plan_l1", "expression": "950 mm"}},
+        plugin(approval, "rebuild", {}),
+        MEASURE,
+        {"command": "document.inspect", "params": {"bodies": False, "timeline": False}}])
+    params = {p["name"]: p.get("expression") for p in results[8]["params"]}
+    # the group's parameter keeps the line's expression, not the number it had
+    assert params["Run_Cabinet_height"] == "Cabinet_plan_l1", params["Run_Cabinet_height"]
+    box = boxes(results[7])
+    assert box["Cabinet Side L"][5] == box["B Side L"][5] == 910, box
+    # the line moved: both grow, the matched one with the line cabinet
+    box = boxes(results[11])
+    assert box["Cabinet Side L"][5] == box["B Side L"][5] == 950, box
+
+
+def test_a_run_over_a_sketchs_dimension_follows_the_line_in_depth(approval):
+    # #345: the depth from a line too: a second sketch "Cabinet plan 2", whose line's dimension
+    # `Cabinet_plan_2_l1` is the depth's expression. It is the sketch's, not the cabinet's: the
+    # run takes the expression, so the run follows the line in depth as well.
+    line = [{"type": "external_sketch_curve", "sketch": 1, "id": "l1"}]
+    deep = [{"type": "external_sketch_curve", "sketch": 2, "id": "l1"}]
+    results = designed(approval, NONE, [
+        {"command": "sketch.create", "params": {"plane": "XY", "name": "Cabinet plan"}},
+        {"command": "sketch.line", "params": {"points": [[200, 500], [1110, 500]]}},
+        {"command": "sketch.dimension", "params": {"entities": ["l1"], "value": "910 mm"}},
+        {"command": "sketch.finish", "params": {}},
+        {"command": "sketch.create", "params": {"plane": "XY", "name": "Cabinet plan 2"}},
+        {"command": "sketch.line", "params": {"points": [[200, 1000], [700, 1000]]}},
+        {"command": "sketch.dimension", "params": {"entities": ["l1"], "value": "500 mm"}},
+        {"command": "sketch.finish", "params": {}},
+        plugin(approval, "cabinet", {"name": "Cabinet", "place": "line", "line": line,
+                                     "height_line": line, "depth_line": deep, "width": 600,
+                                     "shelves": 0, "doors": 0}),
+        select("Cabinet Top"),
+        plugin(approval, "cabinet", {"name": "B", "match": "selected", "place": "right",
+                                     "shelves": 0, "doors": 0}),
+        MEASURE,
+        {"command": "document.inspect", "params": {"bodies": False, "timeline": False}},
+        {"command": "parameters.change", "params": {"name": "Cabinet_plan_2_l1", "expression": "600 mm"}},
+        plugin(approval, "rebuild", {}),
+        MEASURE,
+        {"command": "document.inspect", "params": {"bodies": False, "timeline": False}}])
+    params = {p["name"]: p.get("expression") for p in results[12]["params"]}
+    # the group's parameters keep the line's expressions, not the numbers they had: the depth
+    # first, so this case fails on the depth's own reason and not on the height's
+    assert params["Run_Cabinet_depth"] == "Cabinet_plan_2_l1", params["Run_Cabinet_depth"]
+    assert params["Run_Cabinet_height"] == "Cabinet_plan_l1", params["Run_Cabinet_height"]
+    box = boxes(results[11])
+    assert box["Cabinet Side L"][4] - box["Cabinet Side L"][1] == 500, box["Cabinet Side L"]
+    assert box["B Side L"][4] - box["B Side L"][1] == 500, box["B Side L"]
+    # the depth line moved: both deepen
+    box = boxes(results[15])
+    assert box["Cabinet Side L"][4] - box["Cabinet Side L"][1] == 600, box["Cabinet Side L"]
+    assert box["B Side L"][4] - box["B Side L"][1] == 600, box["B Side L"]

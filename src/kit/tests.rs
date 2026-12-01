@@ -72,7 +72,45 @@ fn a_run_does_not_hang_on_the_first_cabinets_own_parameters() {
     };
     assert_eq!(added("Run_A_height"), Some(json!("Tall")));
     assert_eq!(added("Run_A_depth"), Some(json!("600 mm")));
-    assert!(names_own("2 * A_height", "A") && !names_own("BA_height + Tall", "A"));
+    assert!(
+        names_own("2 * A_height", "A", &design) && !names_own("BA_height + Tall", "A", &design)
+    );
+}
+
+#[test]
+fn a_run_over_a_sketchs_dimension_keeps_the_expression() {
+    // #345: a sketch named "Cabinet plan" and a cabinet named "Cabinet": the line's dimension
+    // is `Cabinet_plan_l1`, which starts with the cabinet's prefix. It is the sketch's, not the
+    // cabinet's: the run takes the expression, so the run follows the line.
+    let added = |design: &Value, name: &str| {
+        let link = matched("Cabinet", design).unwrap();
+        link["setup"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s[0] == "parameters.add" && s[1]["name"] == name)
+            .map(|s| s[1]["expression"].clone())
+    };
+    let design = json!({"params": [
+        {"name": "Cabinet_plan_l1", "value": 910.0, "expression": "910 mm", "model": true},
+        {"name": "Cabinet_height", "value": 910.0, "expression": "Cabinet_plan_l1", "model": false},
+        {"name": "Cabinet_depth", "value": 560.0, "expression": "560 mm", "model": false},
+        {"name": "Cabinet_thickness", "value": 18.0, "expression": "18 mm", "model": false},
+    ]});
+    assert_eq!(
+        added(&design, "Run_Cabinet_height"),
+        Some(json!("Cabinet_plan_l1"))
+    );
+    // the app's `model` flag dropped (a future app that renames it): the name is the cabinet's
+    // own and the run takes the value — today's behaviour, and nothing says so (`names_own`'s
+    // `ponytail:`)
+    let design = json!({"params": [
+        {"name": "Cabinet_plan_l1", "value": 910.0, "expression": "910 mm"},
+        {"name": "Cabinet_height", "value": 910.0, "expression": "Cabinet_plan_l1"},
+        {"name": "Cabinet_depth", "value": 560.0, "expression": "560 mm"},
+        {"name": "Cabinet_thickness", "value": 18.0, "expression": "18 mm"},
+    ]});
+    assert_eq!(added(&design, "Run_Cabinet_height"), Some(json!("910 mm")));
 }
 
 #[test]

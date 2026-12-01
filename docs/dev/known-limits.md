@@ -22,6 +22,11 @@ The remaining known limits: dialog memory, world bounding boxes, grounding and p
 - A corner cabinet for a left corner placed right of a cabinet (or the mirror image) has
   its return's end there, not a back corner: it gets the older link.
 - Parts are modelled as an exact fit, with no clearance for the back panel or shelves.
+- A run's shared parameter takes the value, not the expression, when the first cabinet's
+  expression names one of its own parameters, or any other parameter whose name starts with
+  its own: another cabinet's (`Cabinet` and `Cabinet 2`: a height over `Cabinet_2_height`
+  gives the group a number) or the user's own (`Cabinet_foo`: the group takes its value and
+  the expression is lost).
 - A setting's size is in the design's unit, but the bounds of its field are one number for both
   units. The grip gap's least is 5 mm (0.197 in) and its field's least is 0.2 in (5.08 mm), so an
   inch design cannot set 5 mm; the joinery sizes are the same, all but the finger width (whose

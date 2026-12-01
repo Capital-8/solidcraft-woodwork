@@ -643,12 +643,21 @@ the group.
 - The first Match selected against a cabinet `A` makes the group, `Run_A_height`, `Run_A_depth`,
   `Run_A_thickness`, `Run_A_plinth` (and `Run_A_plinth_setback` when it has one), with A's
   expressions (one over A's own parameters, such as `A_height - 300 mm`, as its value, so the
-  run never hangs on A), and points both A's and the new cabinet's parameters at it (`A_height = Run_A_height`,
+  run never hangs on A; a size that comes from a line keeps the line's expression — the run
+  follows the line, even when the sketch is named like the cabinet), and points both A's and
+  the new cabinet's parameters at it (`A_height = Run_A_height`,
   `B_height = Run_A_height`). Matching a cabinet that is already in a run joins that run: C
   matched to B points at `Run_A_height` too, not at B.
-- **Change the run:** change `Run_A_height` in Parameters, and every cabinet in the run follows —
-  except the run's owner when its height comes from a line: a base with **Keep overall height**
-  gives the owner the line's expression again, and it follows the line from then on (see below).
+- **Change the run:** change `Run_A_height` in Parameters, and every cabinet in the run follows,
+  the run's owner included, at once. The group's parameter holds your value then, not the line's
+  expression: the run follows your value, not the line.
+- **The run's owner** — the cabinet the run is named after — is the one exception, and only
+  **when its height comes from a line**: at the next build of it (Edit, Apply settings or
+  Rebuild) it takes the line's expression back and follows the line from then on. A base with
+  **Keep overall height** does that too (see below), and so does a change of the group's
+  parameter by hand — but at that next build only: until then the owner is as tall as the group
+  says, and the line's expression comes back when the owner's height no longer agrees with the
+  line's.
 - **A base under the run:** with **Keep overall height** the cabinets are built again lower by
   what the base lifts them, and they keep following the run: the height is the group's parameter
   less that lift (`B_height = Run_A_height - 208 mm`), so the run still grows together and the

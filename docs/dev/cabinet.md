@@ -58,11 +58,13 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   `B_height = Run_A_height`; `kit::matched` passes `{prefix, values, names, setup}` to `Kit` as
   `_match`, `names` the group parameter per size). The first match against A makes the group
   (`parameters.add Run_A_<key>` with A's expression, or its value when the expression names one
-  of A's own parameters, `names_own`, then `parameters.change A_<key> =
-  Run_A_<key>`: `setup`, run by `entries` before the build); a cabinet whose parameter is just a
-  `Run_` name already shares that run. So deleting any cabinet breaks no other, and changing one
-  cabinet's own parameter (Parameters, Edit, or Apply settings changing its thickness or plinth)
-  takes only that size out of the run. An older `_match` without `names` points at
+  of A's own parameters (`names_own`: a name that starts with A's prefix and is not one of the
+  app's own (the app's flag on a parameter, `model`: in practice a sketch's dimension, such as
+  `Cabinet_plan_l1`, which is the app's, not A's), then `parameters.change A_<key> =
+  Run_A_<key>`: `setup`, run by `entries` before the build); a cabinet whose parameter is just
+  a `Run_` name already shares that run. So deleting any cabinet breaks no other, and changing
+  one cabinet's own parameter (Parameters, Edit, or Apply settings changing its thickness or
+  plinth) takes only that size out of the run. An older `_match` without `names` points at
   `<prefix>_<key>` as before; no migration. A matched cabinet gets a plinth only if the selected
   one has one. Material is not matched.
 - A cabinet of a run keeps following the run when a base lowers its height (#332): its height is

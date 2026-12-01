@@ -113,7 +113,7 @@ pub fn matched(cabinet: &str, design: &Value) -> Result<Value, String> {
                 // An expression over the cabinet's own parameters (`A_height - 300 mm`) would
                 // tie the run to that cabinet: the run takes its value instead.
                 // ponytail: a value, not the expression rewritten over the run's names.
-                let shared = match names_own(expression, &from) {
+                let shared = match names_own(expression, &from, design) {
                     true => format!("{v} mm"),
                     false => expression.to_string(),
                 };
@@ -163,12 +163,39 @@ pub fn group(expression: &str, design: &Value, lift: f64) -> Option<String> {
 }
 
 /// Whether an expression names one of the cabinet `prefix`'s parameters (`A_height`, not
-/// `BA_height` or `Tall`).
-fn names_own(expression: &str, prefix: &str) -> bool {
+/// `BA_height` or `Tall`): a name that starts with the prefix and is not one of the app's
+/// own (`model`: in practice a sketch's dimension, which belongs to the sketch, not to a
+/// cabinet) (#345). `Cabinet_plan_l1`, the dimension of a sketch named "Cabinet plan", is
+/// the app's.
+/// ponytail: another cabinet whose name starts with this one's (`Cabinet_2_height` for
+/// `Cabinet`) counts as its own: the run takes the value, as before (#345).
+/// ponytail: `model` is the app's own flag on a parameter, and the app does document it
+/// ("whether a dimension or feature made it, not the user"): measured on 0.51.2, a sketch's
+/// dimension is `true` and the ones a plugin or the user made are `false`, so in practice
+/// `model: true` is a sketch's dimension. If a future app renamed or dropped the flag, it
+/// would read false, the name would be taken as the cabinet's own and the run would take the
+/// value again: today's behaviour, and silently — the build says nothing, and the run stops
+/// following the line.
+fn names_own(expression: &str, prefix: &str, design: &Value) -> bool {
     let own = format!("{prefix}_");
     expression.match_indices(&own).any(|(i, _)| {
         let before = expression[..i].chars().next_back();
-        !before.is_some_and(|c| c.is_ascii_alphanumeric() || c == '_')
+        if before.is_some_and(|c| c.is_ascii_alphanumeric() || c == '_') {
+            return false;
+        }
+        // the name of the parameter the expression names, to the end of its word
+        let rest = &expression[i..];
+        let end = rest
+            .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+            .unwrap_or(rest.len());
+        let name = &rest[..end];
+        // the app's own parameters (a sketch's dimension) are not the cabinet's own: the
+        // design is asked, as `kit::group` does
+        !design["params"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|p| p["name"] == name && p["model"].as_bool() == Some(true))
     })
 }
 

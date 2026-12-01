@@ -120,6 +120,15 @@ How SolidCraft plugins work: manifest, schemas, dialogs, conditions, hooks, prev
 - A `read` entry (we have none now) may only call read commands. `selection.get`, `component.list` and
   `assembly.mass_properties` count as edits; `document.inspect` (which also returns the
   selection), `inspect.measure` and `model.mesh` are read.
+- `document.inspect`'s reply carries a `model` flag per parameter, which the app documents
+  ("whether a dimension or feature made it, not the user"). Measured on 0.51.2: `true` for a
+  sketch's dimension (also after `parameters.rename`, which the plugin uses to name a line's
+  dimension `<Sketch>_<curve>`), `false` for a parameter a plugin or the user made
+  (`parameters.add`, and a named input of a feature, `ExtDist = 40 mm` on an extrude); the
+  feature's own input parameter is not in the reply at all. So in practice `model: true` is a
+  sketch's dimension, and `kit::names_own` reads it to tell a cabinet's own parameters from
+  the app's: an app that renamed or dropped the flag would turn a run's shared parameter back
+  into a number, and nothing would say so.
 - Inside a plugin run, `solid.hole` checks its `position` in the active component's own
   coordinates but stores it shifted by where that component stands in the world, so the hole
   misses on a component that has been moved (through the CLI directly it does not). A box made
