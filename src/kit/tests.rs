@@ -221,40 +221,63 @@ fn the_group_a_height_follows_is_recognised() {
 }
 
 #[test]
-fn a_member_of_a_split_run_is_not_in_the_run() {
-    // The split run (#347): a match made after a base's keep-height makes a second group
-    // whose parameter carries the lift (`Run_A_height_2` = `Run_A_height - 170 mm`), and the
-    // cabinet it repointed names that group on its own. Its height would get the lift twice
-    // (`Run_A_height_2 - 180 mm`), so it is not in the run: it keeps the height the base asks
-    // for, as a number.
+fn a_match_after_a_base_joins_the_run_lowered_by_its_lift() {
+    // #347: a base with Keep overall height took 170 mm off A and B (both `Run_A_height -
+    // 170 mm`). C matched to either joins the run, lowered by the same lift (C stands beside
+    // them at the base's level): no second group, nothing repointed.
     let design = json!({"params": [
         {"name": "Run_A_height", "value": 900.0, "expression": "900 mm"},
-        {"name": "Run_A_height_2", "value": 730.0, "expression": "Run_A_height - 170 mm"},
+        {"name": "A_height", "value": 730.0, "expression": "Run_A_height - 170 mm"},
+        {"name": "B_height", "value": 730.0, "expression": "Run_A_height - 170 mm"},
     ]});
-    // the group's parameter on its own, and the base took 170 mm off: not in the run
-    assert_eq!(group("Run_A_height_2", &design, 170.0), None);
-    // no lift taken off: it is in the run
+    for cabinet in ["A", "B"] {
+        let link = matched(cabinet, &design).unwrap();
+        assert_eq!(
+            link["names"],
+            json!({"height": "Run_A_height"}),
+            "{cabinet}"
+        );
+        assert_eq!(link["values"], json!({"height": 730.0}), "{cabinet}");
+        assert_eq!(link["lift"], json!(170.0), "{cabinet}");
+        assert_eq!(link["setup"], json!([]), "{cabinet}");
+    }
+    // the run's owner, whose height a line gives and a base took out of the run: C joins the
+    // run named after it, not a run of its own
+    let design = json!({"params": [
+        {"name": "Run_A_height", "value": 910.0, "expression": "Top_l1"},
+        {"name": "A_height", "value": 702.0, "expression": "Top_l1 - 208 mm"},
+    ]});
+    let link = matched("A", &design).unwrap();
+    assert_eq!(link["names"], json!({"height": "Run_A_height"}));
+    assert_eq!(link["setup"], json!([]));
+    assert_eq!(link["lift"], json!(208.0));
+}
+
+#[test]
+fn a_size_other_than_the_height_keeps_an_offset_over_the_run() {
+    // Only the height joins its run less a lift (#347): a depth the user wrote as an offset
+    // over the run (`Run_A_depth - 50 mm`) gets a run of its own with that expression, not
+    // `Run_A_depth` (600 where the cabinet is 550).
+    let design = json!({"params": [
+        {"name": "Run_A_height", "value": 900.0, "expression": "900 mm"},
+        {"name": "Run_A_depth", "value": 600.0, "expression": "600 mm"},
+        {"name": "B_height", "value": 900.0, "expression": "Run_A_height"},
+        {"name": "B_depth", "value": 550.0, "expression": "Run_A_depth - 50 mm"},
+    ]});
+    let link = matched("B", &design).unwrap();
     assert_eq!(
-        group("Run_A_height_2", &design, 0.0),
-        Some("Run_A_height_2".to_string())
+        link["names"],
+        json!({"height": "Run_A_height", "depth": "Run_B_depth"})
     );
-    // a member whose expression carries the lift: in the run
-    assert_eq!(
-        group("Run_A_height_2 - 170 mm", &design, 170.0),
-        Some("Run_A_height_2".to_string())
-    );
-    // the run itself, with the lift in its member's expression: in the run
-    assert_eq!(
-        group("Run_A_height - 170 mm", &design, 170.0),
-        Some("Run_A_height".to_string())
-    );
+    assert_eq!(link["setup"][0][1]["expression"], "Run_A_depth - 50 mm");
+    assert_eq!(link["lift"], json!(0.0));
 }
 
 #[test]
 fn a_run_with_a_subtraction_of_the_users_own_keeps_its_members() {
     // The user wrote the run's parameter themselves (`Top_l1 - 50 mm`): the base's lift is not
     // in it, so the member stays in the run, and the base lowers it as it lowers any other
-    // (#354). Only the split run's parameter carries the lift (`Run_A_height - 170 mm`).
+    // (#354).
     let design = json!({"params": [
         {"name": "Run_A_height", "value": 850.0, "expression": "Top_l1 - 50 mm"},
     ]});
@@ -263,8 +286,7 @@ fn a_run_with_a_subtraction_of_the_users_own_keeps_its_members() {
         group("Run_A_height", &design, 170.0),
         Some("Run_A_height".to_string())
     );
-    // the user's subtraction as big as the base's lift: still the user's own, not the split
-    // run's: the member stays in the run
+    // the user's subtraction as big as the base's lift: the member stays in the run
     let design = json!({"params": [
         {"name": "Run_A_height", "value": 1030.0, "expression": "Top_l1 - 170 mm"},
     ]});

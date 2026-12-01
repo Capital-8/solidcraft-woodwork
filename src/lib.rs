@@ -1363,6 +1363,10 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 let mut found = select::cabinet(&picked, &measure)?;
                 if matching {
                     params["_match"] = kit::matched(&found.name, &design)?;
+                    // a match after a base: the new cabinet takes the lift off too (#347)
+                    if let Some(lift) = params["_match"]["lift"].as_f64().filter(|l| *l > 0.0) {
+                        params["base_lift"] = json!(lift);
+                    }
                     // the run's shared parameters, made and pointed at the first time
                     let setup = params["_match"]["setup"].take();
                     for step in setup.as_array().into_iter().flatten() {

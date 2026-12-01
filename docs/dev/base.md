@@ -43,15 +43,11 @@ Mobile base (`base`, `bolts`), screws, and the removed Frame function. The full 
   number, so it grows with the run (#332). The lift is in each member's expression, not in the
   group's parameter: `Run_A_height` keeps the height from before the base took its part off,
   and the run's owner, whose height the line gives, leaves the run and follows the line, so the
-  group's parameter drives the matched members only. A cabinet of a split run (#347, a match
-  made after the base) is not in the run: the group's parameter carries the lift there, and its
-  height is the number the base asks for. That number follows nothing: the cabinet is in no
-  group, and its height is a plain number of its own. A matched pair can end up with different
-  heights, too: the owner follows the line, the member the group's frozen parameter. Only the
-  split run's parameter takes a member out of the run: a group's parameter the user wrote with
-  a subtraction of their own (`Top_l1 - 50 mm`) is not that one, so the member stays in the run
-  and the base lowers it as it lowers any other (#354). The split
-  itself is #347 and stays open. A cabinet whose base is gone
+  group's parameter drives the matched members only. A cabinet matched after the base joins
+  the same run lowered by the selected cabinet's lift, noted as its own `base_lift`
+  (`kit::matched`, #347), so it never makes a second group. A group's parameter the user wrote
+  with a subtraction of their own (`Top_l1 - 50 mm`) keeps its members in the run, and the base
+  lowers them as it lowers any other (#354). A cabinet whose base is gone
   (`reached_base` none)
   gets its height back in Apply settings and Edit (`fitted` with lift 0). A base's component
   deleted is such a case (#359): the cabinet still notes it, and the walk for the base stops

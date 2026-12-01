@@ -77,14 +77,17 @@ pub const MATCHED: [&str; 5] = ["height", "depth", "thickness", "plinth", "plint
 /// Shared groups (#137): each matched size points at a parameter of the run, `Run_<A>_<key>`,
 /// not at the selected cabinet's own. The first match makes it (with the selected cabinet's
 /// expression) and points that cabinet's parameter at it too: `setup`, the commands `lib.rs`
-/// runs before the build. A cabinet already in a run (its parameter is just a `Run_` name)
-/// shares that one. So deleting any cabinet of the run breaks none of the others.
+/// runs before the build. A cabinet already in a run (its parameter is a `Run_` name, or one
+/// less a base's lift), or the owner of one, shares that one at the run's full height: a match
+/// after a base never splits the run (#347). So deleting any cabinet of the run breaks none of
+/// the others.
 pub fn matched(cabinet: &str, design: &Value) -> Result<Value, String> {
     let from = prefix(cabinet);
     let all: Vec<&Value> = design["params"].as_array().into_iter().flatten().collect();
     let taken = |n: &str| all.iter().any(|p| p["name"] == n);
     let (mut values, mut names, mut setup) =
         (serde_json::Map::new(), serde_json::Map::new(), vec![]);
+    let mut lift = 0.0;
     for key in MATCHED {
         let id = format!("{from}_{key}");
         let Some(found) = all.iter().find(|p| p["name"] == id.as_str()) else {
@@ -93,22 +96,40 @@ pub fn matched(cabinet: &str, design: &Value) -> Result<Value, String> {
         let Some(v) = found["value"].as_f64() else {
             continue;
         };
-        values.insert(key.into(), json!(v));
         let expression = found["expression"].as_str().unwrap_or_default().trim();
-        let group = match expression.starts_with("Run_") && taken(expression) {
-            true => expression.to_string(),
-            false => {
-                let stem = format!("Run_{from}_{key}");
-                let group = (1..)
-                    .map(|i| {
-                        if i == 1 {
-                            stem.clone()
-                        } else {
-                            format!("{stem}_{i}")
-                        }
-                    })
-                    .find(|n| !taken(n))
-                    .unwrap_or(stem);
+        // The run the cabinet is in: its expression names it (less a base's lift), or, for the
+        // run's owner whose height a base or a line took out of it, the run named after it.
+        // The new cabinet joins it, lowered by what the base took off (#347): it stands beside
+        // the cabinet, at the base's level, so the tops stay level.
+        // ponytail: the lift is the run's height less the cabinet's, noted as the new
+        // cabinet's `base_lift`; a base built again with another lift changes its own cabinets,
+        // not this one. An owner Edit gave a height of its own joins its old run too.
+        let stem = format!("Run_{from}_{key}");
+        let name = expression
+            .split_once(" - ")
+            .map_or(expression, |(n, _)| n.trim());
+        // Only the height reaches its run less a lift, or by the owner's stem: another size
+        // shares a run only when its expression is just the run's name, so an offset of the
+        // user's (`Run_A_depth - 50 mm`) gets a run of its own.
+        let candidates = match key {
+            "height" => vec![name, stem.as_str()],
+            _ => vec![expression],
+        };
+        let run = candidates
+            .into_iter()
+            .find(|n| n.starts_with("Run_") && taken(n))
+            .and_then(|n| all.iter().find(|p| p["name"] == n));
+        if let Some(full) = run.and_then(|p| p["value"].as_f64()) {
+            if key == "height" && full - v > 1e-6 {
+                lift = full - v;
+            }
+        }
+        values.insert(key.into(), json!(v));
+        let group = match run.and_then(|p| p["name"].as_str()) {
+            Some(run) => run.to_string(),
+            None => {
+                // a run of its own: no run is named after the cabinet (`run` above)
+                let group = stem;
                 let comment = format!("shared by the cabinets matched to {cabinet}");
                 // An expression over the cabinet's own parameters (`A_height - 300 mm`) would
                 // tie the run to that cabinet: the run takes its value instead.
@@ -128,7 +149,8 @@ pub fn matched(cabinet: &str, design: &Value) -> Result<Value, String> {
         values.contains_key("height"),
         &format!("`{cabinet}` has no parameters to match"),
     )?;
-    Ok(json!({"prefix": from, "values": values, "names": names, "setup": setup}))
+    let lift = (lift * 1e6).round() / 1e6;
+    Ok(json!({"prefix": from, "values": values, "names": names, "setup": setup, "lift": lift}))
 }
 
 /// The run's shared parameter (#137) an expression names: the name of a `Run_` parameter the
@@ -149,16 +171,8 @@ pub fn group(expression: &str, design: &Value, lift: f64) -> Option<String> {
             }
             name.trim()
         }
-        // The group's parameter on its own: a cabinet a base took the lift off says so in its
-        // expression (`Run_A_height - 208 mm`). One that does not, in a group whose parameter
-        // carries the lift instead (the split run, #347), would get the lift twice: it is not
-        // in the run, and its height is the number the base asks for.
-        None => {
-            if lift > 0.0 && carries_lift(design, expression, lift) {
-                return None;
-            }
-            expression
-        }
+        // the group's parameter on its own
+        None => expression,
     };
     if !name.starts_with("Run_") {
         return None;
@@ -169,27 +183,6 @@ pub fn group(expression: &str, design: &Value, lift: f64) -> Option<String> {
         .flatten()
         .any(|p| p["name"] == name);
     taken.then(|| name.to_string())
-}
-
-/// Whether the parameter `name` carries a lift in its expression (`Run_A_height - 170 mm`):
-/// the split run's parameter holds the height from *after* the base took its part off, so a
-/// cabinet that names it on its own is not in the run (`group`).
-/// Two things tell the split run's parameter from one the user wrote: it descends from the
-/// run (`Run_A_height - 170 mm`, not the user's own `Top_l1 - 50 mm`), and the number it takes
-/// off is the base's lift. A subtraction of the user's own is not the base's, and the member
-/// stays in the run (#354).
-fn carries_lift(design: &Value, name: &str, lift: f64) -> bool {
-    design["params"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .find(|p| p["name"] == name)
-        .and_then(|p| p["expression"].as_str())
-        .and_then(|expression| expression.split_once(" - "))
-        .filter(|(base, _)| base.trim().starts_with("Run_"))
-        .and_then(|(_, off)| off.strip_suffix(" mm"))
-        .and_then(|off| off.trim().parse::<f64>().ok())
-        .is_some_and(|off| (off - lift).abs() < 1e-6)
 }
 
 /// Whether an expression names one of the cabinet `prefix`'s parameters (`A_height`, not
@@ -372,6 +365,8 @@ impl Kit {
         let expression = match (self.link["values"].get(key), self.line[key].as_str()) {
             // the run's shared parameter (#137), else (an older `_match`) the selected cabinet's
             (Some(_), _) => match self.link["names"][key].as_str() {
+                // joined after a base, the height less its lift (#347)
+                Some(group) if key == "height" => self.lowered(group),
                 Some(group) => group.to_string(),
                 None => format!("{}_{key}", self.link["prefix"].as_str().unwrap_or_default()),
             },

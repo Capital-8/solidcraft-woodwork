@@ -27,6 +27,11 @@ The remaining known limits: dialog memory, world bounding boxes, grounding and p
   its own: another cabinet's (`Cabinet` and `Cabinet 2`: a height over `Cabinet_2_height`
   gives the group a number) or the user's own (`Cabinet_foo`: the group takes its value and
   the expression is lost).
+- A cabinet matched after a base with Keep overall height takes the selected cabinet's lift
+  (`kit::matched`, #347). The base built again with another lift changes the cabinets on it,
+  not this one: its height keeps the old lift until it is matched or edited again. A run's
+  owner whose height Edit made a number of its own still names the run, so a cabinet matched to
+  it joins that run.
 - A setting's size is in the design's unit, but the bounds of its field are one number for both
   units. The grip gap's least is 5 mm (0.197 in) and its field's least is 0.2 in (5.08 mm), so an
   inch design cannot set 5 mm; the joinery sizes are the same, all but the finger width (whose

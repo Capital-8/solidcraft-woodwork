@@ -197,12 +197,12 @@ def test_a_matched_cabinet_follows_a_line_without_a_dimension_again(approval):
     assert box["A Side L"][5] - box["A Side L"][2] == 780, box["A Side L"]
 
 
-def test_a_split_run_keeps_the_height_the_base_asks_for(approval):
-    # #347: a match made after a base's keep-height splits the run: the second group's
-    # parameter carries the lift (`Run_A_height_2` = `Run_A_height - 170 mm`) and the cabinet
-    # it repointed names that group on its own. The base lifts 10 mm more: the cabinet gets
-    # the height the base asks for (900 - 180 = 720), not the group's parameter less the lift
-    # a second time (730 - 180 = 550).
+def test_a_cabinet_matched_after_a_base_joins_the_run(approval):
+    # #347 (the issue's steps): A, B matched to it, a base with Keep overall height under both,
+    # then C matched to A. C stands beside A at the base's level, so it joins the run lowered by
+    # the base's lift (`Run_A_height - 170 mm`, tops level), with no second group
+    # `Run_A_height_2`: #332 gave C the same 730 mm in a group of its own, which split the run.
+    # The run's parameter moves all three.
     results = designed(approval, NONE, [
         plugin(approval, "cabinet", {"name": "A", "height": 900, "width": 600, "shelves": 0, "doors": 0}),
         select("A Top"),
@@ -211,44 +211,55 @@ def test_a_split_run_keeps_the_height_the_base_asks_for(approval):
         pick("A Side L", "B Side L"),
         plugin(approval, "base", {"name": "Bench", "under": "casters", "keep_height": "yes"}),
         select("A Side R"),
-        plugin(approval, "cabinet", {"name": "C", "match": "selected", "place": "right",
+        plugin(approval, "cabinet", {"name": "C", "match": "selected", "place": "left",
                                      "shelves": 0, "doors": 0}),
-        pick(),
-        plugin(approval, "base", {"name": "Bench", "under": "casters", "caster_height": 110,
-                                  "keep_height": "yes"}),
-        MEASURE,
-        {"command": "document.inspect", "params": {"bodies": False, "timeline": False}}])
-    params = {p["name"]: (p["value"], p.get("expression")) for p in results[10]["params"]}
-    # the cabinet of the split run gets the height the base asks for, as a number: it is in no
-    # group at all, so nothing moves it but the base (#347)
-    assert params["A_height"] == (720.0, "720 mm"), params["A_height"]
-    # the run that was not split keeps its expression: 900 - 180
-    assert params["B_height"] == (720.0, "Run_A_height - 180 mm"), params["B_height"]
-    box = boxes(results[9])
-    assert box["A Side L"][5] == box["B Side L"][5] == 900, (box["A Side L"], box["B Side L"])
-
-
-def test_a_cabinet_matched_after_a_base_takes_the_lowered_height(approval):
-    # #332: a cabinet matched to A after the base: A's height is an expression over the run
-    # less the lift, so the new cabinet takes the lowered height, in a run of its own
-    # (`Run_A_height_2`), and not A's number.
-    results = designed(approval, NONE, [
-        plugin(approval, "cabinet", {"name": "A", "height": 900, "width": 600, "shelves": 0, "doors": 0}),
-        select("A Top"),
-        plugin(approval, "cabinet", {"name": "B", "match": "selected", "place": "right",
-                                     "shelves": 0, "doors": 0}),
-        pick("A Side L", "B Side L"),
-        plugin(approval, "base", {"name": "Bench", "under": "casters", "keep_height": "yes"}),
-        select("A Side R"),
-        plugin(approval, "cabinet", {"name": "C", "match": "selected", "place": "right",
-                                     "shelves": 0, "doors": 0}),
-        {"command": "document.inspect", "params": {"bodies": False, "timeline": False}}])
+        {"command": "document.inspect", "params": {"bodies": False, "timeline": False}},
+        {"command": "parameters.change", "params": {"name": "Run_A_height", "expression": "1000 mm"}},
+        MEASURE])
     params = {p["name"]: (p.get("expression"), p["value"]) for p in results[7]["params"]}
-    # the run of its own takes the lowered height, and keeps following the run it came from
-    assert params["Run_A_height_2"] == ("Run_A_height - 170 mm", 730.0), params["Run_A_height_2"]
-    assert params["C_height"] == ("Run_A_height_2", 730.0), params["C_height"]
-    # the cabinet that was in the run stays in it
+    assert "Run_A_height_2" not in params, params["Run_A_height_2"]
+    assert params["A_height"] == ("Run_A_height - 170 mm", 730.0), params["A_height"]
     assert params["B_height"] == ("Run_A_height - 170 mm", 730.0), params["B_height"]
+    assert params["C_height"] == ("Run_A_height - 170 mm", 730.0), params["C_height"]
+    # the run's parameter moves all three: the tops stay level
+    box = boxes(results[9])
+    tops = [box[f"{c} Side L"][5] for c in "ABC"]
+    assert tops == [1000, 1000, 1000], tops
+
+
+def test_a_cabinet_matched_to_a_line_cabinet_after_a_base_joins_the_run(approval):
+    # #347: A's height comes from a 910 mm line, so a base with Keep overall height takes A out
+    # of the run (`Top_l1 - 170 mm`). C matched to A after the base joins the run named after A,
+    # lowered by the lift, not a run of its own: the line moved to 950 grows A, B and C alike.
+    along = {"place": "line", "line": [{"type": "external_sketch_curve", "sketch": 1, "id": "l1"}],
+             "height_line": [{"type": "external_sketch_curve", "sketch": 2, "id": "l1"}], "depth": 400}
+    results = designed(approval, NONE, [
+        {"command": "sketch.create", "params": {"plane": "XY", "name": "Floor"}},
+        {"command": "sketch.line", "params": {"points": [[200, 500], [1400, 500]]}},
+        {"command": "sketch.finish", "params": {}},
+        {"command": "sketch.create", "params": {"plane": "XY", "name": "Top"}},
+        {"command": "sketch.line", "params": {"points": [[0, 2000], [910, 2000]]}},
+        {"command": "sketch.dimension", "params": {"entities": ["l1"], "value": "910 mm"}},
+        {"command": "sketch.finish", "params": {}},
+        plugin(approval, "cabinet", {**along, "name": "A", "width": 600, "shelves": 0, "doors": 0}),
+        select("A Top"),
+        plugin(approval, "cabinet", {"name": "B", "match": "selected", "place": "right",
+                                     "shelves": 0, "doors": 0}),
+        pick("A Side L", "B Side L"),
+        plugin(approval, "base", {"name": "Bench", "under": "casters", "keep_height": "yes"}),
+        select("A Side R"),
+        plugin(approval, "cabinet", {"name": "C", "match": "selected", "place": "left",
+                                     "shelves": 0, "doors": 0}),
+        {"command": "document.inspect", "params": {"bodies": False, "timeline": False}},
+        {"command": "parameters.change", "params": {"name": "Top_l1", "expression": "950 mm"}},
+        plugin(approval, "rebuild", {}), MEASURE])
+    params = {p["name"]: p.get("expression") for p in results[14]["params"]}
+    assert "Run_A_height_2" not in params, params["Run_A_height_2"]
+    assert params["Run_A_height"] == "Top_l1", params["Run_A_height"]
+    assert params["C_height"] == "Run_A_height - 170 mm", params["C_height"]
+    box = boxes(results[17])
+    tops = [box[f"{c} Side L"][5] for c in "ABC"]
+    assert tops == [950, 950, 950], tops
 
 
 def test_a_matched_cabinet_keeps_its_run_on_a_base_that_does_not_keep_the_height(approval):
