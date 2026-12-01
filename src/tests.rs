@@ -1629,3 +1629,55 @@ fn the_worktop_hook_starts_at_the_picked_worktops_values() {
     assert_eq!(worktop_hook(&gone, &["Gone 1"]), json!({}));
     assert_eq!(worktop_hook(&files, &[]), json!({}));
 }
+
+#[test]
+fn the_cabinets_panel_reads_on_refresh_empties_on_a_change_and_opens_the_dialogs() {
+    let calls = std::cell::RefCell::new(Vec::new());
+    let mut run = |command: &str, args: Value| {
+        calls.borrow_mut().push((command.to_string(), args));
+        Ok(match command {
+            "inspect.measure" => json!({"bodies": [{"name": "A Side L", "material": "Oak"}]}),
+            "document.inspect" => json!({"params": [{"name": "A_width", "value": 600.0}]}),
+            _ => json!({}),
+        })
+    };
+    // the listener: the table emptied, nothing read
+    let reply = execute("cabinets", &json!({"design": null}), &mut run).unwrap();
+    assert_eq!(reply["cabinets"], 0);
+    assert_eq!(calls.borrow().len(), 1);
+    assert_eq!(
+        calls.borrow()[0],
+        (
+            "_panel".to_string(),
+            json!({"panel": "cabinets", "rows": []})
+        )
+    );
+    // Refresh: the rows, and the panel opened
+    calls.borrow_mut().clear();
+    let reply = execute("cabinets", &json!({}), &mut run).unwrap();
+    assert_eq!(reply["cabinets"], 1);
+    let panel = calls.borrow().last().cloned().unwrap();
+    assert_eq!(
+        (panel.0.as_str(), &panel.1["show"]),
+        ("_panel", &json!(true))
+    );
+    assert_eq!(panel.1["rows"][0]["width"], 600.0);
+    // Edit and Material: the dialog on the picked row's Side L
+    let side = json!([{"type": "body", "name": "A Side L"}]);
+    for (entry, form) in [
+        (
+            "cabinets-edit",
+            json!({"entry": "cabinet", "params": {"mode": "edit", "selection": side}}),
+        ),
+        (
+            "cabinets-material",
+            json!({"entry": "material", "params": {"scope": "cabinet", "selection": side}}),
+        ),
+    ] {
+        calls.borrow_mut().clear();
+        execute(entry, &json!({"row": "A"}), &mut run).unwrap();
+        assert_eq!(calls.borrow().as_slice(), [("_form".to_string(), form)]);
+        let err = execute(entry, &json!({"row": null}), &mut run).unwrap_err();
+        assert_eq!(err, "pick a cabinet in the Cabinets panel first");
+    }
+}

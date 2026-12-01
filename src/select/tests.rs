@@ -199,13 +199,14 @@ fn picked_parts_resolve_to_their_cabinets_once_and_the_hint_says_so() {
 #[test]
 fn the_cabinets_panel_has_a_row_per_cabinet() {
     let measure = json!({"bodies": ["B Side L", "B Door L", "B Door R", "B Door rail top", "A Side L",
-        "A Drawer 1 Front", "A Door", "C Side L", "A 2 Side L", "A 2 Drawer 1 Front"]});
+        "A Drawer 1 Front", "A Door", "C Side L", "A 2 Side L", "A 2 Drawer 1 Front",
+        "C Drawer 1 Side L", "C Drawer 1 Drawer 1 Front"]});
     let sides = json!({"bodies": [{"name": "A Side L", "material": "Birch plywood"}]});
     let params = json!([{"name": "A_width", "value": 600.0}, {"name": "A_height", "value": 720.0},
         {"name": "A_depth", "value": 560.0}, {"name": "C_return", "value": 900.0}]);
     let rows = rows(&measure, &sides, &params);
     let names: Vec<&str> = rows.iter().map(|r| r["name"].as_str().unwrap()).collect();
-    assert_eq!(names, ["A", "A 2", "B", "C"]);
+    assert_eq!(names, ["A", "A 2", "B", "C", "C Drawer 1"]);
     let a = &rows[0];
     assert_eq!(
         (&a["width"], &a["height"], &a["depth"]),
@@ -228,4 +229,5 @@ fn the_cabinets_panel_has_a_row_per_cabinet() {
         (&rows[3]["kind"], &rows[3]["fronts"]),
         (&json!("corner"), &json!("open"))
     );
+    assert_eq!(rows[4]["fronts"], "1 drawer"); // and C's are not C Drawer 1's
 }

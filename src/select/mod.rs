@@ -162,7 +162,11 @@ pub fn rows(measure: &Value, sides: &Value, params: &Value) -> Vec<Value> {
                 Some(_) => "corner",
                 None => "box",
             };
-            let parts: Vec<&str> = all.iter().filter_map(|n| n.strip_prefix(cabinet)).collect();
+            // its own bodies only: `A Drawer 1 Drawer 1 Front` is cabinet `A Drawer 1`'s
+            let parts: Vec<&str> = (all.iter())
+                .filter(|n| owner(measure, n) == Some(cabinet))
+                .filter_map(|n| n.strip_prefix(cabinet))
+                .collect();
             let side = format!("{cabinet} Side L");
             let material = (sides["bodies"].as_array().into_iter().flatten())
                 .find(|b| b["name"] == side.as_str())
