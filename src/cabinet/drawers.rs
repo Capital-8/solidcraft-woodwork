@@ -51,6 +51,7 @@ pub fn build(cabinet: &Cabinet) {
         t,
         drawers,
         front_h: front_mm,
+        drawer_h,
         inset,
         reveal,
         mixed,
@@ -181,6 +182,24 @@ pub fn build(cabinet: &Cabinet) {
         Some(rail) if !cabinet.input.drawers_top => rail.clone(),
         _ => format!("({eh} - {et})"),
     };
+    // A bottom tab's bottom reaches out under the slides to the front's edges (#284) while the
+    // lowest box side keeps their members (45 mm, at its mid-height) above it: a low front
+    // with a thick bottom keeps it as wide as the box.
+    // ponytail: the guard is a build-time number: it does not follow `Cabinet_height`,
+    // `Cabinet_thickness`, `Cabinet_plinth` nor `Cabinet_drawer_bottom`, so a cabinet made
+    // shorter, its panels or its drawer bottom made thicker, or its plinth raised after the
+    // build can leave the slide's members over the widened bottom. It is one guard for the
+    // whole stack, the lowest drawer's, so a low drawer keeps every bottom as wide as the box.
+    let lowest = match drawer_h > 0.0 {
+        true => front_mm.min(drawer_h),
+        false => front_mm,
+    };
+    let lift_mm = if inset && !mixed {
+        BOX_CLEAR
+    } else {
+        t + BOX_CLEAR
+    };
+    let wide = lowest - lift_mm - box_t[1] >= hardware::MEMBERS[0].2;
     for i in 0..count {
         let drawer = format!("Drawer {}", i + 1);
         // the front's lower edge
@@ -610,13 +629,18 @@ pub fn build(cabinet: &Cabinet) {
             continue;
         }
         match tabbed {
-            // under the box and the front, which stand on it
+            // under the box and the front, which stand on it, as wide as the front (#284): out
+            // into the slide gap under the slides (`wide`), else as wide as the box
             true => {
                 let bd = format!("{box_d} + {et}");
+                let (bx, bw) = match wide {
+                    true => (&x0, &front_w),
+                    false => (&x, &box_w),
+                };
                 panel(
                     &format!("{drawer} Bottom"),
-                    [&x, efront, &z],
-                    [&box_w, &bd, &bb],
+                    [bx, efront, &z],
+                    [bw, &bd, &bb],
                 );
                 tab(&z, efront);
             }

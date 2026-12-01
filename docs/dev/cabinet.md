@@ -217,10 +217,19 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   `tab` (#181, drawers only; doors get nothing; #247): the
   cabinet's fronts are inset (`input`: `fronts` overlay is taken as inset, and Panel's overlay
   check skips a tab cabinet), the drawer's `Bottom` its lowest part at the front's lower edge,
-  under the box (from the front's face to the box's back, as wide as the box) with the front
+  under the box (from the front's face to the box's back, as wide as the front, #284: out under
+  the slides, unless the lowest box side is under the slide members' 45 mm (`wide` in
+  `drawers`), then as wide as the box; on runners as before) with the front
   (`bb` shorter) and the box's boards standing on it (`bz = z + bb`, as on runners); the box clears
-  only above (`lift`). `tab` joins `Bottom tab 1/2` (boxes) and `corner 1/2` (cylinders,
-  `TAB_R`) to it, `min(<Prefix>_tab_width, box_w)` wide (`tab_width`, Woodwork settings' Drawers,
+  only above (`lift`; `lift_mm` its number, and `wide` the guard: the lowest box side, `lowest -
+  lift_mm - box_t[1]`, must leave the slide's 45 mm members above the bottom's top face).
+  ponytail: `wide` is a build-time number: it does not follow `Cabinet_height`,
+  `Cabinet_thickness`, `Cabinet_plinth` nor `Cabinet_drawer_bottom`, so a cabinet made shorter,
+  its panels or its drawer bottom made thicker, or its plinth raised after the build can leave
+  the slide's members over the widened bottom. It is one guard for the whole stack, the lowest
+  drawer's, so a low drawer keeps every bottom as wide as the box.
+  `tab` joins `Bottom tab 1/2` (boxes) and `corner 1/2` (cylinders, `TAB_R`) to it,
+  `min(<Prefix>_tab_width, box_w)` wide (`tab_width`, Woodwork settings' Drawers,
   120 mm, a parameter while drawers have the tab, `edit::SIZES`) and `TAB_OUT` (12 mm) past the
   front's face, with a `Bottom tab cove` cut along it from below (#256: `COVE_R` 6 mm, its axis
   `COVE_R - min(COVE_DEPTH, bottom/2)` under the underside, so it cuts `min(COVE_DEPTH,
