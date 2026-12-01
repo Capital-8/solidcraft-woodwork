@@ -69,9 +69,9 @@ def test_drawing_of_one_cabinet(approval):
     assert all(board in parts for board in boards), (boards, parts)
     assert "720 x 554 x 18" in notes["L x W x T"], notes  # the sides, in front of the back
     assert replies[-1]["views"] and all(v["status"] == "drawn" for v in replies[-1]["views"])
-    shots = Path(r"C:\Workspace\Privat\woodwork-night\shots")
-    if shots.is_dir():
-        shutil.copy(ROOT / "dist" / "drawing.png", shots / "shop-drawings-cabinet.png")
+    shots = os.environ.get("WOODWORK_SHOTS")  # a folder to collect the picture in, if set
+    if shots and Path(shots).is_dir():
+        shutil.copy(ROOT / "dist" / "drawing.png", Path(shots) / "shop-drawings-cabinet.png")
 
 
 def test_drawing_of_every_cabinet_twice(approval):

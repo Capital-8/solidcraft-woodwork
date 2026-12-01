@@ -11,4 +11,4 @@
 <!-- Required for anything visible in a dialog or the model. Otherwise write a line `No picture: <reason>`. -->
 
 Closes #
-<!-- Or a line `No issue: <reason>`. -->
+<!-- Or `Fixes #N`; `Part of #N` or `Refs #N` when the issue stays open; or a line `No issue: <reason>`. -->

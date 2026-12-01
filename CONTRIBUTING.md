@@ -1,5 +1,8 @@
 # Contributing
 
+Using an AI agent? Point it at `AGENTS.md`: the hard rules, and skills in `.agents/skills/` for
+claiming an issue, the PR, review and tests.
+
 ## Build and test
 
 You need Rust with the `wasm32-unknown-unknown` target, `wasm-tools`, Python 3 and the SolidCraft CLI
@@ -26,6 +29,7 @@ claims it by itself. `/unclaim` releases an issue you no longer work on.
 - Claim the issue first (above). One branch and one pull request per feature or fix, into `develop`. No stacked PR chains; a PR is
   merged on its own once it is done and green.
 - Every fix and every function has a test that fails without it.
+- Title: `Area: what the user now gets`, in plain words, without the issue number or `feat:`/`fix:`.
 - Update `docs/usage.md` in the same PR (and `README.md` when a function is added).
 - The description says what changes in plain words, what you ran to check it, and has a
   screenshot for anything visible in a dialog or the model (or a line `No picture: <reason>`).

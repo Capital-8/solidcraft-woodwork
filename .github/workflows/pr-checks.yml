@@ -43,3 +43,27 @@ jobs:
             fi
           fi
           exit $fail
+
+  agent-skills:
+    # Every skill in .agents/skills has a SKILL.md named after its folder with a description,
+    # and AGENTS.md routes it. Cheap, so agent-doc PRs can skip the build.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Skills have a name, a description and a route in AGENTS.md
+        shell: python
+        run: |
+          import re
+          from pathlib import Path
+          router = Path("AGENTS.md").read_text(encoding="utf-8")
+          bad = []
+          for folder in sorted(p for p in Path(".agents/skills").iterdir() if p.is_dir()):
+              skill = folder / "SKILL.md"
+              head = skill.read_text(encoding="utf-8").split("---")[1] if skill.is_file() else ""
+              if f"name: {folder.name}\n" not in head or not re.search(r"\ndescription:[ \t]*\S", head):
+                  bad.append(f"{skill}: needs frontmatter with name: {folder.name} and a description")
+              if f"`.agents/skills/{folder.name}/SKILL.md`" not in router:
+                  bad.append(f"AGENTS.md does not route {folder.name}")
+          for line in bad:
+              print(f"::error::{line}")
+          raise SystemExit(1 if bad else 0)
