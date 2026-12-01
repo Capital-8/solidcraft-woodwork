@@ -80,6 +80,9 @@ Every size is a design parameter: change one in Parameters and the cabinet follo
    the [releases page](../../releases) instead. It may still change before the full release.
 2. In SolidCraft open **Preferences > Plugins** and choose **Install plugin...**
 
+Or, from SolidCraft 0.52, choose **Install from URL...** under **Preferences > Plugins** and enter
+`TomasDJo/solidcraft-woodwork`: it installs the latest release and finds its updates.
+
 Or find **Woodwork** in the SolidCraft Workshop and install it from there.
 
 The functions then appear under **Plugins > Woodwork**.
