@@ -195,3 +195,37 @@ fn picked_parts_resolve_to_their_cabinets_once_and_the_hint_says_so() {
         "Applies to 1 cabinet: Old 1; not part of a cabinet: HW slide"
     );
 }
+
+#[test]
+fn the_cabinets_panel_has_a_row_per_cabinet() {
+    let measure = json!({"bodies": ["B Side L", "B Door L", "B Door R", "B Door rail top", "A Side L",
+        "A Drawer 1 Front", "A Door", "C Side L", "A 2 Side L", "A 2 Drawer 1 Front"]});
+    let sides = json!({"bodies": [{"name": "A Side L", "material": "Birch plywood"}]});
+    let params = json!([{"name": "A_width", "value": 600.0}, {"name": "A_height", "value": 720.0},
+        {"name": "A_depth", "value": 560.0}, {"name": "C_return", "value": 900.0}]);
+    let rows = rows(&measure, &sides, &params);
+    let names: Vec<&str> = rows.iter().map(|r| r["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["A", "A 2", "B", "C"]);
+    let a = &rows[0];
+    assert_eq!(
+        (&a["width"], &a["height"], &a["depth"]),
+        (&json!(600.0), &json!(720.0), &json!(560.0))
+    );
+    assert_eq!(
+        (&a["kind"], &a["material"], &a["fronts"]),
+        (
+            &json!("box"),
+            &json!("Birch plywood"),
+            &json!("1 door, 1 drawer")
+        )
+    );
+    assert_eq!(
+        (&rows[1]["fronts"], &rows[1]["width"]),
+        (&json!("1 drawer"), &Value::Null)
+    );
+    assert_eq!(rows[2]["fronts"], "2 doors"); // not the shaker door's rail
+    assert_eq!(
+        (&rows[3]["kind"], &rows[3]["fronts"]),
+        (&json!("corner"), &json!("open"))
+    );
+}

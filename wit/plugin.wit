@@ -381,9 +381,12 @@ world command-dialog-plugin {
     export dialog-provider;
 }
 
-// Woodwork's world: commands with the dialog hook, and the storage interface for our files in
-// the design (capability storage@0.1).
+// Woodwork's world: commands with the dialog hook, the storage interface for our files in the
+// design (capability storage@0.1), and the Cabinets panel (ui@0.1) whose buttons open our
+// dialogs (forms@0.1).
 world woodwork {
+    import forms;
+    import ui;
     import commands;
     import log;
     import control;
@@ -392,4 +395,5 @@ world woodwork {
     import storage;
     export entry;
     export dialog-provider;
+    export ui-provider;
 }

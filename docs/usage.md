@@ -14,6 +14,7 @@ guide (SolidCraft 0.50).
 - [Changing sizes](#changing-sizes)
 - [Edit a cabinet](#edit-a-cabinet)
 - [Material](#material)
+- [Cabinets panel](#cabinets-panel)
 - [Woodwork settings](#woodwork-settings)
 - [Apply settings](#apply-settings)
 - [Panel](#panel)
@@ -803,6 +804,22 @@ it no method of its own; until then the cut list still counts its old holes.
 
 Gives the selected cabinet, or only the selected parts (the doors, say), a board material:
 birch plywood, MDF, white melamine or oak. New cabinets get one in their dialog.
+
+## Cabinets panel
+
+A panel docked on the right (SolidCraft 0.53 or later) with a table of the design's cabinets:
+name, kind (box or corner), width, height and depth (in the design's units), the material of
+its left side, and its fronts ("2 doors", "1 door, 3 drawers", "open").
+
+- **Refresh** fills the table. Any change to the design empties it again, so it never shows
+  sizes that are out of date: press Refresh after a change.
+- Pick a row, then **Edit** opens the Cabinet dialog on that cabinet (Mode Edit picked, as if
+  you had selected one of its boards), and **Material** the Material dialog for the whole
+  cabinet. A double click on a row is Edit too. Nothing changes until you press OK there.
+  Without a picked row both say "pick a cabinet in the Cabinets panel first".
+- Closed it? **Plugins > Woodwork > Cabinets panel** opens it again and fills it.
+
+The panel does not select the cabinet in the model.
 
 ## Woodwork settings
 

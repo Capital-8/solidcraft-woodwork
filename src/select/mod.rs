@@ -1,6 +1,6 @@
 //! The cabinet the user has selected: any of its panels, or a face or edge of one.
 
-use serde_json::Value;
+use serde_json::{json, Value};
 
 pub struct Cabinet {
     pub name: String,
@@ -129,13 +129,72 @@ impl Cabinet {
     }
 }
 
-fn names(measure: &Value) -> impl Iterator<Item = &str> {
+pub fn names(measure: &Value) -> impl Iterator<Item = &str> {
     measure["bodies"]
         .as_array()
         .into_iter()
         .flatten()
         // `document.inspect` with `bodies: "names"` gives plain names
         .filter_map(|b| b.as_str().or(b["name"].as_str()))
+}
+
+/// The Cabinets panel's rows (SolidCraft 0.53): one per cabinet (its `Side L`), by name, with
+/// its kind, outside sizes from its parameters (mm; none when one is missing), its Side L's
+/// material and its fronts. `measure` is `inspect.measure`'s reply (names only is enough), `sides`
+/// the measure of the Side L bodies, `params` `document.inspect`'s `params`.
+pub fn rows(measure: &Value, sides: &Value, params: &Value) -> Vec<Value> {
+    let param = |name: &str| {
+        let all = params.as_array().into_iter().flatten();
+        all.into_iter()
+            .find(|p| p["name"] == name)
+            .map(|p| p["value"].clone())
+    };
+    let mut cabinets: Vec<&str> = names(measure)
+        .filter_map(|name| name.strip_suffix(" Side L"))
+        .collect();
+    cabinets.sort();
+    let all: Vec<&str> = names(measure).collect();
+    (cabinets.into_iter())
+        .map(|cabinet| {
+            let prefix = crate::kit::prefix(cabinet);
+            let size = |key: &str| param(&format!("{prefix}_{key}")).unwrap_or(Value::Null);
+            let kind = match param(&format!("{prefix}_return")) {
+                Some(_) => "corner",
+                None => "box",
+            };
+            let parts: Vec<&str> = all.iter().filter_map(|n| n.strip_prefix(cabinet)).collect();
+            let side = format!("{cabinet} Side L");
+            let material = (sides["bodies"].as_array().into_iter().flatten())
+                .find(|b| b["name"] == side.as_str())
+                .map_or(Value::Null, |b| b["material"].clone());
+            // `Door`, `Door L`, `Door 3`, `Door return`; not a shaker door's `Door rail top`
+            let doors = (parts.iter().filter_map(|rest| rest.strip_prefix(" Door")))
+                .filter(|rest| match rest.strip_prefix(' ') {
+                    None => rest.is_empty(),
+                    Some(r) => ["L", "R", "return"].contains(&r) || r.parse::<u32>().is_ok(),
+                })
+                .count();
+            let drawers = (parts.iter())
+                .filter(|rest| rest.starts_with(" Drawer ") && rest.ends_with(" Front"))
+                .count();
+            let count = |n: usize, what: &str| match n {
+                0 => None,
+                1 => Some(format!("1 {what}")),
+                n => Some(format!("{n} {what}s")),
+            };
+            let fronts: Vec<String> = [count(doors, "door"), count(drawers, "drawer")]
+                .into_iter()
+                .flatten()
+                .collect();
+            let fronts = match fronts.is_empty() {
+                true => "open".to_string(),
+                false => fronts.join(", "),
+            };
+            json!({"id": cabinet, "name": cabinet, "kind": kind, "width": size("width"),
+                   "height": size("height"), "depth": size("depth"), "material": material,
+                   "fronts": fronts})
+        })
+        .collect()
 }
 
 /// The cabinet a body belongs to. Every cabinet has a body called "<name> Side L"; of the

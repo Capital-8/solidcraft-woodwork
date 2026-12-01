@@ -7,8 +7,9 @@ How SolidCraft plugins work: manifest, schemas, dialogs, conditions, hooks, prev
 - A plugin is a folder with `plugin.json` and one WebAssembly **component**. It exports
   `execute(entry, params_json)` and can only call the app's ordinary commands through
   `commands.run` (the same commands MCP and `solidcraft-cli` use). Interface: `wit/plugin.wit`,
-  upstream's `craft:plugin@0.2.0` (as in SolidCraft 0.49.0) with our world `woodwork` at its end (commands, log,
-  control, files, clock, storage; exports entry and dialog-provider). wit-bindgen 0.63 parses it.
+  upstream's `craft:plugin@0.2.0` (as in SolidCraft 0.49.0; its `ui` is unchanged in 0.53.0) with our world
+  `woodwork` at its end (forms, ui, commands, log, control, files, clock, storage; exports entry,
+  dialog-provider and ui-provider). wit-bindgen 0.63 parses it.
 - The manifest lists the entries, a JSON schema per entry, and every command id the plugin
   calls. A command that is not listed is refused. Entry names: lowercase letters, digits,
   hyphens (no underscores).
@@ -117,7 +118,7 @@ How SolidCraft plugins work: manifest, schemas, dialogs, conditions, hooks, prev
   an `edit` entry though it changes nothing. Through the CLI a grant comes
   from `plugin.install` with `approve` earlier in the same script; `tests/test_cutlist.py`
   does that in a profile folder of its own (`LOCALAPPDATA` and friends pointed at `dist/`).
-- A `read` entry (we have none now) may only call read commands. `selection.get`, `component.list` and
+- A `read` entry (the Cabinets panel's) may only call read commands. `selection.get`, `component.list` and
   `assembly.mass_properties` count as edits; `document.inspect` (which also returns the
   selection), `inspect.measure` and `model.mesh` are read.
 - `document.inspect`'s reply carries a `model` flag per parameter, which the app documents
@@ -148,15 +149,40 @@ How SolidCraft plugins work: manifest, schemas, dialogs, conditions, hooks, prev
   `execute` runs first for these entries, which also gives a new cabinet its design-wide
   joinery and hardware); `select.clear` stays, so the next run does not place against a board picked
   before. The run takes one command more than before (three of the 26 `cabinet::build` leaves).
+- **The Cabinets panel (0.53, `ui@0.1`, `forms@0.1`, `design@0.1`).** `runtime.ui` declares
+  one docked panel, `cabinets`, whose layout is the file `layouts/cabinets.json` (a layout file
+  is read and checked with the manifest but does not count toward its 64 KiB; the panel costs
+  plugin.json about 600 bytes, mostly its three entries). The guest's `ui-provider.describe`
+  builds its answer from the same file (`include_str!`); the app refuses the plugin on any
+  difference ("describe differs from the manifest's approved declarations", also through the
+  CLI, so `test_cabinets_panel` catches it). Toolbar Refresh, Edit, Material over a
+  single-select table, rows keyed by the cabinet's name; a toolbar button's event carries in
+  `row` the row picked last (0.53, #23425 upstream), a double click runs `on_edit`. Entries
+  named only by a panel stay out of the Plugins menu and ribbon (0.53); `cabinets` also has a
+  menu slot, which opens the panel again (`ui.show-panel`) after the user closed it.
+  `cabinets` is a `read` entry (`document.inspect`, `inspect.measure`; `select::rows`), and the
+  `_panel` pseudo-command becomes `ui.clear-data`, `ui.set-data` (text, sizes as numbers with
+  the column unit `mm`, so the app shows them in the user's units) and `ui.show-panel`.
+  Edit and Material (`cabinets-edit`, `cabinets-material`) call `forms.open` (`_form`) with
+  the cabinet's `Side L` as the selection: the app opens the Cabinet dialog (Mode Edit) or
+  Material once the run has succeeded; a script or agent gets `interactive_required` instead.
+  **Refresh on a change:** `runtime.listeners` runs `cabinets` on `design.changed` while the
+  panel is open, with `{"design": ...}`; a listener has 1M fuel and 100 ms, and reading the
+  sample kitchen (11 cabinets) takes 7.5M (the instance alone about 0.4M), so the listener only
+  empties the table and the user presses Refresh. A listener may not open a panel, so `show`
+  is left out there.
+  **Not possible on 0.53:** selecting the cabinet in the model from the panel (a run's
+  `select.set` is not adopted by the window; the run is taken as a design and a view command);
+  a `controls` panel (`ui_version: 2`) has no table and its WIT form does not exist yet.
 - `build.py` runs `solidcraft-cli plugin check` on the package: an error fails the build.
 - Official docs: `docs/plugins.md`, `docs/plugin-runtime.md` and `docs/rfcs/0002-plugins.md` in
-  `tangency-labs/solidcraft`. A `ui` capability is planned there.
+  `tangency-labs/solidcraft`.
 The pattern: a module is plain Rust that turns input into `Vec<(command, json args)>`, so
 `cargo test` covers it without SolidCraft. `lib.rs` runs the list. Anything that needs a reply
 from the app first (selection, measurements, the active component) is fetched in `lib.rs` and
 passed in.
 
-Entries today: `cabinet`, `edit`, `material`, `panel`, `base`, `bolts`, `worktop`, `cutlist`, `drawing`, the eight `settings-<section>` entries and `rebuild`, all edit.
+Entries today: `cabinet`, `edit`, `material`, `panel`, `base`, `bolts`, `worktop`, `cutlist`, `drawing`, the eight `settings-<section>` entries and `rebuild`, all edit; the Cabinets panel's `cabinets`, `cabinets-edit` and `cabinets-material`, read.
 A selection field (an array) has no `default`: the app's dialog refuses one with any keyword but
 type, title, description, `maxItems` and the conditions, and the menu then says "This entry needs to
 be run from the agent or CLI" (0.49.0, `selection_field`). `test_manifest` checks it.

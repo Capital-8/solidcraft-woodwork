@@ -181,3 +181,21 @@ def test_mode_auto_edits_what_a_front_is_picked_of(approval):
     assert results[4]["result"]["name"] == "B" and "right of A" in results[4]["result"].get("placed", ""), results[4]
     tops = [c["name"] for c in results[5]["components"] if c["name"] in ("A", "B", "Cabinet")]
     assert sorted(tops) == ["A", "B"], tops
+
+
+def test_cabinets_panel(approval):
+    # The Cabinets panel (0.53): Refresh (and the design-changed listener) runs `cabinets`,
+    # which fills the table, a row per cabinet. Edit and Material open their dialog on the picked
+    # row, which a script has no window for: the app says so, so the row reached the dialog.
+    press = lambda entry, row=None: plugin(approval, entry, {"panel": "cabinets", "event": "press", "path": entry,
+                                                              "row": row, "value": None})
+    cabinets = [plugin(approval, "settings", NONE), plugin(approval, "cabinet", {"name": "A"}),
+                plugin(approval, "cabinet", {"name": "B", "place": "origin", "doors": 2})]
+    listener = plugin(approval, "cabinets", {"design": None})
+    results = cli([*cabinets, press("cabinets"), listener])
+    assert results[3]["result"]["cabinets"] == 2, results[3]
+    assert results[4]["result"]["cabinets"] == 0, results[4]  # the listener empties the table
+    assert "pick a cabinet in the Cabinets panel first" in refused([*cabinets, press("cabinets-edit")])
+    for entry, form in (("cabinets-edit", "cabinet"), ("cabinets-material", "material")):
+        error = refused([*cabinets, press(entry, "B")])
+        assert f"opening woodwork.{form} requires the app form" in error, error
