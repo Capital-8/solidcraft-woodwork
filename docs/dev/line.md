@@ -14,7 +14,10 @@ Place along a line (`src/line/`, `along_line`) and Place's Auto.
   from the right end), turned by the front (0, 90, 180, -90). Width from line
   sets `width` (and `sizing: outside`) and, over a driving dimension, `_line: {width: "<dim> -
   <offset>"}`, which `Kit::parameter_as` uses as the expression; an app-named `d<n>` is renamed
-  `<Sketch>_<curve>` first (`parameters.rename`, `follow`). Step 2: `height_line` (a second pick,
+  `<Sketch>_<curve>` first (`parameters.rename`, `follow`). A line with no driving dimension (an
+  edge, or a sketch line nobody dimensioned) gives no expression to follow: `_line` holds the
+  number the line was read at, which `Kit::parameter_as` writes as the size's expression, so the
+  size follows the line when Apply settings reads it again (#332). Step 2: `height_line` (a second pick,
   `sketch_curve` or `edge`, any direction: `line::sketch_length`, `edge_length`) sets `height` and
   `_line.height` the same way; `depth_line` (#294, a third, the same loop in `along_line`) sets `depth`
   and `_line.depth` (not with `sizing: drawer`). `place_along` grounds the cabinet first, then turns it and moves it

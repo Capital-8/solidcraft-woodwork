@@ -80,6 +80,25 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   run's owner leaves the run when a base lowers its height, because its own parameter is the
   line's expression again (`A_height = "Top_l1 - 208 mm"`). The group's parameter then drives
   the matched members only: a change of it by hand moves them and not the owner.
+- Two limits of that model, named where they are chosen:
+  - A line **with no driving dimension** (an edge, or a sketch line nobody dimensioned) gives
+    no expression to follow: the size is the number the line is read at (`along_line` puts it
+    in `_line`), and Apply settings reads the line again and writes the number. The run's
+    expression must not take its place: the size would stop following the line.
+  - The **split run** (#347): a match made after a base's keep-height makes a second group
+    whose parameter carries the lift (`Run_A_height_2` = `Run_A_height - 170 mm`), and the
+    cabinet it repointed names that group on its own. Its height would get the lift twice
+    (`Run_A_height_2 - 180 mm` = 550 where the base asks for 720), so it is not in the run
+    (`kit::group`: the group's parameter must be the height from before the base took its part
+    off) and its height is the number the base asks for, as before #332. That number follows
+    nothing: the cabinet is in no group, and its height is a plain number of its own. A matched
+    pair can end up with different heights, too: the owner follows the line, the member the
+    group's frozen parameter. The split itself is #347 and stays open.
+  - Only the split run's parameter takes a member out of the run: it is the run's own parameter
+    less the base's lift (`Run_A_height - 170 mm`). A group's parameter the user wrote with a
+    subtraction of their own (`Top_l1 - 50 mm`) is not that one: the member stays in the run,
+    and the base lowers it as it lowers any other (`Run_A_height - 208 mm`), so it keeps
+    following what it followed (#354).
 - **Joinery at build** (`src/joint/`): the cabinet's `joints` (a Woodwork setting, filled in by
   `settings::design`; carcass: sides to bottom and top, a `top: rails` cabinet's rails one fastener each,
   `Joint::single`) is `none`, `dowels` (the default), `confirmat` or `screws` (4 x 50 mm, a thinner confirmat: `SCREW`), `cam` (thread hole in the face board, cam housing and shank in the end board from the face

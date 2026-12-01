@@ -149,7 +149,16 @@ pub fn group(expression: &str, design: &Value, lift: f64) -> Option<String> {
             }
             name.trim()
         }
-        None => expression,
+        // The group's parameter on its own: a cabinet a base took the lift off says so in its
+        // expression (`Run_A_height - 208 mm`). One that does not, in a group whose parameter
+        // carries the lift instead (the split run, #347), would get the lift twice: it is not
+        // in the run, and its height is the number the base asks for.
+        None => {
+            if lift > 0.0 && carries_lift(design, expression, lift) {
+                return None;
+            }
+            expression
+        }
     };
     if !name.starts_with("Run_") {
         return None;
@@ -160,6 +169,27 @@ pub fn group(expression: &str, design: &Value, lift: f64) -> Option<String> {
         .flatten()
         .any(|p| p["name"] == name);
     taken.then(|| name.to_string())
+}
+
+/// Whether the parameter `name` carries a lift in its expression (`Run_A_height - 170 mm`):
+/// the split run's parameter holds the height from *after* the base took its part off, so a
+/// cabinet that names it on its own is not in the run (`group`).
+/// Two things tell the split run's parameter from one the user wrote: it descends from the
+/// run (`Run_A_height - 170 mm`, not the user's own `Top_l1 - 50 mm`), and the number it takes
+/// off is the base's lift. A subtraction of the user's own is not the base's, and the member
+/// stays in the run (#354).
+fn carries_lift(design: &Value, name: &str, lift: f64) -> bool {
+    design["params"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|p| p["name"] == name)
+        .and_then(|p| p["expression"].as_str())
+        .and_then(|expression| expression.split_once(" - "))
+        .filter(|(base, _)| base.trim().starts_with("Run_"))
+        .and_then(|(_, off)| off.strip_suffix(" mm"))
+        .and_then(|off| off.trim().parse::<f64>().ok())
+        .is_some_and(|off| (off - lift).abs() < 1e-6)
 }
 
 /// Whether an expression names one of the cabinet `prefix`'s parameters (`A_height`, not

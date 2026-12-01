@@ -583,6 +583,52 @@ fn a_pick_sent_back_is_the_remembered_one_but_another_is_not() {
     assert!(same_pick(&echo, &kept));
 }
 
+// The three module tests CodeRabbit asked for on #344 (merged): the run's shared parameter and
+// the `_run` it is remembered by. They guard the behaviour that pull request brought, and pass
+// with and without the fix that follows it: they are not its coverage.
+#[test]
+fn the_run_a_height_follows_is_restored_from_the_design() {
+    // #332: the run's shared parameter the height follows is read from the design, not
+    // remembered: the cabinet of the run keeps following it when a base lowers its height.
+    let design = json!({"params": [
+        {"name": "Run_A_height", "value": 900.0, "expression": "Top_l1"},
+        {"name": "A_height", "value": 702.0, "expression": "Run_A_height - 208 mm"},
+    ]});
+    let made = remember("cabinet", &json!({"name": "A", "base_lift": 208}), "A");
+    let (_, params) = merge(&made[KEY], &json!({}), &design).unwrap();
+    assert_eq!(params["_run"], json!({"height": "Run_A_height"}));
+    // the height given another value (Edit): the cabinet leaves the run
+    let (_, params) = merge(&made[KEY], &json!({"height": 800}), &design).unwrap();
+    assert_eq!(params["_run"], json!(null));
+    // a cabinet whose height follows nothing: no run
+    let design = json!({"params": [{"name": "A_height", "value": 702.0, "expression": "702 mm"}]});
+    let (_, params) = merge(&made[KEY], &json!({}), &design).unwrap();
+    assert_eq!(params["_run"], json!(null));
+}
+
+#[test]
+fn the_run_is_not_a_change_of_its_own() {
+    // `_run` is the state of the run as the design has it now: it is not a change of the
+    // cabinet, so an Edit that changes nothing builds nothing.
+    let params = json!({"name": "A", "_run": {"height": "Run_A_height"}});
+    let base = json!({"name": "A"});
+    assert!(changed(&params, &base).is_empty());
+    assert!(changed(&base, &params).is_empty());
+}
+
+#[test]
+fn the_run_is_not_remembered() {
+    // `_run` is read from the design on the next build, not remembered: a cabinet's metadata
+    // keeps no trace of the run it was in.
+    let params = json!({"name": "A", "base_lift": 208, "_run": {"height": "Run_A_height"}});
+    let kept = remember("cabinet", &params, "A");
+    assert_eq!(
+        kept[KEY]["params"],
+        json!({"name": "A", "base_lift": 208}),
+        "{kept}"
+    );
+}
+
 #[test]
 fn a_line_is_attached_changed_and_merged_into_what_the_cabinet_remembers() {
     let remembered = json!({"entry": "cabinet", "params": {"name": "A", "doors": 1}});

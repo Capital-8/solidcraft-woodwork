@@ -1142,7 +1142,8 @@ fn along_line(
             "height" => params["base_lift"].as_f64().unwrap_or(0.0),
             _ => 0.0,
         };
-        params[key] = json!(((length - lift) / scale * 1e6).round() / 1e6);
+        let value = ((length - lift) / scale * 1e6).round() / 1e6;
+        params[key] = json!(value);
         match follow(dimension, sketch, design, run)? {
             Some(name) => {
                 params["_line"][key] = json!(match lift > 0.0 {
@@ -1151,7 +1152,14 @@ fn along_line(
                 });
                 said.push(format!("{key} follows {name}"));
             }
-            None => said.push(format!("{key} read from the line")),
+            None => {
+                // A line with no driving dimension (an edge, or a sketch line nobody
+                // dimensioned): the size follows no parameter, so it is the number the line
+                // is read at (#332). The run's expression must not take its place: the size
+                // would stop following the line.
+                params["_line"][key] = json!(format!("{value} {unit}"));
+                said.push(format!("{key} read from the line"));
+            }
         }
     }
     let mut message = String::from("Placed along the line");

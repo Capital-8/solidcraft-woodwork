@@ -1491,6 +1491,34 @@ fn height_from_a_line_on_a_base_is_the_line_less_the_lift() {
 }
 
 #[test]
+fn a_height_from_a_line_without_a_driving_dimension_is_a_number() {
+    // #332: a line with no driving dimension (an edge, or a sketch line nobody dimensioned)
+    // gives no expression to follow: the height is the number the line is read at, and the
+    // cabinet keeps it when the line is read again. The run's expression must not take its
+    // place: the cabinet would stop following the line.
+    let sketch = json!({
+        "name": "Wall line",
+        "curves": [{"id": "l1", "type": "line", "start": "l1.start", "end": "l1.end"}],
+        "points": [{"id": "l1.start", "world": [0.0, 0.0, 0.0]}, {"id": "l1.end", "world": [900.0, 0.0, 0.0]}],
+    });
+    let mut run = |_: &str, _: Value| Ok(sketch.clone());
+    let design = json!({"params": [], "sketches": [{"id": 1}, {"id": 2}]});
+    let line = json!([{"type": "external_sketch_curve", "sketch": 1, "id": "l1"}]);
+    let tall = json!([{"type": "external_sketch_curve", "sketch": 2, "id": "l1"}]);
+    for (units, height, number) in [("mm", 900.0, "900 mm"), ("in", 35.433071, "35.433071 in")] {
+        let mut p = json!({"units": units, "line": line, "height_line": tall});
+        along_line(&mut p, &design, &mut run).unwrap();
+        assert_eq!(p["height"], json!(height), "{units}");
+        assert_eq!(p["_line"]["height"], number, "{units}");
+    }
+    // on a base that keeps the overall height: the number is the line less the lift
+    let mut p = json!({"units": "mm", "line": line, "height_line": tall, "base_lift": 170});
+    along_line(&mut p, &design, &mut run).unwrap();
+    assert_eq!(p["height"], json!(730.0));
+    assert_eq!(p["_line"]["height"], "730 mm");
+}
+
+#[test]
 fn apply_settings_gives_a_cabinet_off_its_base_its_height_back() {
     // #303: A was lowered 100 mm for Bench, which is gone: built again 100 mm taller, no lift
     let mut called = Vec::new();

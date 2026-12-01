@@ -221,6 +221,103 @@ fn the_group_a_height_follows_is_recognised() {
 }
 
 #[test]
+fn a_member_of_a_split_run_is_not_in_the_run() {
+    // The split run (#347): a match made after a base's keep-height makes a second group
+    // whose parameter carries the lift (`Run_A_height_2` = `Run_A_height - 170 mm`), and the
+    // cabinet it repointed names that group on its own. Its height would get the lift twice
+    // (`Run_A_height_2 - 180 mm`), so it is not in the run: it keeps the height the base asks
+    // for, as a number.
+    let design = json!({"params": [
+        {"name": "Run_A_height", "value": 900.0, "expression": "900 mm"},
+        {"name": "Run_A_height_2", "value": 730.0, "expression": "Run_A_height - 170 mm"},
+    ]});
+    // the group's parameter on its own, and the base took 170 mm off: not in the run
+    assert_eq!(group("Run_A_height_2", &design, 170.0), None);
+    // no lift taken off: it is in the run
+    assert_eq!(
+        group("Run_A_height_2", &design, 0.0),
+        Some("Run_A_height_2".to_string())
+    );
+    // a member whose expression carries the lift: in the run
+    assert_eq!(
+        group("Run_A_height_2 - 170 mm", &design, 170.0),
+        Some("Run_A_height_2".to_string())
+    );
+    // the run itself, with the lift in its member's expression: in the run
+    assert_eq!(
+        group("Run_A_height - 170 mm", &design, 170.0),
+        Some("Run_A_height".to_string())
+    );
+}
+
+#[test]
+fn a_run_with_a_subtraction_of_the_users_own_keeps_its_members() {
+    // The user wrote the run's parameter themselves (`Top_l1 - 50 mm`): the base's lift is not
+    // in it, so the member stays in the run, and the base lowers it as it lowers any other
+    // (#354). Only the split run's parameter carries the lift (`Run_A_height - 170 mm`).
+    let design = json!({"params": [
+        {"name": "Run_A_height", "value": 850.0, "expression": "Top_l1 - 50 mm"},
+    ]});
+    // the group's parameter on its own, and the base took 170 mm off: in the run
+    assert_eq!(
+        group("Run_A_height", &design, 170.0),
+        Some("Run_A_height".to_string())
+    );
+    // the user's subtraction as big as the base's lift: still the user's own, not the split
+    // run's: the member stays in the run
+    let design = json!({"params": [
+        {"name": "Run_A_height", "value": 1030.0, "expression": "Top_l1 - 170 mm"},
+    ]});
+    assert_eq!(
+        group("Run_A_height", &design, 170.0),
+        Some("Run_A_height".to_string())
+    );
+    // no base under it: the member is in the run whatever the group's parameter says
+    assert_eq!(
+        group("Run_A_height", &design, 0.0),
+        Some("Run_A_height".to_string())
+    );
+}
+
+#[test]
+fn a_size_from_a_line_without_a_dimension_keeps_the_numbers_value() {
+    // A line with no driving dimension (an edge, or a sketch line nobody dimensioned) gives no
+    // expression to follow: the size is the number the line is read at (#332). The run's
+    // expression must not take its place: the size would stop following the line.
+    // The line is read by `along_line`, as the flow reads it (merge, then the line, then the
+    // build): a `_line` written by hand would make this test pass with or without the fix.
+    let sketch = json!({
+        "name": "Wall line",
+        "curves": [{"id": "l1", "type": "line", "start": "l1.start", "end": "l1.end"}],
+        "points": [{"id": "l1.start", "world": [0.0, 0.0, 0.0]},
+                   {"id": "l1.end", "world": [950.0, 0.0, 0.0]}],
+    });
+    let mut read = |_: &str, _: Value| Ok(sketch.clone());
+    // the run the cabinet is in, and the height the design has now
+    let design = json!({
+        "params": [
+            {"name": "Run_A_height", "value": 900.0, "expression": "900 mm"},
+            {"name": "A_height", "value": 730.0, "expression": "Run_A_height"},
+        ],
+        "sketches": [{"id": 1}, {"id": 2}],
+    });
+    let line = json!([{"type": "external_sketch_curve", "sketch": 1, "id": "l1"}]);
+    let tall = json!([{"type": "external_sketch_curve", "sketch": 2, "id": "l1"}]);
+    let remembered = json!({"entry": "cabinet", "params": {"name": "A", "base_lift": 170,
+                                                          "line": line, "height_line": tall}});
+    let (_, mut params) = crate::edit::merge(&remembered, &json!({}), &design).unwrap();
+    // the run it is in: its height follows the run's shared parameter
+    assert_eq!(params["_run"], json!({"height": "Run_A_height"}));
+    // the line read again: 950 mm, the base's 170 mm off it
+    crate::along_line(&mut params, &design, &mut read).unwrap();
+    assert_eq!(params["height"], json!(780.0));
+    // the number the line is read at is the size's expression: the run's must not take its place
+    let commands = crate::cabinet::build(&params).unwrap().0;
+    let change = commands.iter().find(|c| c.1["name"] == "A_height").unwrap();
+    assert_eq!(change.1["expression"], "780 mm");
+}
+
+#[test]
 fn an_inch_design_keeps_its_run_after_an_edit() {
     // The Edit dialog shows the height rounded to 1e-4 of the cabinet's unit, so the run's
     // parameter is compared with that rounding: the design's height and the dialog's are the

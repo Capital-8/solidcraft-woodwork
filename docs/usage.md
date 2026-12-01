@@ -665,6 +665,21 @@ the group.
   in the group's parameter: `Run_A_height` keeps the height from before the base took its part
   off (it reads 910 while the cabinets are 702), and the run's owner, whose height the line
   gives, follows the line and not the group.
+- **A line with no dimension:** a height read from a line that has no driving dimension (an edge,
+  or a sketch line nobody dimensioned) is a number, not an expression: Apply settings reads the
+  line again and writes the number, so the cabinet follows the line. The run's expression does
+  not take its place: the cabinet would stop following the line.
+- **A match after the base:** a match made after a base with **Keep overall height** starts a
+  second group (`Run_A_height_2`), whose parameter carries the lift. Both cabinets are in the
+  new group when it is made: the selected one (A, the run's owner) and the new one
+  (`A_height = Run_A_height_2`, `C_height = Run_A_height_2`); the run that was not split keeps
+  following the group as before (`B_height = Run_A_height - 170 mm`). `A_height` becomes a
+  plain number only later, when the base is built again and lifts the cabinets by another
+  amount (a taller caster, say): the cabinet is then in no group and its height is the number
+  the base asks for (720 mm). That number follows nothing: the cabinet's height is a plain
+  number of its own. A matched pair can end up with different heights, too: the run's owner
+  follows the line, the cabinet matched to it the group's frozen parameter. The split itself is
+  #347 and stays open.
 - **Take one cabinet out:** give its own parameter a value (`B_height = 700 mm` in Parameters,
   or a new height in Edit). Only that size leaves the run; the others stay in it.
 - **Delete a cabinet:** the group's parameters are not any cabinet's, so deleting a cabinet, A
