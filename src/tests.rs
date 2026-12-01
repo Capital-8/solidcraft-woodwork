@@ -1695,6 +1695,10 @@ fn the_cabinets_panel_picks_cabinets_for_the_functions() {
         json!({})
     );
     assert!(with_pick("rebuild", &json!({}), &mut run).unwrap()["selection"].is_array());
+    // a run a function makes itself (Apply settings rebuilding a base) takes no pick
+    calls.borrow_mut().clear();
+    let _ = execute("base", &json!({}), &mut run);
+    assert!(!calls.borrow().iter().any(|c| c == "_pick_get"));
     // after a change (another revision) the pick is gone, and an old row is refused
     *selected.borrow_mut() = json!([]);
     *stored.borrow_mut() =

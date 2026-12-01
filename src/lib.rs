@@ -938,6 +938,14 @@ fn picked_measure(picked: &[String], run: Run) -> Result<Value, String> {
     measured(names, &owners, run)
 }
 
+/// A run the user or a script started: `execute` with the Cabinets panel's pick when nothing
+/// is picked in the dialog or the model. Not for the runs a function makes itself (Apply
+/// settings rebuilding a base keeps its cabinets from an empty selection).
+pub fn started(entry: &str, params: &Value, run: Run) -> Result<Value, String> {
+    let params = with_pick(entry, params, run)?;
+    execute(entry, &params, run)
+}
+
 pub fn execute(entry: &str, params: &Value, run: Run) -> Result<Value, String> {
     // The hardware models are not boards nor part of a footprint: no function sees them.
     let mut run = |command: &str, args: Value| {
@@ -948,8 +956,6 @@ pub fn execute(entry: &str, params: &Value, run: Run) -> Result<Value, String> {
         Ok(reply)
     };
     let run: Run = &mut run;
-    // the Cabinets panel's pick, when nothing is picked in the dialog or the model
-    let params = &with_pick(entry, params, run)?;
     // Cabinet's Mode Edit picked is Edit (one dialog for a new cabinet and a change to one);
     // Auto goes by what is picked (`select::auto`, as the dialog hook does).
     let mut params = params.clone();
@@ -2976,7 +2982,7 @@ mod guest {
     impl exports::craft::plugin::entry::Guest for Woodwork {
         fn execute(entry: String, params: String) -> Result<String, PluginError> {
             let params = serde_json::from_str(&params).map_err(|e| invalid(e.to_string()))?;
-            let mut result = crate::execute(&entry, &params, &mut run).map_err(invalid)?;
+            let mut result = crate::started(&entry, &params, &mut run).map_err(invalid)?;
             let mut write = |folder: &str, name: &str, data: &[u8]| {
                 craft::plugin::files::write_file(folder, name, data).map_err(|e| format!("{e:?}"))
             };

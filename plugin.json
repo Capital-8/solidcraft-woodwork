@@ -222,7 +222,7 @@
           }}
         },
       {"name": "cabinets", "effect": "read", "slots": [{"kind": "menu", "name": "Cabinets panel"}], "input_schema": {"type": "object", "x-solidcraft-icon": "icons/cabinets.svg", "properties": {}}},
-      {"name": "cabinets-pick", "effect": "edit", "input_schema": {"type": "object", "properties": {}}},
+      {"name": "cabinets-pick", "effect": "edit", "input_schema": {"type": "object", "properties": {"cabinet": {"type": "string", "title": "Cabinet", "description": "For scripts and agents: the cabinet to pick, or to take out of the pick."}}}},
       {
         "name": "settings-general",
         "effect": "edit", "job": true,

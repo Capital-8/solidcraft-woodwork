@@ -167,8 +167,9 @@ How SolidCraft plugins work: manifest, schemas, dialogs, conditions, hooks, prev
   view command), so the panel cannot select in the model. `cabinets-pick` (an `edit` entry, as
   it writes) toggles the clicked cabinet in a pick kept in `user-storage@0.1` (key `pick`, per
   user, outside the design: no undo step, the revision unchanged, measured through the CLI) with
-  the design's `design-state` token. `with_pick` in `execute` and in the dialog hook puts the
-  pick, as each cabinet's `Side L`, into an empty `selection` of the eight entries with one
+  the design's `design-state` token. `with_pick` in `started` (a run the app or a script
+  started, not one a function makes itself, such as Apply settings rebuilding a base) and in
+  the dialog hook puts the pick, as each cabinet's `Side L`, into an empty `selection` of the eight entries with one
   (`PICKS`) when the design's selection is empty too (`_selection`), so a selection in the
   model wins (Apply settings takes it anyway; Material's `parts` scope never). The pick counts
   only while the token is the same, so any change ends it. A row's id is "<revision> <name>":
