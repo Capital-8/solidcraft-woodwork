@@ -640,3 +640,46 @@ def test_a_picked_base_board_edits_the_base_under_a_worktop(approval):
     assert results[6]["result"]["cabinets"] == ["A"], results[6]
     box = boxes(results[8])
     assert box["A Side L"][2] == 220 and box["Worktop"][2] == box["A Top"][5], (box["A Side L"], box["Worktop"])
+
+
+def test_a_deleted_base_does_not_fail_apply_settings(approval):
+    # #359: A on a base that keeps the overall height (the base's lift: 100 casters and 70
+    # frame), then the base's component deleted: A still notes the base, and Apply settings
+    # must not ask the app for the metadata of a component that is gone (the app keeps the
+    # first failed command of a run and fails the whole run at the end). The run goes
+    # through, and A is built as if there were no base: the base's height is not taken off
+    # it, so it is 900 tall again, where it stands.
+    results = designed(approval, NONE, [
+        plugin(approval, "cabinet", {"name": "A", "width": 600, "height": 900, "shelves": 0, "doors": 0}),
+        pick("A Side L"),
+        plugin(approval, "base", {"name": "Bench", "under": "casters", "keep_height": "yes"}),
+        MEASURE,
+        {"command": "component.delete", "params": {"component": "Bench"}},
+        plugin(approval, "rebuild", {}),
+        MEASURE])
+    assert results[5]["result"]["applied"] == ["A"], results[5]
+    box = boxes(results[3])
+    assert box["A Side L"][2] == 170 and box["A Side L"][5] == 900, box["A Side L"]
+    box = boxes(results[6])
+    assert box["A Side L"][2] == 170 and box["A Side L"][5] == 1070, box["A Side L"]
+
+
+def test_a_deleted_base_does_not_fail_edit(approval):
+    # #359: the same with Edit: the cabinet is edited after its base's component was deleted,
+    # and the run goes through; the cabinet is built as if there were no base, so the base's
+    # height is not taken off it.
+    results = designed(approval, NONE, [
+        plugin(approval, "cabinet", {"name": "A", "width": 600, "height": 900, "shelves": 0, "doors": 0}),
+        pick("A Side L"),
+        plugin(approval, "base", {"name": "Bench", "under": "casters", "keep_height": "yes"}),
+        MEASURE,
+        {"command": "component.delete", "params": {"component": "Bench"}},
+        pick("A Side L"),
+        plugin(approval, "edit", {"shelves": 1}),
+        MEASURE])
+    assert results[6]["result"]["edited"], results[6]
+    box = boxes(results[3])
+    assert box["A Side L"][2] == 170 and box["A Side L"][5] == 900, box["A Side L"]
+    box = boxes(results[7])
+    assert box["A Side L"][2] == 170 and box["A Side L"][5] == 1070, box["A Side L"]
+    assert "A Shelf 1" in box, sorted(box)

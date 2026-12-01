@@ -40,9 +40,12 @@ Mobile base (`base`, `bolts`), screws, and the removed Frame function. The full 
   and the run's owner, whose height the line gives, leaves the run and follows the line, so the
   group's parameter drives the matched members only. A cabinet whose base is gone
   (`reached_base` none)
-  gets its height back in Apply settings and Edit (`fitted` with lift 0). The worktops over the
-  cabinets are made again at the end, kept height or not (`execute("worktop")` with their
-  remembered values, nothing picked).
+  gets its height back in Apply settings and Edit (`fitted` with lift 0). A base's component
+  deleted is such a case (#359): the cabinet still notes it, and the walk for the base stops
+  where the component is not in the design (`component.list`'s tree), so the app is never asked
+  for the metadata of a component that is gone: it keeps the first failed command of a run and
+  fails the whole run at the end. The worktops over the cabinets are made again at the end,
+  kept height or not (`execute("worktop")` with their remembered values, nothing picked).
 - The worktops over a base's cabinets are made again with `_remake` (#320): the worktop takes
   no selection then, so a board of the base picked in the Base dialog (Preview keeps the
   selection through `select.clear`) is not refused as "not part of a cabinet or a worktop".
