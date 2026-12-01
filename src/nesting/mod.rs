@@ -46,7 +46,11 @@ pub fn nest(
     let mut best: Option<(Vec<Vec<Placed>>, Vec<usize>)> = None;
     for by in 0..4 {
         let mut order: Vec<usize> = (0..parts.len()).collect();
-        order.sort_by(|&a, &b| key(&parts[b], by).partial_cmp(&key(&parts[a], by)).unwrap());
+        // total_cmp: a size that isn't a number must not panic (that part ends up too big)
+        order.sort_by(|&a, &b| {
+            let (ka, kb) = (key(&parts[a], by), key(&parts[b], by));
+            kb[0].total_cmp(&ka[0]).then(kb[1].total_cmp(&ka[1]))
+        });
         for short_side in [false, true] {
             let laid = pack(parts, &order, sheet, kerf, trim, short_side);
             let better = best.as_ref().is_none_or(|b| rank(&laid.0) < rank(&b.0));
