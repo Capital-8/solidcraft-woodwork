@@ -6,7 +6,7 @@
   "capabilities": ["commands@0.2", "dialog@0.1", "storage@0.1", "ui@0.1", "user-storage@0.1", "design@0.1"],
   "runtime": {
     "ui": {"ui_version": 1, "panels": [{"id": "cabinets", "title": "Cabinets", "zones": ["right"], "layout": {"file": "layouts/cabinets.json"}}], "workspaces": []},
-    "listeners": [{"entry": "cabinets", "on": ["design.changed"]}],
+    "listeners": [{"entry": "cabinets-changed", "on": ["design.changed"]}],
     "module": "woodwork.wasm",
     "data_format": 1,
     "entries": [
@@ -221,7 +221,8 @@
             "selection": { "type": "array", "title": "Cabinets", "description": "Any part of each cabinet; several of one cabinet count once. Empty: all cabinets." }
           }}
         },
-      {"name": "cabinets", "effect": "read", "slots": [{"kind": "menu", "name": "Cabinets panel"}], "input_schema": {"type": "object", "x-solidcraft-icon": "icons/cabinets.svg", "properties": {}}},
+      {"name": "cabinets-changed", "effect": "read", "input_schema": {"type": "object", "properties": {}}},
+      {"name": "cabinets", "effect": "edit", "slots": [{"kind": "menu", "name": "Cabinets panel"}], "input_schema": {"type": "object", "x-solidcraft-icon": "icons/cabinets.svg", "properties": {}}},
       {"name": "cabinets-pick", "effect": "edit", "input_schema": {"type": "object", "properties": {"cabinet": {"type": "string", "title": "Cabinet", "description": "For scripts and agents: the cabinet to pick, or to take out of the pick."}}}},
       {
         "name": "settings-general",

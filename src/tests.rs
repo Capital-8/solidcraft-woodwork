@@ -1640,13 +1640,18 @@ fn the_cabinets_panel_picks_cabinets_for_the_functions() {
     let stored = std::cell::RefCell::new(Value::Null);
     let selected = std::cell::RefCell::new(json!([]));
     let calls = std::cell::RefCell::new(Vec::new());
+    let panel = std::cell::RefCell::new(Value::Null);
     let mut run = |command: &str, args: Value| {
         calls.borrow_mut().push(command.to_string());
+        if command == "_panel" {
+            *panel.borrow_mut() = args.clone();
+        }
         Ok(match command {
             "_token" => token.clone(),
-            "_pick_get" => stored.borrow().clone(),
-            "_pick_set" => {
-                *stored.borrow_mut() = args;
+            "_user_get" if args["key"] == "pick" => stored.borrow().clone(),
+            "_user_get" => json!({"d": 2}),
+            "_user_set" if args["key"] == "pick" => {
+                *stored.borrow_mut() = args["value"].clone();
                 Value::Null
             }
             "_selection" => json!({"selection": selected.borrow().clone()}),
@@ -1654,11 +1659,28 @@ fn the_cabinets_panel_picks_cabinets_for_the_functions() {
             _ => json!({}),
         })
     };
-    // the listener only empties the table
-    let reply = execute("cabinets", &json!({"design": null}), &mut run).unwrap();
+    // the listener reads nothing of the design: it blanks the two rows Refresh made in it
+    let changed = json!({"design": {"document_id": "d", "revision": "r:2"}});
+    let reply = execute("cabinets-changed", &changed, &mut run).unwrap();
     assert_eq!(
         (&reply["cabinets"], calls.borrow().as_slice()),
-        (&json!(0), &["_panel".to_string()][..])
+        (
+            &json!(0),
+            &["_user_get".to_string(), "_panel".to_string()][..]
+        )
+    );
+    let blank = panel.borrow().clone();
+    assert_eq!(
+        (&blank["listener"], blank["rows"].as_array().map(Vec::len)),
+        (&json!(true), Some(2))
+    );
+    assert_eq!(
+        blank["rows"][0]["name"],
+        "The design changed: press Refresh"
+    );
+    assert_eq!(
+        (&blank["rows"][1]["id"], &blank["rows"][1]["width"]),
+        (&json!(""), &Value::Null)
     );
     // Refresh: rows with the revision in their ids
     let reply = execute("cabinets", &json!({}), &mut run).unwrap();
@@ -1695,10 +1717,15 @@ fn the_cabinets_panel_picks_cabinets_for_the_functions() {
         json!({})
     );
     assert!(with_pick("rebuild", &json!({}), &mut run).unwrap()["selection"].is_array());
+    // a run the user starts takes the pick (it reads the model's selection only with one)
+    *selected.borrow_mut() = json!([]);
+    calls.borrow_mut().clear();
+    let _ = started("bolts", &json!({}), &mut run);
+    assert!(calls.borrow().iter().any(|c| c == "_selection"));
     // a run a function makes itself (Apply settings rebuilding a base) takes no pick
     calls.borrow_mut().clear();
     let _ = execute("base", &json!({}), &mut run);
-    assert!(!calls.borrow().iter().any(|c| c == "_pick_get"));
+    assert!(!calls.borrow().iter().any(|c| c == "_user_get"));
     // after a change (another revision) the pick is gone, and an old row is refused
     *selected.borrow_mut() = json!([]);
     *stored.borrow_mut() =

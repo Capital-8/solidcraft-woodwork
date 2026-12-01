@@ -188,7 +188,7 @@ def test_cabinets_panel(approval):
     # on a row picks that cabinet (kept per user, not in the design; a script names the cabinet),
     # and a function with nothing selected works on the picked cabinets. The pick adds no undo
     # step and leaves the revision as it is: Refresh after it gives the same ids. The listener's
-    # call empties the table, and a row of another revision is refused.
+    # call (a read entry, reading the user storage) works, and a row of another revision is refused.
     event = lambda entry, **more: plugin(approval, entry, {"panel": "cabinets", "event": "select", "path": entry,
                                                             "value": None, **more})
     cabinets = [plugin(approval, "settings", NONE), plugin(approval, "cabinet", {"name": "A"}),
@@ -199,7 +199,7 @@ def test_cabinets_panel(approval):
         try:
             results = cli([*cabinets, event("cabinets"), event("cabinets-pick", cabinet="A"),
                            event("cabinets-pick", cabinet="B"), event("cabinets"),
-                           plugin(approval, "bolts", {}), plugin(approval, "cabinets", {"design": None})])
+                           plugin(approval, "bolts", {}), plugin(approval, "cabinets-changed", {"design": {"document_id": "x", "revision": "y"}})])
             error = refused([*cabinets, event("cabinets-pick", row="0:0 A")])
         finally:
             del LOCAL.env

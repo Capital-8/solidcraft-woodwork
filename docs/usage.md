@@ -822,8 +822,8 @@ pick cabinets, beside clicking their boards in the model.
 - Cabinet and Panel take one cabinet: with more picked they say "2 cabinets are picked in the
   Cabinets panel: this takes one". Material's **Selected parts** takes parts picked in the
   model only.
-- Any change to the design empties the table and ends the pick, so neither is ever out of
-  date: press Refresh and pick again. A click on a row from before a change says "the design
+- Any change to the design blanks the table ("The design changed: press Refresh" in its
+  first row) and ends the pick, so neither is ever out of date: press Refresh and pick again. A click on a row from before a change says "the design
   changed: press Refresh in the Cabinets panel".
 - The pick is not a selection in the model: the boards are not highlighted there.
 

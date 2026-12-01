@@ -1,7 +1,7 @@
 {"root": 0, "nodes": [
   {"widget": {"group": [1, 2, 3]}},
   {"widget": {"toolbar": [{"label": "Refresh", "icon": null, "entry": "cabinets"}]}},
-  {"widget": {"text": "Click rows to pick cabinets: a function works on them when nothing is selected in the model. A change to the design empties the list and the pick."}},
+  {"widget": {"text": "Click rows to pick cabinets: a function works on them when nothing is selected in the model. A change to the design blanks the list and ends the pick."}},
   {"widget": {"table": {"bind": "/rows", "row_id": "id", "columns": [
     {"key": "name", "label": "Cabinet", "unit": null},
     {"key": "kind", "label": "Kind", "unit": null},

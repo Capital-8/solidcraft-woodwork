@@ -2420,23 +2420,49 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             let all = params["selection"].as_array().is_none_or(|p| p.is_empty());
             apply(params, &stored, all, params["with"] != "made", run)
         }
-        // The Cabinets panel (0.53). The design-changed listener (while the panel is open) only
-        // empties the table: its budget, 1M fuel, is a seventh of what reading the sample kitchen
-        // takes. ponytail: Refresh fills it again; refresh in the listener once it may read more.
-        "cabinets" if params.get("design").is_some() => {
-            run("_panel", json!({"panel": "cabinets", "rows": []}))?;
-            Ok(json!({"cabinets": 0}))
+        // The Cabinets panel (0.53). The design-changed listener (while the panel is open): its
+        // budget, 1M fuel, is a seventh of what reading the sample kitchen takes, and it may only
+        // set cells (not clear the table), so it blanks the rows Refresh made in this design (their
+        // count kept per user, `rows`) and says to press Refresh in the first. ponytail: refresh
+        // in the listener once it may read more.
+        "cabinets-changed" => {
+            let made = run("_user_get", json!({"key": "rows"}))?;
+            let document = params["design"]["document_id"].as_str().unwrap_or_default();
+            let count = made[document].as_u64().unwrap_or(0);
+            let rows: Vec<Value> = (0..count)
+                .map(|i| {
+                    let name = if i == 0 {
+                        "The design changed: press Refresh"
+                    } else {
+                        ""
+                    };
+                    json!({"id": "", "name": name, "kind": "", "width": null, "height": null,
+                           "depth": null, "material": "", "fronts": ""})
+                })
+                .collect();
+            run(
+                "_panel",
+                json!({"panel": "cabinets", "rows": rows, "listener": true}),
+            )?;
+            Ok(json!({ "cabinets": 0 }))
         }
         // Its Refresh button, and Plugins > Woodwork > Cabinets panel, which also opens it again
-        // once closed: a row per cabinet.
+        // once closed: a row per cabinet. Their count is kept per design for the listener.
         "cabinets" => {
             let ids = cabinets_panel(run)?;
+            let token = run("_token", json!({}))?;
+            if let Some(document) = token["document_id"].as_str() {
+                let mut made = run("_user_get", json!({"key": "rows"}))?;
+                // ponytail: one count per design ever refreshed; prune them if it ever matters
+                made[document] = json!(ids.len());
+                run("_user_set", json!({"key": "rows", "value": made}))?;
+            }
             let message = format!("{} cabinets in the panel", ids.len());
             Ok(json!({"cabinets": ids.len(), "rows": ids, "message": message}))
         }
         // A click on a row (a multi-select table: a click adds the row or takes it out again, in
         // the app as here). The pick is kept per user with the design's revision: any change to
-        // the design ends it, as it empties the table (`panel_pick`).
+        // the design ends it, as the listener blanks the table (`panel_pick`).
         "cabinets-pick" => {
             let token = run("_token", json!({}))?;
             let row = params["row"].as_str().unwrap_or_default();
@@ -2454,7 +2480,8 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 }
                 None => cabinets.push(name),
             }
-            run("_pick_set", json!({"design": token, "cabinets": cabinets}))?;
+            let pick = json!({"design": token, "cabinets": cabinets});
+            run("_user_set", json!({"key": "pick", "value": pick}))?;
             Ok(json!({ "picked": cabinets }))
         }
         _ => Err(format!("unknown entry `{entry}`")),
@@ -2491,10 +2518,7 @@ fn cabinets_panel(run: Run) -> Result<Vec<String>, String> {
         .iter()
         .map(|r| r["id"].as_str().unwrap_or_default().to_string());
     let ids = ids.collect();
-    run(
-        "_panel",
-        json!({"panel": "cabinets", "rows": rows, "show": true}),
-    )?;
+    run("_panel", json!({"panel": "cabinets", "rows": rows}))?;
     Ok(ids)
 }
 
@@ -2502,7 +2526,7 @@ fn cabinets_panel(run: Run) -> Result<Vec<String>, String> {
 /// (same document and revision): else none.
 fn panel_pick(run: Run) -> Result<Vec<String>, String> {
     let token = run("_token", json!({}))?;
-    let stored = run("_pick_get", json!({}))?;
+    let stored = run("_user_get", json!({"key": "pick"}))?;
     if token.is_null() || stored["design"] != token {
         return Ok(vec![]);
     }
@@ -2921,17 +2945,20 @@ mod guest {
                     let value = match value {
                         serde_json::Value::Number(n) => Value::Number(n.as_f64().unwrap_or(0.0)),
                         serde_json::Value::String(text) => Value::Text(text.clone()),
-                        _ => continue,
+                        _ => Value::None,
                     };
                     let path = format!("/rows/{i}/{key}");
                     data.push(Datum { path, value });
                 }
             }
             let failed = |e: PluginError| format!("{command}: {e:?}");
-            craft::plugin::ui::clear_data(panel).map_err(failed)?;
+            // a listener may only set cells: no clear-data, no show-panel (0.53)
+            let listener = args["listener"] == true;
+            if !listener {
+                craft::plugin::ui::clear_data(panel).map_err(failed)?;
+            }
             craft::plugin::ui::set_data(panel, &data).map_err(failed)?;
-            // (not from the listener, which may not open a panel)
-            if args["show"] == true {
+            if !listener {
                 craft::plugin::ui::show_panel(panel, true).map_err(failed)?;
             }
             return Ok(serde_json::Value::Null);
@@ -2944,15 +2971,17 @@ mod guest {
         }
         // The Cabinets panel's pick, kept per user (`user-storage@0.1`, the key `pick`); a
         // write adds no undo step and leaves the design as it is.
-        if command == "_pick_get" {
-            let pick = craft::plugin::user_storage::get("pick")
-                .map_err(|e| format!("{command}: {e:?}"))?;
-            return Ok(pick
-                .and_then(|p| serde_json::from_str(&p).ok())
+        if command == "_user_get" {
+            let key = args["key"].as_str().unwrap_or_default();
+            let value =
+                craft::plugin::user_storage::get(key).map_err(|e| format!("{command}: {e:?}"))?;
+            return Ok(value
+                .and_then(|v| serde_json::from_str(&v).ok())
                 .unwrap_or_default());
         }
-        if command == "_pick_set" {
-            craft::plugin::user_storage::set("pick", &args.to_string())
+        if command == "_user_set" {
+            let key = args["key"].as_str().unwrap_or_default();
+            craft::plugin::user_storage::set(key, &args["value"].to_string())
                 .map_err(|e| format!("{command}: {e:?}"))?;
             return Ok(serde_json::Value::Null);
         }

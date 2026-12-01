@@ -160,7 +160,7 @@ How SolidCraft plugins work: manifest, schemas, dialogs, conditions, hooks, prev
   a toolbar button would get all picked ids joined by commas). Entries named only by a panel
   stay out of the Plugins menu and ribbon (0.53); `cabinets` also has a menu slot, which opens
   the panel again (`ui.show-panel`) after the user closed it.
-  `cabinets` is a `read` entry (`document.inspect`, `inspect.measure`; `select::rows`); the
+  `cabinets` reads with `document.inspect` and `inspect.measure` (`select::rows`); the
   `_panel` pseudo-command becomes `ui.clear-data`, `ui.set-data` (text, sizes as numbers with
   the column unit `mm`, so the app shows them in the user's units) and `ui.show-panel`.
   **The pick:** a window run's `select.set` is not adopted (the run is taken as a design and a
@@ -177,11 +177,15 @@ How SolidCraft plugins work: manifest, schemas, dialogs, conditions, hooks, prev
   like ours, and a click on an old row is refused. A script or agent passes `cabinet` instead
   of `row`. This is no plugin data in the design, so the rule above (design storage holds only
   Woodwork settings) stands.
-  **Refresh on a change:** `runtime.listeners` runs `cabinets` on `design.changed` while the
-  panel is open, with `{"design": ...}`; a listener has 1M fuel and 100 ms, and reading the
-  sample kitchen (11 cabinets) takes 7.5M (the instance alone about 0.4M), so the listener only
-  empties the table and the user presses Refresh. A listener may not open a panel, so `show`
-  is left out there.
+  **On a change:** `runtime.listeners` runs `cabinets-changed` (a `read` entry) on
+  `design.changed` while the panel is open, with `{"design": ...}`. A listener has 1M fuel and
+  100 ms, and reading the sample kitchen (11 cabinets) takes 7.5M (the instance alone about
+  0.4M), so it cannot refill the table; and it may call only `ui.set-data` (0.53 refuses
+  `ui.clear-data` and `ui.show-panel` from a listener: `listener_design` in the engine's
+  `plugin.rs`), which adds or overwrites cells but removes no row. So Refresh (`cabinets`, an
+  `edit` entry for this write) keeps how many rows it made per document (`rows` in user
+  storage), and the listener overwrites that many rows with blanks, the first reading "The
+  design changed: press Refresh"; their ids become empty, so the app's highlight goes too.
 - `build.py` runs `solidcraft-cli plugin check` on the package: an error fails the build.
 - Official docs: `docs/plugins.md`, `docs/plugin-runtime.md` and `docs/rfcs/0002-plugins.md` in
   `tangency-labs/solidcraft`.
@@ -190,7 +194,7 @@ The pattern: a module is plain Rust that turns input into `Vec<(command, json ar
 from the app first (selection, measurements, the active component) is fetched in `lib.rs` and
 passed in.
 
-Entries today: `cabinet`, `edit`, `material`, `panel`, `base`, `bolts`, `worktop`, `cutlist`, `drawing`, the eight `settings-<section>` entries and `rebuild`, all edit; the Cabinets panel's `cabinets` (read) and `cabinets-pick` (edit, writing only the pick).
+Entries today: `cabinet`, `edit`, `material`, `panel`, `base`, `bolts`, `worktop`, `cutlist`, `drawing`, the eight `settings-<section>` entries and `rebuild`, all edit; the Cabinets panel's `cabinets` and `cabinets-pick` (edit, writing only user storage) and `cabinets-changed` (read, the listener).
 A selection field (an array) has no `default`: the app's dialog refuses one with any keyword but
 type, title, description, `maxItems` and the conditions, and the menu then says "This entry needs to
 be run from the agent or CLI" (0.49.0, `selection_field`). `test_manifest` checks it.
