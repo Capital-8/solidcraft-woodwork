@@ -213,6 +213,54 @@ def test_apply_settings_follows_a_changed_default(approval):
     assert box["W Bottom"][2] == 0 and not any(b.startswith("W Leg") for b in box), box["W Bottom"]
 
 
+def test_apply_settings_reports_no_change_for_finger_joints(approval):
+    # A with finger joints: the width of 0 is "as wide as the boards are thick", so its
+    # parameter follows the thickness. Apply settings with nothing changed: nothing is reported
+    # (#333). A width that changed is applied and reported, and once more nothing is.
+    light = {"shelves": 0, "depth": 300}
+    results = cli([setting(approval, {"joints": "finger"}),
+                   plugin(approval, "cabinet", {"name": "A", "place": "origin", **light}),
+                   plugin(approval, "rebuild", {}),
+                   setting(approval, {"joints": "finger", "finger_width": 30}),
+                   plugin(approval, "rebuild", {}),
+                   {"command": "document.inspect", "params": {"bodies": False, "timeline": False}},
+                   plugin(approval, "rebuild", {})])
+    nothing = results[2]["result"]
+    assert nothing["applied"] == [] and nothing["changed"] == {}, nothing
+    assert nothing["skipped"] == [{"cabinet": "A", "why": "already has these settings"}], nothing
+    wider = results[4]["result"]
+    assert wider["applied"] == ["A"] and wider["changed"] == {"A": ["finger_width"]}, wider
+    finger = next(p for p in results[5]["params"] if p["name"] == "A_finger_width")
+    assert finger["value"] == 30 and finger["expression"] == "30 mm", finger
+    again = results[6]["result"]
+    assert again["applied"] == [] and again["changed"] == {}, again
+
+
+def test_apply_settings_goes_from_a_fixed_finger_width_to_auto(approval):
+    # A with finger joints and the width fixed at the boards' thickness (18 mm). The setting
+    # back to auto (0): a change, reported and applied, so the parameter follows the thickness
+    # again (#333). And the other way round: the auto to a fixed width of the same 18 mm.
+    light = {"shelves": 0, "depth": 300}
+    inspect = {"command": "document.inspect", "params": {"bodies": False, "timeline": False}}
+    results = cli([setting(approval, {"joints": "finger", "finger_width": 18}),
+                   plugin(approval, "cabinet", {"name": "A", "place": "origin", **light}),
+                   inspect,
+                   setting(approval, {"joints": "finger", "finger_width": 0}),
+                   plugin(approval, "rebuild", {}), inspect,
+                   setting(approval, {"joints": "finger", "finger_width": 18}),
+                   plugin(approval, "rebuild", {}), inspect])
+    fixed = next(p for p in results[2]["params"] if p["name"] == "A_finger_width")
+    assert fixed["value"] == 18 and fixed["expression"] == "18 mm", fixed
+    auto = results[4]["result"]
+    assert auto["applied"] == ["A"] and auto["changed"] == {"A": ["finger_width"]}, auto
+    followed = next(p for p in results[5]["params"] if p["name"] == "A_finger_width")
+    assert followed["expression"] == "A_thickness", followed
+    again = results[7]["result"]
+    assert again["applied"] == ["A"] and again["changed"] == {"A": ["finger_width"]}, again
+    own = next(p for p in results[8]["params"] if p["name"] == "A_finger_width")
+    assert own["value"] == 18 and own["expression"] == "18 mm", own
+
+
 def test_apply_hardware_models_both_ways(approval):
     # A with doors and a drawer, models shown. Settings Hardware models None, applied with a
     # hinge model picked (what a user clicks to turn the models off): no HW copies left in A,
@@ -239,13 +287,13 @@ def test_apply_hardware_models_both_ways(approval):
 
 
 def test_rebuild_job_takes_more_than_one_run(approval):
-    # Apply settings (a 0.48 job), none picked: all twelve corner cabinets, made without
+    # Apply settings (a 0.48 job), none picked: all sixteen corner cabinets, made without
     # joinery, get confirmat from the settings in one run, which takes longer than an ordinary
     # run's 30 s; then As made builds the picked one again as it now is.
     import time
     saved = ROOT / "dist" / "rebuild-job.sc"
     script = [setting(approval, {"joints": "none", "hardware_models": "off"})]
-    script += [plugin(approval, "corner", {"name": f"C{i}", "place": "origin"}) for i in range(12)]
+    script += [plugin(approval, "corner", {"name": f"C{i}", "place": "origin"}) for i in range(16)]
     cli(script, "--save", str(saved))
     start = time.time()
     results = cli([setting(approval, {"joints": "confirmat"}), plugin(approval, "rebuild", {}),
@@ -253,7 +301,7 @@ def test_rebuild_job_takes_more_than_one_run(approval):
                    {"command": "joint.list", "params": {}}], "--in", str(saved))
     elapsed = time.time() - start
     reply = results[1]["result"]
-    assert len(reply["applied"]) == 12, reply
+    assert len(reply["applied"]) == 16, reply
     assert all(c == ["joints"] for c in reply["changed"].values()), reply["changed"]
     assert elapsed > 30, elapsed
     again = results[2]["result"]
@@ -281,3 +329,33 @@ def test_drawer_settings_in_inches(approval):
     stored = results[1].get("result", results[1])["settings"]
     assert round(stored["drawer_bottom"], 2) == 6.35, stored
     assert round(stored.get("tab_width", 120), 3) == 120, stored
+
+
+def test_the_strip_runners_thickness_saved_again_in_an_inch_design(approval):
+    # The dialog shows the thickness with six decimals (0.236220) and the user saves it again
+    # without touching it: the value it shows must be taken as the 6 mm it is, not refused
+    # (#323).
+    shown = round(6 / 25.4, 6)
+    results = cli([{"command": "document.units", "params": {"units": "in"}},
+                   plugin(approval, "settings", {"units": "in"}),
+                   entry_step(approval, "settings-drawers", {"slide_type": "strips",
+                                                             "strip_thickness": 6 / 25.4}),
+                   entry_step(approval, "settings-drawers", {"slide_type": "strips",
+                                                             "strip_thickness": shown})])
+    stored = results[-1].get("result", results[-1])["settings"]
+    assert round(stored["strip_thickness"], 3) == 6, stored
+
+
+def test_the_strip_runners_thickness_in_an_inch_design(approval):
+    # The strip runners' thickness is in the design's unit: in inches the field's minimum must
+    # let the least the setting allows (6 mm) through, or an inch design cannot set it (#323).
+    results = cli([{"command": "document.units", "params": {"units": "in"}},
+                   plugin(approval, "settings", {"units": "in"}),
+                   entry_step(approval, "settings-drawers", {"slide_type": "strips",
+                                                             "strip_thickness": 6 / 25.4}),
+                   plugin(approval, "cabinet", {"drawers": 1}), MEASURE])
+    stored = results[2].get("result", results[2])["settings"]
+    assert round(stored["strip_thickness"], 3) == 6, stored
+    # the strips of the new cabinet are 6 mm thick, as in mm
+    strip = boxes(results[-1])["Cabinet Side L strip 1"]
+    assert (round(strip[3] - strip[0], 3), round(strip[5] - strip[2], 3)) == (6, 18), strip

@@ -102,8 +102,8 @@ fn confirmat_is_a_clearance_hole_through_the_side_and_a_pilot_in_the_end() {
 }
 
 #[test]
-fn a_sink_base_gets_one_fastener_in_the_middle_of_each_rail() {
-    let p = json!({"name": "S", "kind": "sink", "joints": "dowels"});
+fn rails_get_one_fastener_in_the_middle_of_each() {
+    let p = json!({"name": "S", "top": "rails", "joints": "dowels"});
     let (commands, _) = crate::cabinet::build(&p).unwrap();
     let front = find(&commands, "S joint Side L Rail front dowels");
     assert_eq!(front["targets"], json!(["S Side L", "S Rail front"]));
@@ -469,6 +469,21 @@ fn a_pocket_screw_goes_in_at_15_degrees_from_the_end_boards_outside_face() {
     );
     let pilot = find(&commands, "K joint Side L Bottom pocket pilot");
     assert_eq!(pilot["targets"], json!(["K Bottom", "K Side L"]));
+    // #367: the pilot is the 32 mm screw from the pocket's seat, so its tip stops up to 15 mm
+    // into the side and 3 mm short of its outside face, as the pocket ends at the seat
+    let seat = "32 mm - min(K_thickness - 3 mm, 15 mm) / 0.965926";
+    assert_eq!(pilot["height"], "32 mm");
+    assert!(pilot["base"][0].as_str().unwrap().contains(seat), "{pilot}");
+    assert!(
+        pocket["height"]
+            .as_str()
+            .unwrap()
+            .ends_with(&format!("- ({seat})")),
+        "{pocket}"
+    );
+    // too thin for the head to sit below the face: refused
+    let thin = crate::cabinet::build(&json!({"name": "K", "joints": "pocket", "thickness": 12}));
+    assert!(thin.is_err_and(|e| e.contains("pocket screws need boards of 15 mm or more")));
     // the top's from above, the right side's the other way
     let top = find(&commands, "K joint Side R Top pocket");
     assert_eq!(top["axis"], json!([0.965926, 0.0, -0.258819]));
@@ -497,13 +512,27 @@ fn without_pins_the_shelves_are_fixed_and_joined_to_the_sides_and_dividers() {
     assert!(y.contains("K_joint_edge + ("), "{y}");
     let other = find(&commands, "K joint Divider 1 Shelf 1.1 dowels");
     assert_eq!(other["axis"], json!([-1, 0, 0]));
+    // a compartment's shelves are one stack at each end: one cut through all of them, and the
+    // pattern's copies up the stack too (a cut per shelf grew with the square of the shelves)
     assert!(
-        find(&commands, "K joint Side R Shelf 2.2 dowels")["targets"]
-            == json!(["K Side R", "K Shelf 2.2"])
+        find(&commands, "K joint Side R Shelf 2.1 dowels")["targets"]
+            == json!(["K Side R", "K Shelf 2.1", "K Shelf 2.2"])
     );
+    assert!(!commands
+        .iter()
+        .any(|c| c.1["name"] == "K joint Side R Shelf 2.2 dowels"));
+    let stack = row(&commands, "K joint Side R Shelf 2.1 dowels");
+    assert_eq!(
+        (&stack["dir2"], &stack["count2"]),
+        (&json!([0, 0, 1]), &json!(2))
+    );
+    assert!(stack["spacing2"]
+        .as_str()
+        .unwrap()
+        .ends_with("+ K_thickness"));
     let between = row(&commands, "K joint Divider 1 Shelf 2.1 dowels");
     assert!(between["count1"].as_str().unwrap().ends_with("- 1)"));
-    // dividers (2 ends) and shelves (2 ends each of 4)
+    // dividers (2 ends) and shelves (2 ends of 2 compartments, each a stack of 2)
     let dowels = (commands.iter())
         .find(|c| c.1["name"] == "K_dowels")
         .unwrap();
@@ -513,7 +542,15 @@ fn without_pins_the_shelves_are_fixed_and_joined_to_the_sides_and_dividers() {
             .unwrap()
             .matches("max(2")
             .count(),
-        2 + 8
+        2 + 4
+    );
+    assert_eq!(
+        dowels.1["expression"]
+            .as_str()
+            .unwrap()
+            .matches(" * 2")
+            .count(),
+        4
     );
     // a dado: the shelf as long again as the grooves
     let p = json!({"name": "K", "shelves": 1, "joints_inner": "dado"});
@@ -691,6 +728,25 @@ fn finger_joints_interleave_at_the_shell_corners_in_shared_rows() {
         .unwrap_err()
         .contains("finger"));
     assert!(crate::cabinet::build(&json!({"joints": "finger", "finger_width": 2})).is_err());
+}
+
+#[test]
+fn a_finger_width_that_goes_to_auto_is_rebuilt_as_the_thickness() {
+    // The finger width of 0 is the auto, "as wide as the boards are thick" (#333): what is
+    // compared is the mode, not the width. A cabinet that had a width of its own and is set
+    // to the auto is rebuilt with the thickness's expression.
+    let p = json!({"name": "K", "joints": "finger", "thickness": 18,
+        "_existing": {"finger_width": 18}});
+    let (commands, _) = crate::cabinet::build(&p).unwrap();
+    let change = (commands.iter())
+        .find(|c| c.0 == "parameters.change" && c.1["name"] == "K_finger_width")
+        .unwrap();
+    assert_eq!(change.1["expression"], "K_thickness");
+    // one that is already the auto: the width is kept as it is
+    let p = json!({"name": "K", "joints": "finger", "thickness": 18,
+        "_existing": {"finger_width": 0}});
+    let (commands, _) = crate::cabinet::build(&p).unwrap();
+    assert!(!commands.iter().any(|c| c.1["name"] == "K_finger_width"));
 }
 
 #[test]

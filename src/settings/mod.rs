@@ -8,10 +8,16 @@ use serde_json::{json, Map, Value};
 /// The fields Settings keeps that the Cabinet and Corner dialogs show: the hook's defaults.
 const FIELDS: [&str; 3] = ["material", "thickness", "reveal"];
 
+/// The last decimal the hook shows a length with, in the dialog's unit: a value that comes back
+/// is that much under the bound it was shown at, so it is taken as the bound (#323).
+const SHOWN_DECIMAL: f64 = 1e-6;
+
 /// What a setting is: a choice and its default, a length (kept in mm, shown and given in the
 /// dialog's unit) or a number in mm in every unit, with its default and bounds in mm. A
 /// length's bounds are what both units of its field allow (0.125 in to 50 mm for a board): a
-/// default outside them makes the app drop the hook's whole reply.
+/// default outside them makes the app drop the hook's whole reply. The dialog's field shows
+/// its bounds in the design's unit, so its minimum is the least the setting allows in inches
+/// (6 mm as 0.23 for the strip runners' thickness), or an inch design cannot set it (#323).
 #[derive(Clone, Copy)]
 enum Def {
     Choice(&'static str),
@@ -52,6 +58,7 @@ fn table() -> Vec<(&'static str, &'static str, Def, To)> {
         ("hardware_models", "", Choice("on"), Cabinets),
         ("hinge_angle", "", Choice("110"), Cabinets),
         ("slide_type", "", Choice("full"), Box),
+        ("slide_position", "", Choice("middle"), Box),
         ("drawer_joints", "", Choice("none"), Box),
         ("drawer_front", "", Choice("separate"), Box),
         ("fastener_models", "", Choice("off"), Cabinets),
@@ -64,6 +71,7 @@ fn table() -> Vec<(&'static str, &'static str, Def, To)> {
         ("tab_width", "", Length(120.0, 40.0, 600.0), Box),
         ("strip_thickness", "", Length(12.0, 6.0, 30.0), Box),
         ("strip_height", "", Length(18.0, 10.0, 60.0), Box),
+        ("false_back", "", Length(120.0, 0.0, 1000.0), Box),
         ("fronts", "", Choice("overlay"), Cabinets),
         ("double_dividers", "", Choice("no"), Box),
         ("handle_position", "", Choice("auto"), Cabinets),
@@ -93,6 +101,19 @@ fn table() -> Vec<(&'static str, &'static str, Def, To)> {
             "worktop_thickness",
             "thickness",
             Length(38.0, 3.175, 200.0),
+            Worktop,
+        ),
+        // the worktop stock an island top is split to fit (#295); sheet materials go by `sheet`
+        (
+            "worktop_stock_depth",
+            "stock_depth",
+            Length(610.0, 100.0, 3000.0),
+            Worktop,
+        ),
+        (
+            "worktop_stock_length",
+            "stock_length",
+            Length(3000.0, 300.0, 10000.0),
             Worktop,
         ),
         // no cabinet's: our board materials' opacity (`material::see_through`)
@@ -153,6 +174,18 @@ pub fn patch(params: &Value, stored: &Value) -> Result<Value, String> {
                 let v = value.as_f64().ok_or(format!("`{key}` must be a number"))?;
                 let scale = if scaled { unit } else { 1.0 };
                 let mm = (v * scale * 1e6).round() / 1e6;
+                // The hook shows the length with six decimals in the dialog's unit, so the value
+                // that comes back is a hair under the bound it was shown at: it is taken as the
+                // bound, and the user can save the dialog as it is (#323). A value further under
+                // it is still refused: the bound is what the setting allows.
+                let tolerance = SHOWN_DECIMAL * scale;
+                let mm = if mm < min && min - mm <= tolerance {
+                    min
+                } else if mm > max && mm - max <= tolerance {
+                    max
+                } else {
+                    mm
+                };
                 if !(min..=max).contains(&mm) {
                     return Err(format!("`{key}` must be {min} to {max} mm"));
                 }
@@ -332,7 +365,13 @@ fn same(a: &Value, b: &Value) -> bool {
 /// set-back. A value the same as the old default counts as following it, even when it was set by
 /// hand. Only what the cabinet's `entry` takes (a corner has no drawers, no inside joinery, no
 /// back choice). With the params (their `_defaults` now the settings'), the fields that change.
-pub fn apply(entry: &str, params: &Value, stored: &Value) -> Option<(Value, Vec<String>)> {
+/// A cabinet `on_base` (a base, #281) without a plinth never gets one.
+pub fn apply(
+    entry: &str,
+    params: &Value,
+    stored: &Value,
+    on_base: bool,
+) -> Option<(Value, Vec<String>)> {
     let settings = &stored["document"]["settings"];
     let before = match params.get("_defaults") {
         Some(d) if d.is_object() => d.clone(),
@@ -356,7 +395,7 @@ pub fn apply(entry: &str, params: &Value, stored: &Value) -> Option<(Value, Vec<
     let has_plinth = on(&params["plinth"]);
     for key in PER_CABINET {
         let follows = match key {
-            "plinth" => has_plinth == on(&before["plinth"]),
+            "plinth" => has_plinth == on(&before["plinth"]) && (has_plinth || !on_base),
             _ => params
                 .get(key)
                 .is_none_or(|v| before.get(key).is_some_and(|b| same(v, b))),
@@ -378,6 +417,11 @@ pub fn apply(entry: &str, params: &Value, stored: &Value) -> Option<(Value, Vec<
             wanted[key] = v.clone();
         }
     }
+    // On a base none at all (#281), also one made before the base dropped plinths: built with
+    // one, its sides change (a line along them reads another edge) and the base builds it again.
+    if on_base {
+        wanted["plinth"] = json!(0);
+    }
     // a cabinet left without a plinth keeps its type and set-back as they are
     if !on(&wanted["plinth"]) {
         for key in ["plinth_type", "plinth_setback"] {
@@ -390,7 +434,15 @@ pub fn apply(entry: &str, params: &Value, stored: &Value) -> Option<(Value, Vec<
     let mut out = params.clone();
     let mut changed = Vec::new();
     for (key, value) in wanted.as_object().into_iter().flatten() {
-        if !same(&out[key.as_str()], value) {
+        // The finger width is a mode: 0 is as wide as the boards are thick, a number a
+        // width of its own (#333). The two are different choices, though the same width
+        // today, so they are compared as the modes they are and not as widths (`edit::merge`
+        // reads the mode from the design parameter's expression).
+        let differs = match key.as_str() {
+            "finger_width" => !crate::edit::same(&out[key.as_str()], value),
+            _ => !same(&out[key.as_str()], value),
+        };
+        if differs {
             out[key.as_str()] = value.clone();
             changed.push(key.clone());
         }
@@ -486,7 +538,6 @@ pub fn problem(why: &str, corner: bool) -> (&'static str, String) {
         ("door_hinge", "door_hinge"),
         ("door", doors),
         ("drawer", "drawers"),
-        ("sink base", "kind"),
         ("divider", "dividers"),
         ("shelf pin", "shelf_pins"),
         ("shel", "shelves"),
@@ -667,8 +718,10 @@ pub const SECTIONS: [(&str, &[&str]); 8] = [
             "drawer_joints",
             "drawer_front",
             "slide_type",
+            "slide_position",
             "strip_thickness",
             "strip_height",
+            "false_back",
         ],
     ),
     (
@@ -710,6 +763,8 @@ pub const SECTIONS: [(&str, &[&str]); 8] = [
             "prices",
             "worktop_material",
             "worktop_thickness",
+            "worktop_stock_depth",
+            "worktop_stock_length",
         ],
     ),
     (

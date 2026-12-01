@@ -172,6 +172,30 @@ def test_height_from_a_line_and_a_deeper_cabinet_keep_to_the_line(approval):
     assert after["A Side L"][1] == 200 and after["A Side L"][0] == 200, after["A Side L"]
 
 
+def test_depth_from_a_line_follows_its_dimension(approval):
+    # Depth from line (#294): a second sketch's 400 mm line, dimensioned, makes the cabinet 400
+    # deep, and 500 mm then 500, its back staying on the floor line.
+    along = {"place": "line", "line": [{"type": "external_sketch_curve", "sketch": 1, "id": "l1"}],
+             "depth_line": [{"type": "external_sketch_curve", "sketch": 2, "id": "l1"}]}
+    results = designed(approval, NONE, [
+        {"command": "sketch.create", "params": {"plane": "XY", "name": "Floor"}},
+        {"command": "sketch.line", "params": {"points": [[200, 500], [1400, 500]]}},
+        {"command": "sketch.finish", "params": {}},
+        {"command": "sketch.create", "params": {"plane": "XY", "name": "Side"}},
+        {"command": "sketch.line", "params": {"points": [[0, 2000], [400, 2000]]}},
+        {"command": "sketch.dimension", "params": {"entities": ["l1"], "value": "400 mm"}},
+        {"command": "sketch.finish", "params": {}},
+        plugin(approval, "cabinet", {**along, "name": "A", "width": 600}),
+        MEASURE,
+        {"command": "parameters.change", "params": {"name": "Side_l1", "expression": "500 mm"}},
+        MEASURE])
+    summary, before, after = results[7]["result"], boxes(results[8]), boxes(results[10])
+    assert "depth follows Side_l1" in summary["line"], summary
+    assert before["A Side L"][4] == 500 and after["A Side L"][4] == 500, (before["A Side L"], after["A Side L"])
+    assert round(before["A Side L"][4] - before["A Side L"][1]) == 400, before["A Side L"]
+    assert round(after["A Side L"][4] - after["A Side L"][1]) == 500, after["A Side L"]
+
+
 def test_apply_settings_follows_a_wall_that_changed(approval):
     # A wall whose length is a parameter: the cabinet along its face, as wide as it less 100,
     # is read once; the wall made longer, Apply settings reads the face again and the cabinet
@@ -241,7 +265,7 @@ def test_a_selected_sketch_line_sets_place_along_it(approval):
               {"command": "sketch.finish", "params": {}}]
     left_out = entry_step(approval, "cabinet", {"name": "A", "depth": 400})
     # and the fields Along a line shows, as plugin.run takes a given field Place Auto hides out
-    for key in ("place", "line", "height_line", "width_from_line", "start_at", "offset", "faces"):
+    for key in ("place", "line", "height_line", "depth_line", "width_from_line", "start_at", "offset", "faces"):
         left_out["params"]["params"].pop(key, None)
     by_hand = {"name": "A", "depth": 400, "place": "line",
                "line": [{"type": "external_sketch_curve", "sketch": 1, "id": "l1"}]}
@@ -250,3 +274,63 @@ def test_a_selected_sketch_line_sets_place_along_it(approval):
     hand = cli([*sketch, plugin(approval, "cabinet", by_hand), MEASURE])
     assert auto[4]["result"].get("line"), auto[4]["result"]
     assert boxes(auto[-1])["A Side L"] == boxes(hand[-1])["A Side L"], (boxes(auto[-1])["A Side L"], boxes(hand[-1])["A Side L"])
+
+
+def test_a_line_is_attached_changed_and_taken_off_in_edit(approval):
+    # A is made at the origin, 600 wide. Edit: Place Along a line with Width from line puts it on
+    # the line (back on y = 500, left side at x = 200, 1200 wide); Edit with an Offset of 100
+    # (the hook starts the rest at the line it remembers) moves its side and shortens it;
+    # Place At the origin takes it off the line: it stays where it is and no longer follows it.
+    line = [{"type": "external_sketch_curve", "sketch": 1, "id": "l1"}]
+    results = designed(approval, NONE, [
+        {"command": "sketch.create", "params": {"plane": "XY", "name": "Wall line"}},
+        {"command": "sketch.line", "params": {"points": [[200, 500], [1400, 500]]}},
+        {"command": "sketch.dimension", "params": {"entities": ["l1"], "value": "1200 mm"}},
+        {"command": "sketch.finish", "params": {}},
+        plugin(approval, "cabinet", {"name": "A", "depth": 400}),
+        select("A Top"),
+        plugin(approval, "edit", {"place": "line", "line": line, "width_from_line": True, "height_line": [],
+                                  "depth_line": []}), MEASURE,
+        select("A Top"), plugin(approval, "edit", {"offset": 100, "place": "line"}), MEASURE,
+        select("A Top"), plugin(approval, "edit", {"place": "origin"}), MEASURE,
+        {"command": "parameters.change", "params": {"name": "Wall_line_l1", "expression": "1500 mm"}}, MEASURE])
+    attached, offset, off, followed = boxes(results[7]), boxes(results[10]), boxes(results[13]), boxes(results[15])
+    assert attached["A Side L"][0] == 200 and attached["A Side R"][3] == 1400, (attached["A Side L"], attached["A Side R"])
+    assert attached["A Side L"][4] == 500, attached["A Side L"]  # its back on the line
+    assert offset["A Side L"][0] == 300 and offset["A Side R"][3] == 1400, (offset["A Side L"], offset["A Side R"])
+    assert off["A Side L"][0] == 300 and off["A Side R"][3] == 1400, (off["A Side L"], off["A Side R"])
+    assert followed["A Side R"][3] == 1400, followed["A Side R"]  # no longer follows the line
+
+
+def wall_line():
+    return [{"command": "sketch.create", "params": {"plane": "XY", "name": "Wall line"}},
+            {"command": "sketch.line", "params": {"points": [[200, 500], [1400, 500]]}},
+            {"command": "sketch.dimension", "params": {"entities": ["l1"], "value": "1200 mm"}},
+            {"command": "sketch.finish", "params": {}}]
+
+
+def test_a_line_of_the_length_the_width_has_is_still_followed(approval):
+    # A is 1200 wide, as long as the line: attached in Edit it must follow the line, not keep
+    # its old width because the value did not change.
+    line = [{"type": "external_sketch_curve", "sketch": 1, "id": "l1"}]
+    results = designed(approval, NONE, [
+        *wall_line(), plugin(approval, "cabinet", {"name": "A", "width": 1200, "depth": 400}),
+        select("A Top"), plugin(approval, "edit", {"place": "line", "line": line, "width_from_line": True,
+                                                   "height_line": [], "depth_line": []}),
+        {"command": "parameters.change", "params": {"name": "Wall_line_l1", "expression": "1500 mm"}}, MEASURE])
+    assert boxes(results[-1])["A Side R"][3] == 1700, boxes(results[-1])["A Side R"]
+
+
+def test_a_cabinet_put_on_a_line_is_no_longer_held_beside_its_neighbour(approval):
+    # B stands right of A. Put on the line (its left side at x = 200), it stays there when A is
+    # edited, and no link joint holds it to A.
+    line = [{"type": "external_sketch_curve", "sketch": 1, "id": "l1"}]
+    results = designed(approval, NONE, [
+        *wall_line(), plugin(approval, "cabinet", {"name": "A", "depth": 400}), select("A Side R"),
+        plugin(approval, "cabinet", {"name": "B", "depth": 400, "place": "right"}),
+        select("B Top"), plugin(approval, "edit", {"place": "line", "line": line, "height_line": [], "depth_line": []}),
+        select("A Top"), plugin(approval, "edit", {"shelves": 2}),
+        {"command": "joint.list", "params": {}}, MEASURE])
+    assert "B link" not in [j["name"] for j in results[-2]["joints"]], results[-2]
+    box = boxes(results[-1])
+    assert box["B Side L"][0] == 200 and box["B Side L"][4] == 500, box["B Side L"]

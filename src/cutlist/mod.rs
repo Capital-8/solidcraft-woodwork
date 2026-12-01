@@ -48,6 +48,36 @@ pub fn turned(measure: &Value) -> Vec<String> {
         .collect()
 }
 
+/// The side of a worktop piece (`long` by `short`, mm) that lies along the stock: the short one
+/// when both fit the stock's `depth` (it takes less of the length), else the long one.
+pub fn along_stock(long: f64, short: f64, depth: f64) -> f64 {
+    match long <= depth {
+        true => short,
+        false => long,
+    }
+}
+
+/// How many stock lengths of `stock` mm the worktop pieces of `lengths` mm take, longest first
+/// into the first length with room (a saw cut between pieces); a piece longer than the stock
+/// takes lengths of its own, as many as cover it.
+pub fn stock_count(lengths: &[f64], stock: f64, kerf: f64) -> usize {
+    let mut sorted = lengths.to_vec();
+    sorted.sort_by(|a, b| b.total_cmp(a));
+    let mut left: Vec<f64> = vec![]; // what is left of each length bought
+    let mut whole = 0;
+    for l in sorted {
+        if l > stock {
+            whole += (l / stock).ceil() as usize;
+            continue;
+        }
+        match left.iter_mut().find(|r| **r >= l) {
+            Some(r) => *r -= l + kerf,
+            None => left.push(stock - l - kerf),
+        }
+    }
+    left.len() + whole
+}
+
 /// Whether a board is a worktop, bought to length: its name has `Worktop` in it, unless it is
 /// one of a worktop's tool parts (`Worktop Tool shelf`), an ordinary board.
 pub fn worktop(name: &str) -> bool {
@@ -191,7 +221,7 @@ pub fn hardware(measure: &Value, local: &BTreeMap<String, [f64; 3]>, design: &Va
     let cabinets = |end: &'static str| features.iter().filter_map(move |f| f.strip_suffix(end));
     // ponytail: a design drilled by the Joinery function of 0.2.0 and before: a screw or dowel
     // is a round hole in a board it drilled into (the bottom,
-    // top, a sink base's rails), so a hole the user drills
+    // top or its rails), so a hole the user drills
     // there by hand is counted too.
     let holes = |cabinet: &str| -> u64 {
         let drilled = ["Bottom", "Top", "Rail front", "Rail back"];
@@ -380,7 +410,9 @@ pub fn hardware(measure: &Value, local: &BTreeMap<String, [f64; 3]>, design: &Va
     }
     // The joinery chosen when a cabinet was built counts its fasteners in its parameters
     // (`joint::hardware`); the old Joinery function's line of the same item takes them in.
-    let cabinets = (bodies.iter()).filter_map(|b| b.strip_suffix(" Side L"));
+    // and a base's frame joints (#292), counted the same way
+    let cabinets = (bodies.iter())
+        .filter_map(|b| b.strip_suffix(" Side L").or(b.strip_suffix(" Frame front")));
     for cabinet in cabinets {
         for (item, qty) in crate::joint::hardware(&crate::kit::prefix(cabinet), &design["params"]) {
             match list.iter_mut().find(|line| line["item"] == item.as_str()) {
@@ -666,10 +698,7 @@ fn role(part: &str, width: usize) -> (Edges, Option<usize>) {
         _ if part.ends_with(" panel") && (part.starts_with("Door") || drawer) => {
             (Edges::None, Some(2))
         }
-        _ if part.starts_with("Door")
-            || drawer && part.ends_with(" Front")
-            || part == "False front" =>
-        {
+        _ if part.starts_with("Door") || drawer && part.ends_with(" Front") => {
             (Edges::All, Some(2))
         }
         _ if drawer && part.ends_with(" Bottom") => (Edges::None, Some(width)),
@@ -706,7 +735,7 @@ pub fn mark(length: u64, width: u64) -> String {
 const BANDING_WASTE: f64 = 0.10; // ends trimmed off each edge
 
 /// The sheet sizes the dialog offers, length and width in mm.
-const SHEETS: [(&str, [f64; 2]); 4] = [
+pub const SHEETS: [(&str, [f64; 2]); 4] = [
     ("2440x1220", [2440.0, 1220.0]),
     ("2500x1250", [2500.0, 1250.0]),
     ("2800x2070", [2800.0, 2070.0]),
@@ -887,6 +916,8 @@ pub fn cutlist(
     let mut worktops = Vec::new();
     let mut timber = Vec::new();
     let mut metres: BTreeMap<(i64, i64), f64> = BTreeMap::new(); // timber per section, in tenths of a mm
+    let mut stock_pieces: BTreeMap<(String, i64), Vec<f64>> = BTreeMap::new(); // worktop lengths, mm
+    let stock_depth = params["_stock_depth"].as_f64().unwrap_or(610.0);
     for ((t, l, w, material, le, we, notch), names) in &rows {
         let qty = names.len();
         let row_m2 = mm(*l) * mm(*w) * qty as f64 / 1e6;
@@ -903,21 +934,29 @@ pub fn cutlist(
         let grain = crate::material::GRAINED.contains(&material.as_str());
         let (row, one_m2) = (parts.len(), mm(*l) * mm(*w) / 1e6);
         for name in names {
-            // A worktop, or solid timber (a mobile base's frame): bought to length.
+            // A worktop, or solid timber (a base's frame): bought to length. A worktop in a sheet
+            // material is laid out on the sheets like a board (#295).
+            let sheet = crate::material::SHEETS.contains(&material.as_str());
             let bought = match worktop(name) {
                 _ if material == crate::material::TIMBER.0 => Some(&mut timber),
-                true => Some(&mut worktops),
-                false => None,
+                true if !sheet => Some(&mut worktops),
+                _ => None,
             };
             if let Some(list) = bought {
                 let mut piece = json!({"part": name, "material": material, "thickness": shown(*t),
                                        "length": shown(cl), "width": shown(cw)});
-                // a mobile base's caster block is a piece of its own size, not a length of a
+                // a base's caster block is a piece of its own size, not a length of a
                 // section, so it stays out of the running metres
                 if crate::base::is_block(name) {
                     piece["note"] = json!("caster block");
                 } else if material == crate::material::TIMBER.0 {
                     *metres.entry((*t, *w)).or_insert(0.0) += mm(*l) / 1000.0;
+                } else {
+                    // a wing too; along the stock's length whichever side can lie that way
+                    stock_pieces
+                        .entry((material.clone(), *t))
+                        .or_default()
+                        .push(along_stock(mm(*l), mm(*w), stock_depth));
                 }
                 list.push(piece);
                 continue;
@@ -1056,8 +1095,32 @@ pub fn cutlist(
             );
         }
     }
+    // Worktop stock to buy: the pieces' lengths fitted into stock lengths (`_stock_length`, mm).
+    let stock_length = params["_stock_length"].as_f64().unwrap_or(3000.0);
+    let worktop_stock: Vec<Value> = (stock_pieces.iter())
+        .map(|((material, t), lengths)| {
+            json!({"material": material, "thickness_mm": mm(*t), "length_mm": stock_length,
+                   "count": stock_count(lengths, stock_length, kerf)})
+        })
+        .collect();
+    if !worktop_stock.is_empty() {
+        csv += "
+Worktop stock,Thickness (mm),Length (mm),Count
+";
+        for s in &worktop_stock {
+            csv += &format!(
+                "{},{},{},{}
+",
+                quoted(s["material"].as_str().unwrap_or("")),
+                text(&s["thickness_mm"]),
+                text(&s["length_mm"]),
+                s["count"]
+            );
+        }
+    }
     let mut list = json!({
         "units": units,
+        "worktop_stock": worktop_stock,
         "timber": timber,
         "timber_metres": lengths,
         "size": if cut { "cut" } else { "finished" },

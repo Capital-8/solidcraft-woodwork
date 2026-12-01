@@ -1,4 +1,4 @@
-"""Mobile base: one frame on casters under a group of cabinets (#101)."""
+"""Base: one frame on casters under a group of cabinets (#101)."""
 import subprocess
 
 from helpers import *
@@ -288,7 +288,7 @@ def test_the_frame_follows_a_resize_on_apply_settings(approval):
         select("A Side L"), plugin(approval, "edit", {"width": 800}), MEASURE,
         plugin(approval, "rebuild", {}), MEASURE])
     said = results[4]["result"]
-    assert "run Mobile base Bench again" in said.get("base", ""), said
+    assert "run Base Bench again" in said.get("base", ""), said
     edited, applied = boxes(results[5]), boxes(results[7])
     front = lambda box: round(box["Bench Frame front"][3] - box["Bench Frame front"][0])
     assert front(edited) == 600 and front(applied) == 800, (edited["Bench Frame front"], applied["Bench Frame front"])
@@ -306,7 +306,7 @@ def test_the_frame_follows_a_resize_of_a_neighbour(approval):
         select("B Side L"), plugin(approval, "edit", {"width": 800}),
         plugin(approval, "rebuild", {"selection": [{"type": "body", "name": "B Side L"}]}), MEASURE])
     said = results[6]["result"]
-    assert "run Mobile base Bench again" in said.get("base", ""), said
+    assert "run Base Bench again" in said.get("base", ""), said
     front = boxes(results[8])["Bench Frame front"]
     assert round(front[3] - front[0]) == 1400, front
 
@@ -334,7 +334,7 @@ def test_a_base_under_cabinets_along_a_line_follows_the_line(approval):
 
 
 def test_a_picked_base_board_edits_that_base_and_adds_cabinets(approval):
-    # #239: Bench under A with a 100 mm frame. Then C, apart, and Mobile base run with only its
+    # #239: Bench under A with a 100 mm frame. Then C, apart, and Base run with only its
     # pick field given (a board of Bench and C's side), as the dialog does: the hook fills the rest
     # from Bench's file (its name and its 100 mm frame), and the run adds C to Bench, both 200 up.
     from build import PKG
@@ -369,3 +369,337 @@ def test_a_base_under_eight_cabinets(approval):
     steps += [pick(*[f"C{i} Side L" for i in range(1, 9)]), plugin(approval, "base", {"name": "Long"})]
     summary = designed(approval, NONE, steps)[-1]["result"]
     assert len(summary["cabinets"]) == 8 and summary["bolts"] == 28, summary
+
+
+def test_cabinets_with_a_plinth_lose_it_on_the_base(approval):
+    # #281: A on a plinth board, B with notched sides beside it. Base builds both again
+    # with Plinth No before lifting them: no plinth board or notch is left, their bottoms rest
+    # on the frame (170 mm up) and get frame screws. Apply settings with another plinth height
+    # and type afterwards gives neither a plinth back; a run again changes nothing more.
+    timeline = {"command": "document.inspect", "params": {"bodies": False, "timeline": True}}
+    results = designed(approval, NONE, [
+        plugin(approval, "cabinet", {"name": "A", "width": 600, "plinth": 100}), select("A Side R"),
+        plugin(approval, "cabinet", {"name": "B", "width": 600, "plinth": 100, "plinth_type": "notch",
+                                     "place": "right"}),
+        pick("A Side L", "B Side L"), plugin(approval, "base", {"name": "Bench"}),
+        MEASURE, timeline,
+        setting(approval, {"plinth": 120, "plinth_type": "legs"}), plugin(approval, "rebuild", {}),
+        MEASURE, timeline,
+        pick("A Side L", "B Side L"), plugin(approval, "base", {"name": "Bench"}), MEASURE])
+    box = boxes(results[5])
+    assert not [n for n in box if " Plinth" in n or " Leg " in n], sorted(box)
+    names = [f["name"] for f in results[6]["timeline"]]
+    assert not [n for n in names if " notch" in n], [n for n in names if " notch" in n]
+    for cabinet in "AB":
+        assert box[f"{cabinet} Bottom"][2] == 170 and box[f"{cabinet} Side L"][2] == 170, box[f"{cabinet} Bottom"]
+        assert [n for n in names if n.startswith(f"{cabinet} Bottom frame screw ")], names
+    applied = results[7]["result"]
+    assert all("plinth" not in c for c in applied["changed"].values()), applied
+    after, names = boxes(results[8]), [f["name"] for f in results[9]["timeline"]]
+    assert not [n for n in after if " Plinth" in n or " Leg " in n], sorted(after)
+    assert not [n for n in names if " notch" in n] and after["A Bottom"][2] == 170, after["A Bottom"]
+    assert boxes(results[12]) == after, "a run again changes nothing"
+
+
+def test_a_base_on_feet_or_a_riser_on_the_floor(approval):
+    # #263: Under the frame Feet: four adjustable legs in the casters' places, 100 mm high, the
+    # cabinet 170 up and the cut list counting the legs. Made again as None: a riser on the floor,
+    # no blocks, legs or casters, the cabinet 70 up on the frame.
+    bare = {"width": 600, "shelves": 0, "doors": 0}
+    results = designed(approval, NONE, [
+        plugin(approval, "cabinet", {"name": "A", **bare}),
+        pick("A Side L"), plugin(approval, "base", {"name": "Bench", "under": "feet"}), MEASURE,
+        plugin(approval, "cutlist", {}),
+        pick("A Side L"), plugin(approval, "base", {"name": "Bench", "under": "none"}), MEASURE])
+    feet, riser = boxes(results[3]), boxes(results[7])
+    assert sorted(n for n in feet if " Leg " in n) == [f"Bench Leg {n}" for n in range(1, 5)], list(feet)
+    assert not any(" Caster " in n for n in feet), list(feet)
+    assert feet["A Side L"][2] == 170 and feet["Bench Leg 1"][2] == 0, (feet["A Side L"], feet["Bench Leg 1"])
+    hardware = {h["item"]: h["qty"] for h in results[4]["result"]["hardware"]}
+    assert hardware.get("Adjustable leg") == 4 and "Caster, locking" not in hardware, hardware
+    assert riser["Bench Frame front"][2] == 0 and riser["A Side L"][2] == 70, (riser["Bench Frame front"], riser["A Side L"])
+    assert not any(w in n for n in riser for w in (" Leg ", " Caster ", " Block ")), list(riser)
+
+
+def test_a_toe_recess_with_kick_boards(approval):
+    # #302: A (doors, white melamine) on a Base on feet, 75 mm back at the front and 50 at the
+    # left end: the frame stands back behind 6 mm kick boards in the doors' material, down to the
+    # floor and up to the frame's top; the right end (at a wall) has none. The cut list lists them.
+    results = designed(approval, NONE, [
+        plugin(approval, "cabinet", {"name": "A", "width": 800, "doors": 2, "material": "White melamine"}),
+        pick("A Side L"),
+        plugin(approval, "base", {"name": "Bench", "under": "feet", "setback": 75, "setback_left": 50,
+                                  "kick": "yes", "kick_thickness": 6}),
+        MEASURE, plugin(approval, "cutlist", {})])
+    box = boxes(results[3])
+    side, right = box["A Side L"], box["A Side R"]
+    kick, end = box["Bench Kick front"], box["Bench Kick left"]
+    assert "Bench Kick right" not in box, sorted(box)
+    assert kick[1] == side[1] + 75 and kick[4] == side[1] + 81, (kick, side)
+    assert kick[0] == side[0] + 50 and kick[3] == right[3], (kick, side, right)
+    assert kick[2] == 0 and kick[5] == 170 and end[0] == side[0] + 50 and end[3] == side[0] + 56, (kick, end)
+    assert box["Bench Frame front"][1] == side[1] + 81, box["Bench Frame front"]
+    assert box["A Side L"][2] == 170, box["A Side L"]
+    material = {b["name"]: b.get("material") for b in results[3]["bodies"]}
+    assert material["Bench Kick front"] == "White melamine" != material["Bench Frame front"], material
+    parts = [n for p in results[4]["result"]["parts"] for n in p["parts"]]
+    assert "Bench Kick front" in parts and "Bench Kick left" in parts, parts
+
+
+def test_a_wide_turned_cabinet_at_the_end_of_back_to_back_runs(approval):
+    # #296: A and B back to back (600 x 560 each), C (1120 wide) turned a quarter across their
+    # end. The board along the back-to-back line carries on under C's middle, to the frame's far
+    # end, in pieces between the boards across; nothing crosses.
+    def place(name, matrix):
+        return [{"command": "occurrence.ground", "params": {"occurrence": f"{name}:1", "grounded": False}},
+                {"command": "occurrence.move", "params": {"occurrence": f"{name}:1", "to_matrix": matrix}},
+                {"command": "occurrence.ground", "params": {"occurrence": f"{name}:1", "grounded": True}}]
+    results = designed(approval, NONE, [
+        plugin(approval, "cabinet", {"name": "A", "width": 600, "shelves": 0, "doors": 0}),
+        plugin(approval, "cabinet", {"name": "B", "width": 600, "shelves": 0, "doors": 0, "place": "origin"}),
+        *place("B", [-1, 0, 0, 0, 0, -1, 0, 560, 0, 0, 1, 0]),
+        plugin(approval, "cabinet", {"name": "C", "width": 1120, "shelves": 0, "doors": 0, "place": "origin"}),
+        *place("C", [0, -1, 0, 580, 1, 0, 0, 280, 0, 0, 1, 0]),
+        pick("A Side L", "B Side L", "C Side L"),
+        plugin(approval, "base", {"name": "Cart"}),
+        MEASURE])
+    box = boxes(results[11])
+    assert box["C Side L"][0] == 300 and box["C Side R"][4] == 840, (box["C Side L"], box["C Side R"])
+    frame = {n: b for n, b in box.items() if n.startswith(("Cart Frame", "Cart Block"))}
+    names = sorted(frame)
+    crossing = [(a, b) for i, a in enumerate(names) for b in names[i + 1:]
+                if all(frame[a][k] < frame[b][k + 3] - 0.01 and frame[b][k] < frame[a][k + 3] - 0.01 for k in range(3))]
+    assert crossing == [], crossing
+    along = sorted(b for n, b in frame.items() if " cross " in n and b[1] == 271 and b[4] == 289)
+    assert along and along[0][0] == -282 and along[-1][3] == 842, along
+    assert any(b[0] > 300 for b in along), along
+
+
+def test_the_frame_is_joined_and_counted(approval):
+    # #292, #365: under a 600 x 560 cabinet the frame's two ends go into the front and back by
+    # pocket screws and each corner block into the boards beside it by dowels, two up each 70 mm
+    # joint: 8 pocket screws and 16 dowels in the cut list, in boards and in timber alike.
+    bare = {"width": 600, "shelves": 0, "doors": 0}
+    results = designed(approval, NONE, [
+        plugin(approval, "cabinet", {"name": "A", **bare}),
+        pick("A Side L"), plugin(approval, "base", {"name": "Bench"}), MEASURE, plugin(approval, "cutlist", {}),
+        pick("A Side L"), plugin(approval, "base", {"name": "Bench", "frame_material": "timber"}),
+        plugin(approval, "cutlist", {})])
+    # the front: four pocket screws' pilots and four dowels; an end: two pockets with their
+    # pilots at each joint and four dowels
+    assert cylinders(results[3], "Bench Frame front") == 8, cylinders(results[3], "Bench Frame front")
+    assert cylinders(results[3], "Bench Frame left") == 12, cylinders(results[3], "Bench Frame left")
+    for i in (4, 7):
+        hardware = {h["item"]: h["qty"] for h in results[i]["result"]["hardware"]}
+        assert hardware.get("Pocket screw, 32 mm") == 8 and "Screw, 4 x 50 mm" not in hardware, hardware
+        assert sum(q for item, q in hardware.items() if item.startswith("Dowel,")) == 16, hardware
+
+
+def test_a_board_frame_shows_no_fastener_on_its_outside(approval):
+    # #365: a board frame under two 600 mm cabinets is pocket-screwed from its inside: the cut
+    # list has pocket screws and no screws, and every hole in Frame front, Frame left and Frame
+    # right stays clear of the board's outer face: that face is whole, as big as the board.
+    results = designed(approval, NONE, [
+        plugin(approval, "cabinet", {"name": "A", "width": 600, "shelves": 0, "doors": 0}), select("A Side R"),
+        plugin(approval, "cabinet", {"name": "B", "width": 600, "shelves": 0, "doors": 0, "place": "right"}),
+        pick("A Side L", "B Side L"), plugin(approval, "base", {"name": "Bench"}), MEASURE,
+        plugin(approval, "cutlist", {}),
+        faces("Bench Frame front"), faces("Bench Frame left"), faces("Bench Frame right")])
+    hardware = {h["item"]: h["qty"] for h in results[6]["result"]["hardware"]}
+    assert hardware.get("Pocket screw, 32 mm", 0) > 0 and "Screw, 4 x 50 mm" not in hardware, hardware
+    box = boxes(results[5])
+    for i, (part, normal) in enumerate([("front", [0, -1, 0]), ("left", [-1, 0, 0]), ("right", [1, 0, 0])]):
+        b = box[f"Bench Frame {part}"]
+        whole = (b[3] - b[0] if part == "front" else b[4] - b[1]) * (b[5] - b[2])
+        outer = [f for f in results[7 + i]["faces"] if f.get("plane_normal") == normal]
+        assert len(outer) == 1 and abs(outer[0]["area"] - whole) < 0.5, (part, whole, outer)
+
+
+def test_a_base_keeps_the_overall_height(approval):
+    # #303: A, 900 tall, on a riser 100 mm high (Keep overall height, the default off casters):
+    # its top stays at 900, the cabinet now 800; so after Apply settings, and a run again with a
+    # 150 mm frame keeps it there (750). On casters, No by default: the top goes up.
+    # A cabinet that is not in a run keeps a number for its height, not an expression (#332).
+    results = designed(approval, NONE, [
+        plugin(approval, "cabinet", {"name": "A", "width": 600, "height": 900, "shelves": 0, "doors": 0}),
+        pick("A Side L"), plugin(approval, "base", {"name": "Bench", "under": "none", "frame_height": 100}),
+        MEASURE, plugin(approval, "rebuild", {}), MEASURE,
+        pick(), plugin(approval, "base", {"name": "Bench", "under": "none", "frame_height": 150}), MEASURE,
+        plugin(approval, "cabinet", {"name": "B", "width": 600, "height": 900, "shelves": 0, "doors": 0}),
+        pick("B Side L"), plugin(approval, "base", {"name": "Cart"}), MEASURE,
+        {"command": "document.inspect", "params": {"bodies": False, "timeline": False}}])
+    for i, low in ((3, 100), (5, 100), (8, 150)):
+        side = boxes(results[i])["A Side L"]
+        assert side[2] == low and side[5] == 900, (i, side)
+    assert boxes(results[12])["B Side L"][5] == 1070, boxes(results[12])["B Side L"]
+    params = {p["name"]: p.get("expression") for p in results[13]["params"]}
+    assert params["A_height"] == "750 mm", params["A_height"]
+    assert params["B_height"] == "900 mm", params["B_height"]
+
+
+def test_height_from_a_line_on_a_base_is_floor_to_top(approval):
+    # #293: Height from a 900 mm line, then a riser 100 mm high: the top at 900 (the cabinet 800,
+    # its height the line less 100), after Apply settings too, and the line made 1000 takes it
+    # to 1000.
+    along = {"place": "line", "line": [{"type": "external_sketch_curve", "sketch": 1, "id": "l1"}],
+             "height_line": [{"type": "external_sketch_curve", "sketch": 2, "id": "l1"}], "depth": 400}
+    results = designed(approval, NONE, [
+        {"command": "sketch.create", "params": {"plane": "XY", "name": "Floor"}},
+        {"command": "sketch.line", "params": {"points": [[200, 500], [1400, 500]]}},
+        {"command": "sketch.finish", "params": {}},
+        {"command": "sketch.create", "params": {"plane": "XY", "name": "Top"}},
+        {"command": "sketch.line", "params": {"points": [[0, 2000], [900, 2000]]}},
+        {"command": "sketch.dimension", "params": {"entities": ["l1"], "value": "900 mm"}},
+        {"command": "sketch.finish", "params": {}},
+        plugin(approval, "cabinet", {**along, "name": "A", "width": 600, "shelves": 0, "doors": 0}),
+        pick("A Side L"), plugin(approval, "base", {"name": "Bench", "under": "none", "frame_height": 100}),
+        MEASURE, plugin(approval, "rebuild", {}), MEASURE,
+        {"command": "parameters.change", "params": {"name": "Top_l1", "expression": "1000 mm"}},
+        MEASURE])
+    for i, top in ((10, 900), (12, 900), (14, 1000)):
+        side = boxes(results[i])["A Side L"]
+        assert side[2] == 100 and side[5] == top, (i, side)
+
+
+def test_keeping_the_height_counts_the_worktop(approval):
+    # #303: A, 900 tall, under a 38 mm worktop, then a 100 mm riser keeping the overall height:
+    # the box is lower by the lift and the worktop's thickness (762), and the worktop is made
+    # again on it, its top at 900, as typed for the finished height. Run again with No, both go
+    # back up.
+    results = designed(approval, NONE, [
+        plugin(approval, "cabinet", {"name": "A", "width": 600, "height": 900, "shelves": 0, "doors": 0}),
+        pick("A Side L"), plugin(approval, "worktop", {"front_overhang": 0}),
+        pick("A Side L"), plugin(approval, "base", {"name": "Bench", "under": "none", "frame_height": 100}),
+        MEASURE,
+        pick(), plugin(approval, "base", {"name": "Bench", "under": "none", "frame_height": 100, "keep_height": "no"}),
+        MEASURE])
+    box = boxes(results[5])
+    top = box["Worktop"]
+    assert box["A Side L"][2] == 100 and box["A Side L"][5] == 862, box["A Side L"]
+    assert top[2] == 862 and top[5] == 900, top
+    # run again with No: A gets its 900 back, its top at 1000, and the worktop goes up onto it
+    box = boxes(results[8])
+    assert box["A Side L"][5] == 1000 and box["Worktop"][2] == 1000, (box["A Side L"], box["Worktop"])
+
+
+def test_a_turned_end_cabinet_along_a_side_stays_on_apply_settings(approval):
+    # A bench: A and B back to back along a line, C turned across their end along the bottom
+    # edge of A's Side L, a base under all three, then Apply settings. A cabinet built again
+    # renumbers its edges, so a remembered edge index can name another edge (the user's C read
+    # one inside A and B and seemed deleted): here the pick has the index of the side's front
+    # bottom edge, across it, with the point on its outer bottom one, and Apply settings with
+    # dowels cuts A's side again. C keeps the edge by its place on the side (the base lifted A
+    # since): it stands at A's foot, across both, before and after.
+    line = [{"type": "external_sketch_curve", "sketch": 1, "id": "l1"}]
+    sketch = [{"command": "sketch.create", "params": {"plane": "XY", "name": "Line"}},
+              {"command": "sketch.line", "params": {"points": [[0, 0], [1400, 0]]}},
+              {"command": "sketch.finish", "params": {}}]
+    a = plugin(approval, "cabinet", {"name": "A", "width": 700, "place": "line", "line": line})
+    edges = designed(approval, NONE, [*sketch, a, {"command": "model.edges", "params": {"body": "A Side L"}}])[-1]
+    # A faces -Y, its Side L at x = 0: the outer face's bottom edge (along Y), and the front's
+    floor = [e for e in edges["edges"] if e["start"][2] == e["end"][2] == 0]
+    outer = next(e for e in floor if e["start"][0] == e["end"][0] == 0)
+    front = min((e for e in floor if e["start"][1] == e["end"][1]), key=lambda e: e["mid"][1])
+    side = [{"type": "edge", "body": "A Side L", "index": front["index"], "point": outer["mid"]}]
+    results = designed(approval, NONE, [
+        *sketch, a,
+        plugin(approval, "cabinet", {"name": "B", "width": 700, "place": "line", "line": line,
+                                     "faces": "flip", "start_at": "right"}),
+        plugin(approval, "cabinet", {"name": "C", "width": 1120, "place": "line", "line": side, "start_at": "right"}),
+        pick("A Side L", "B Side L", "C Side L"), plugin(approval, "base", {"name": "Bench"}), MEASURE,
+        setting(approval, {"joints": "dowels"}), plugin(approval, "rebuild", {}), MEASURE])
+    before, after = boxes(results[8]), boxes(results[10])
+    # C faces -X, its back on x = 0, from y = -560 across both to 560, on the frame with A
+    assert before["C Side R"][:3] == [-560, -560, before["A Side L"][2]] and before["C Side L"][4] == 560, (before["C Side L"], before["C Side R"])
+    assert after["C Side L"] == before["C Side L"] and after["C Side R"] == before["C Side R"], (after["C Side L"], after["C Side R"])
+
+
+def test_a_cabinet_along_a_side_follows_it_when_that_cabinet_moves(approval):
+    # C along the bottom edge of A's Side L (its pick's index names another edge, as after a
+    # rebuild); A along a dimensioned line from its right end. The line grows 200: Apply
+    # settings moves A 200 along it, and C finds its edge by its place on A's side, not where it
+    # was picked, so it goes the 200 with it.
+    line = [{"type": "external_sketch_curve", "sketch": 1, "id": "l1"}]
+    sketch = [{"command": "sketch.create", "params": {"plane": "XY", "name": "Line"}},
+              {"command": "sketch.line", "params": {"points": [[0, 0], [1400, 0]]}},
+              {"command": "sketch.dimension", "params": {"entities": ["l1"], "value": "1400 mm"}},
+              {"command": "sketch.finish", "params": {}}]
+    a = plugin(approval, "cabinet", {"name": "A", "width": 700, "place": "line", "line": line, "start_at": "right"})
+    edges = designed(approval, NONE, [*sketch, a, {"command": "model.edges", "params": {"body": "A Side L"}}])[-1]
+    # A faces -Y from x = 700: its Side L's outer bottom edge (along Y), and the front's
+    floor = [e for e in edges["edges"] if e["start"][2] == e["end"][2] == 0]
+    outer = next(e for e in floor if e["start"][0] == e["end"][0] == 700)
+    front = min((e for e in floor if e["start"][1] == e["end"][1]), key=lambda e: e["mid"][1])
+    side = [{"type": "edge", "body": "A Side L", "index": front["index"], "point": outer["mid"]}]
+    results = designed(approval, NONE, [
+        *sketch, a,
+        plugin(approval, "cabinet", {"name": "C", "width": 1120, "place": "line", "line": side, "start_at": "right"}),
+        MEASURE,
+        {"command": "parameters.change", "params": {"name": "d1", "expression": "1600 mm"}},
+        plugin(approval, "rebuild", {}), MEASURE])
+    before, after = boxes(results[6]), boxes(results[9])
+    # C faces -X, its back on A's side at x = 700
+    assert before["C Side R"][3] == 700 and before["C Side R"][1] == -560, before["C Side R"]
+    assert after["A Side L"][0] - before["A Side L"][0] == 200, after["A Side L"]
+    moved = [round(x - y) for x, y in zip(after["C Side R"], before["C Side R"])]
+    assert moved == [200, 0, 0, 200, 0, 0], (before["C Side R"], after["C Side R"])
+
+
+def test_a_picked_base_board_edits_the_base_under_a_worktop(approval):
+    # With a worktop over the cabinets, Base run with a board of the base picked (as the dialog
+    # does, Preview too) makes the worktop again from what it remembers, not from that pick.
+    from build import PKG
+    face = lambda body: {"type": "face", "body": body, "index": 0}
+    raw = {"command": "plugin.run", "params": {"path": str(PKG), "approval": approval, "entry": "base",
+           "params": {"selection": [face("Bench Frame front")], "frame_height": 120}}}
+    results = designed(approval, NONE, [
+        plugin(approval, "cabinet", {"name": "A", "width": 600, "shelves": 0, "doors": 0}),
+        pick("A Side L"), plugin(approval, "base", {"name": "Bench", "frame_height": 100}),
+        pick("A Top"), plugin(approval, "worktop"),
+        pick("Bench Frame front"), raw, pick(), MEASURE])
+    assert results[6]["result"]["cabinets"] == ["A"], results[6]
+    box = boxes(results[8])
+    assert box["A Side L"][2] == 220 and box["Worktop"][2] == box["A Top"][5], (box["A Side L"], box["Worktop"])
+
+
+def test_a_deleted_base_does_not_fail_apply_settings(approval):
+    # #359: A on a base that keeps the overall height (the base's lift: 100 casters and 70
+    # frame), then the base's component deleted: A still notes the base, and Apply settings
+    # must not ask the app for the metadata of a component that is gone (the app keeps the
+    # first failed command of a run and fails the whole run at the end). The run goes
+    # through, and A is built as if there were no base: the base's height is not taken off
+    # it, so it is 900 tall again, where it stands.
+    results = designed(approval, NONE, [
+        plugin(approval, "cabinet", {"name": "A", "width": 600, "height": 900, "shelves": 0, "doors": 0}),
+        pick("A Side L"),
+        plugin(approval, "base", {"name": "Bench", "under": "casters", "keep_height": "yes"}),
+        MEASURE,
+        {"command": "component.delete", "params": {"component": "Bench"}},
+        plugin(approval, "rebuild", {}),
+        MEASURE])
+    assert results[5]["result"]["applied"] == ["A"], results[5]
+    box = boxes(results[3])
+    assert box["A Side L"][2] == 170 and box["A Side L"][5] == 900, box["A Side L"]
+    box = boxes(results[6])
+    assert box["A Side L"][2] == 170 and box["A Side L"][5] == 1070, box["A Side L"]
+
+
+def test_a_deleted_base_does_not_fail_edit(approval):
+    # #359: the same with Edit: the cabinet is edited after its base's component was deleted,
+    # and the run goes through; the cabinet is built as if there were no base, so the base's
+    # height is not taken off it.
+    results = designed(approval, NONE, [
+        plugin(approval, "cabinet", {"name": "A", "width": 600, "height": 900, "shelves": 0, "doors": 0}),
+        pick("A Side L"),
+        plugin(approval, "base", {"name": "Bench", "under": "casters", "keep_height": "yes"}),
+        MEASURE,
+        {"command": "component.delete", "params": {"component": "Bench"}},
+        pick("A Side L"),
+        plugin(approval, "edit", {"shelves": 1}),
+        MEASURE])
+    assert results[6]["result"]["edited"], results[6]
+    box = boxes(results[3])
+    assert box["A Side L"][2] == 170 and box["A Side L"][5] == 900, box["A Side L"]
+    box = boxes(results[7])
+    assert box["A Side L"][2] == 170 and box["A Side L"][5] == 1070, box["A Side L"]
+    assert "A Shelf 1" in box, sorted(box)

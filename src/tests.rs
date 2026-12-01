@@ -311,6 +311,7 @@ fn a_selected_sketch_line_sets_place_line_and_the_line_in_the_hook() {
     let pick = json!({"type": "external_sketch_curve", "sketch": 2, "id": "l1"});
     assert_eq!(reply["line"], json!({"default": [pick]}));
     assert_eq!(reply["height_line"], json!({"default": []}));
+    assert_eq!(reply["depth_line"], json!({"default": []}));
     // a cabinet's board selected: no answer for Place, so it stays Auto
     let mut run = |command: &str, _: Value| {
         Ok(match command {
@@ -349,8 +350,9 @@ fn the_edit_hook_reads_body_names_and_the_picked_cabinets_and_never_fails() {
         ]
     );
     assert_eq!(reply["doors"], json!({"visible": false}));
-    // no default anywhere: in Edit an empty field means unchanged
-    assert!(!reply.to_string().contains("default"), "{reply}");
+    // no default but Place Auto (keep it where it is): in Edit an empty field means unchanged
+    assert_eq!(reply["place"], json!({"default": "auto"}));
+    assert_eq!(reply.to_string().matches("default").count(), 1, "{reply}");
     let mut failing = |_: &str, _: Value| -> Result<Value, String> { Err("busy".into()) };
     assert_eq!(dialog("edit", &json!({}), &mut failing).unwrap(), json!({}));
 }
@@ -739,7 +741,7 @@ fn edit_picked_says_a_refused_change_on_its_field() {
         Ok(match command {
             "storage.get" => json!({"blobs": [{"name": "edit/A.json"}]}),
             "_get_blob" => json!({"entry": "cabinet", "units": "mm", "parts": ["Side"],
-                "shown": {"doors": 3, "dividers": 2, "shelves": 1, "kind": "standard"}}),
+                "shown": {"doors": 3, "dividers": 2, "shelves": 1, "top": "full"}}),
             "_params" => json!({"A_width": 900.0, "A_height": 720.0, "A_depth": 560.0}),
             _ => json!({}),
         })
@@ -766,7 +768,7 @@ fn mode_auto_says_a_refused_change_when_editing_and_when_new() {
                 {"name": "A Door 1"}]}),
             "storage.get" => json!({"blobs": [{"name": "edit/A.json"}]}),
             "_get_blob" => json!({"entry": "cabinet", "units": "mm", "parts": ["Side", "Door"],
-                "shown": {"doors": 3, "dividers": 2, "shelves": 1, "kind": "standard"}}),
+                "shown": {"doors": 3, "dividers": 2, "shelves": 1, "top": "full"}}),
             "_params" => json!({"A_width": 900.0, "A_height": 720.0, "A_depth": 560.0}),
             _ => json!({}),
         })
@@ -798,7 +800,7 @@ fn a_cabinet_not_along_a_line_remembers_no_line() {
         Ok(json!({}))
     };
     let params = json!({"place": "origin", "line": [{"type": "edge", "body": "Wall", "index": 1}],
-        "height_line": [], "start_at": "right", "offset": 5, "faces": "flip", "width_from_line": true});
+        "height_line": [], "depth_line": [], "start_at": "right", "offset": 5, "faces": "flip", "width_from_line": true});
     execute("cabinet", &params, &mut run).unwrap();
     let remembered = &kept[edit::KEY]["params"];
     for key in LINE_FIELDS {
@@ -852,6 +854,24 @@ fn along_a_line_names_its_dimension_and_sizes_the_width_by_it() {
         (json!(1200.0), json!("Run"))
     );
     assert!(said.contains("height follows Run"), "{said}");
+    // Depth from line: as deep as that line, following its dimension; not with drawer sizing
+    let mut p = json!({"line": [{"type": "external_sketch_curve", "sketch": 1, "id": "l1"}],
+        "depth_line": [{"type": "external_sketch_curve", "sketch": 2, "id": "l1"}]});
+    let (_, _, said) = along_line(&mut p, &design, &mut run).unwrap();
+    assert_eq!(
+        (
+            p["depth"].clone(),
+            p["_line"]["depth"].clone(),
+            p["_line"].get("height")
+        ),
+        (json!(1200.0), json!("Run"), None)
+    );
+    assert!(said.contains("depth follows Run"), "{said}");
+    let mut p = json!({"sizing": "drawer", "line": [{"type": "external_sketch_curve", "sketch": 1, "id": "l1"}],
+        "depth_line": [{"type": "external_sketch_curve", "sketch": 2, "id": "l1"}]});
+    assert!(along_line(&mut p, &design, &mut run)
+        .unwrap_err()
+        .contains("drawers' inside"));
     let mut p = json!({"width_from_line": true, "sizing": "drawer",
         "line": [{"type": "external_sketch_curve", "sketch": 1, "id": "l1"}]});
     assert!(along_line(&mut p, &design, &mut run)
@@ -872,6 +892,19 @@ fn along_a_line_names_its_dimension_and_sizes_the_width_by_it() {
     let mut p = json!({"start_at": "end", "line": pick});
     let err = along_line(&mut p, &design, &mut run).unwrap_err();
     assert!(err.contains("start_at must be"), "{err}");
+}
+
+#[test]
+fn an_edit_detaches_a_size_from_its_line_only_when_it_gave_another_value() {
+    // the dialog shows 15.748 in for 15.748031: not an override; 16 in is
+    let base = json!({"depth": 15.748031});
+    assert!(!overridden(&json!({"depth": 15.748}), &base, "depth"));
+    assert!(overridden(&json!({"depth": 16.0}), &base, "depth"));
+    // a depth line with drawer sizing is refused, before the cabinet is deleted
+    let line = json!([{"type": "edge", "body": "Wall", "index": 1}]);
+    assert!(depth_line_or_drawers(&json!({"depth_line": line, "sizing": "drawer"})).is_err());
+    assert!(depth_line_or_drawers(&json!({"depth_line": line, "sizing": "outside"})).is_ok());
+    assert!(depth_line_or_drawers(&json!({"depth_line": [], "sizing": "drawer"})).is_ok());
 }
 
 #[test]
@@ -981,13 +1014,25 @@ fn only_a_base_still_there_places_a_cabinet_again() {
 #[test]
 fn a_cabinet_beside_one_on_a_base_reaches_that_base() {
     let noted = |to: &str, place: &str| json!({"metadata": {edit::KEY: {"link": {"to": to, "place": place}}}});
-    let tree = on_a_base();
-    // B is beside A, A on Bench; C and D are placed against each other (a loop)
+    // B is beside A, A on Bench; C and D are placed against each other (a loop). The tree
+    // holds them all: the walk goes from C to D and back to C, and stops on the loop.
+    let mut tree = on_a_base();
+    let components = tree["components"].as_array_mut().unwrap();
+    components.push(json!({"name": "C", "occurrences": []}));
+    components.push(json!({"name": "D", "occurrences": []}));
+    let mut asked: Vec<String> = Vec::new();
     let mut run = |_: &str, args: Value| {
-        Ok(match args["component"].as_str() {
-            Some("A") => noted("Bench", "base"),
-            Some("C") => noted("D", "right"),
-            Some("D") => noted("C", "right"),
+        let to = args["component"].as_str().unwrap_or_default().to_string();
+        asked.push(to.clone());
+        // The app answers a few times only: a walk that never stops (the guard gone) would
+        // ask for ever, and the test would hang instead of failing.
+        if asked.len() > 10 {
+            return Err("the walk does not stop".into());
+        }
+        Ok(match to.as_str() {
+            "A" => noted("Bench", "base"),
+            "C" => noted("D", "right"),
+            "D" => noted("C", "right"),
             _ => json!({}),
         })
     };
@@ -1001,6 +1046,35 @@ fn a_cabinet_beside_one_on_a_base_reaches_that_base() {
     );
     assert_eq!(reached_base(&noted("C", "right"), &tree, &mut run), None);
     assert_eq!(reached_base(&json!({}), &tree, &mut run), None);
+    // the loop was walked: C, then D, and back to C, which stops it
+    drop(run);
+    assert_eq!(asked, ["A", "C", "D"], "{asked:?}");
+}
+
+#[test]
+fn a_component_that_is_gone_does_not_fail_the_run() {
+    // #359: the base's component is deleted, but the cabinet still notes it. The walk must
+    // not ask the app for the metadata of a component that is not there: the app keeps the
+    // first failed command of a run and fails the whole run at the end.
+    let noted = |to: &str, place: &str| json!({"metadata": {edit::KEY: {"link": {"to": to, "place": place}}}});
+    // A is in the design; Bench and Gone are not
+    let tree = json!({"components": [{"name": "A", "occurrences": []}]});
+    let mut asked: Vec<String> = Vec::new();
+    let mut run = |_: &str, args: Value| {
+        let to = args["component"].as_str().unwrap_or_default().to_string();
+        asked.push(to.clone());
+        Err(format!("no component `{to}`"))
+    };
+    // the base is gone: the chain ends there, with no base
+    assert_eq!(reached_base(&noted("Bench", "base"), &tree, &mut run), None);
+    // a neighbour that is gone: the same
+    assert_eq!(reached_base(&noted("Gone", "right"), &tree, &mut run), None);
+    drop(run);
+    assert_eq!(
+        asked,
+        Vec::<String>::new(),
+        "asked for a component that is gone"
+    );
 }
 
 #[test]
@@ -1151,6 +1225,34 @@ fn apply_settings_puts_a_cabinet_on_a_base_back_on_its_line_then_makes_the_base_
 }
 
 #[test]
+fn apply_settings_counts_the_base_made_again_as_a_progress_step() {
+    // A on Bench: A, then Bench, each a step of two
+    let mut called = Vec::new();
+    let _ = execute(
+        "rebuild",
+        &json!({"selection": []}),
+        &mut on_bench(true, &mut called),
+    );
+    let steps: Vec<(String, f64)> = (called.iter())
+        .filter(|(c, _)| c == "_progress")
+        .map(|(_, a)| {
+            (
+                a["message"].as_str().unwrap_or_default().to_string(),
+                a["fraction"].as_f64().unwrap_or(-1.0),
+            )
+        })
+        .collect();
+    assert_eq!(
+        steps,
+        [
+            ("A (1 of 2)".to_string(), 0.0),
+            ("Bench (2 of 2)".to_string(), 0.5)
+        ],
+        "{called:?}"
+    );
+}
+
+#[test]
 fn apply_settings_says_why_a_line_was_not_read_for_a_cabinet_on_a_base() {
     // the line's sketch deleted: A stays on its base, and Apply settings' `lines` says why
     let mut called = Vec::new();
@@ -1274,4 +1376,256 @@ fn the_hardware_definitions_are_hidden_where_they_are_made() {
     // all there already: nothing made, nothing hidden again
     let hinge = json!({"name": hardware::HINGE});
     assert!(hidden(json!([{"name": "Untitled"}, home, hinge])).is_empty());
+}
+
+#[test]
+fn mobile_base_builds_a_cabinet_with_a_plinth_again_without_it() {
+    // #281: A remembered with a plinth is built again with plinth 0 before it is lifted; with
+    // none it is left as it is
+    for (plinth, rebuilt) in [(100, true), (0, false)] {
+        let mut called = Vec::new();
+        {
+            let mut inner = on_bench(true, &mut called);
+            let mut run = |command: &str, args: Value| match command {
+                "component.metadata" if args["component"] == "A" => {
+                    Ok(json!({"metadata": {edit::KEY: {"entry": "cabinet",
+                        "params": {"name": "A", "doors": 1, "plinth": plinth},
+                        "link": {"to": "Bench", "place": "base"}}}}))
+                }
+                _ => inner(command, args),
+            };
+            let _ = execute("base", &json!({"name": "Bench"}), &mut run);
+        }
+        let deleted = called
+            .iter()
+            .any(|(c, a)| c == "component.delete" && a["component"] == "A");
+        assert_eq!(deleted, rebuilt, "plinth {plinth}");
+        let remembered = called.iter().find(|(c, a)| {
+            c == "component.metadata.set" && a["values"][edit::KEY]["params"]["name"] == "A"
+        });
+        if rebuilt {
+            let params = &remembered.expect("A remembered").1["values"][edit::KEY]["params"];
+            assert_eq!(params["plinth"], 0, "{params}");
+        }
+    }
+}
+
+#[test]
+fn a_base_made_again_changes_its_joinery_parameters_not_adds_them() {
+    // #292: Bench has its frame joints' parameters already: they are changed (the screws'
+    // count), a count no longer used goes to 0 (the plain screws', #365), none is added twice, and the
+    // base's file does not keep `_existing`
+    let mut called = Vec::new();
+    {
+        let mut inner = on_bench(true, &mut called);
+        let mut run = |command: &str, args: Value| match command {
+            "document.inspect" => Ok(json!({"selection": [{"name": "A Side L"}],
+                "params": [{"name": "Bench_joint_edge", "value": 17.5},
+                    {"name": "Bench_pocket_screws", "value": 8.0}, {"name": "Bench_screws", "value": 24.0}],
+                "sketches": [], "bodies": [{"name": "A Side L"}, {"name": "A Side R"}]})),
+            _ => inner(command, args),
+        };
+        let _ = execute("base", &json!({"name": "Bench"}), &mut run);
+    }
+    let named = |command: &str, name: &str| {
+        (called.iter())
+            .filter(|(c, a)| c == command && a["name"] == name)
+            .map(|c| c.1.clone())
+            .collect::<Vec<_>>()
+    };
+    assert!(
+        named("parameters.add", "Bench_joint_edge").is_empty(),
+        "{called:?}"
+    );
+    assert!(named("parameters.add", "Bench_pocket_screws").is_empty());
+    let screws = named("parameters.change", "Bench_pocket_screws");
+    assert!(screws.len() == 1 && screws[0]["expression"].as_str().unwrap().contains("max(2"));
+    assert_eq!(
+        named("parameters.change", "Bench_screws")[0]["expression"],
+        "0"
+    );
+    let file = called
+        .iter()
+        .find(|(c, a)| c == "_put_blob" && a["name"] == base::file("Bench"));
+    let file = file.expect("the base's file written");
+    assert!(file.1["data"].get("_existing").is_none(), "{file:?}");
+}
+
+#[test]
+fn a_base_may_not_share_its_parameters_prefix_with_another_component() {
+    // #292: base `A 1` would write `A_1_screws`..., cabinet `A-1`'s prefix too
+    let mut called = Vec::new();
+    let mut inner = on_bench(false, &mut called);
+    let mut run = |command: &str, args: Value| match command {
+        "component.list" => {
+            Ok(json!({"components": [{"id": 1, "name": "A-1", "occurrences": []}]}))
+        }
+        _ => inner(command, args),
+    };
+    let err = execute("base", &json!({"name": "A 1"}), &mut run).unwrap_err();
+    assert!(
+        err.contains("would share its parameters with `A-1`"),
+        "{err}"
+    );
+}
+
+#[test]
+fn height_from_a_line_on_a_base_is_the_line_less_the_lift() {
+    // #293: 1200 mm line, dimension `Run`, a cabinet lowered 101.6 mm (4 in) for its base
+    let sketch = json!({
+        "name": "Wall line",
+        "curves": [{"id": "l1", "type": "line", "start": "l1.start", "end": "l1.end"}],
+        "points": [{"id": "l1.start", "world": [0.0, 0.0, 0.0]}, {"id": "l1.end", "world": [1200.0, 0.0, 0.0]}],
+        "constraints": [{"type": "length", "l": 0, "param": "Run"}],
+    });
+    let mut run = |_: &str, _: Value| Ok(sketch.clone());
+    let design = json!({"params": [], "sketches": [{"id": 1}, {"id": 2}]});
+    let line = json!([{"type": "external_sketch_curve", "sketch": 1, "id": "l1"}]);
+    let tall = json!([{"type": "external_sketch_curve", "sketch": 2, "id": "l1"}]);
+    for (units, height) in [("mm", 1098.4), ("in", 43.244094)] {
+        let mut p = json!({"units": units, "line": line, "height_line": tall, "base_lift": 101.6});
+        along_line(&mut p, &design, &mut run).unwrap();
+        assert_eq!(p["height"], json!(height), "{units}");
+        assert_eq!(p["_line"]["height"], "Run - 101.6 mm", "{units}");
+    }
+}
+
+#[test]
+fn a_height_from_a_line_without_a_driving_dimension_is_a_number() {
+    // #332: a line with no driving dimension (an edge, or a sketch line nobody dimensioned)
+    // gives no expression to follow: the height is the number the line is read at, and the
+    // cabinet keeps it when the line is read again. The run's expression must not take its
+    // place: the cabinet would stop following the line.
+    let sketch = json!({
+        "name": "Wall line",
+        "curves": [{"id": "l1", "type": "line", "start": "l1.start", "end": "l1.end"}],
+        "points": [{"id": "l1.start", "world": [0.0, 0.0, 0.0]}, {"id": "l1.end", "world": [900.0, 0.0, 0.0]}],
+    });
+    let mut run = |_: &str, _: Value| Ok(sketch.clone());
+    let design = json!({"params": [], "sketches": [{"id": 1}, {"id": 2}]});
+    let line = json!([{"type": "external_sketch_curve", "sketch": 1, "id": "l1"}]);
+    let tall = json!([{"type": "external_sketch_curve", "sketch": 2, "id": "l1"}]);
+    for (units, height, number) in [("mm", 900.0, "900 mm"), ("in", 35.433071, "35.433071 in")] {
+        let mut p = json!({"units": units, "line": line, "height_line": tall});
+        along_line(&mut p, &design, &mut run).unwrap();
+        assert_eq!(p["height"], json!(height), "{units}");
+        assert_eq!(p["_line"]["height"], number, "{units}");
+    }
+    // on a base that keeps the overall height: the number is the line less the lift
+    let mut p = json!({"units": "mm", "line": line, "height_line": tall, "base_lift": 170});
+    along_line(&mut p, &design, &mut run).unwrap();
+    assert_eq!(p["height"], json!(730.0));
+    assert_eq!(p["_line"]["height"], "730 mm");
+}
+
+#[test]
+fn apply_settings_gives_a_cabinet_off_its_base_its_height_back() {
+    // #303: A was lowered 100 mm for Bench, which is gone: built again 100 mm taller, no lift
+    let mut called = Vec::new();
+    {
+        let mut inner = on_bench(false, &mut called);
+        let mut run = |command: &str, args: Value| match command {
+            "component.metadata" if args["component"] == "A" => {
+                Ok(json!({"metadata": {edit::KEY: {"entry": "cabinet",
+                    "params": {"name": "A", "doors": 1, "height": 800, "base_lift": 100},
+                    "link": {"to": "Bench", "place": "base"}}}}))
+            }
+            _ => inner(command, args),
+        };
+        let _ = execute(
+            "rebuild",
+            &json!({"selection": [], "with": "made"}),
+            &mut run,
+        );
+    }
+    let made = called.iter().find(|(c, a)| {
+        c == "component.metadata.set" && a["values"][edit::KEY]["params"]["name"] == "A"
+    });
+    let params = &made.expect("A built again").1["values"][edit::KEY]["params"];
+    assert_eq!(
+        (params["height"].clone(), params["base_lift"].clone()),
+        (json!(900.0), json!(0.0)),
+        "{params}"
+    );
+}
+
+#[test]
+fn a_worktop_made_again_by_a_base_ignores_what_is_selected() {
+    // Preview keeps the selection (a board of the base) through `select.clear`
+    let remembered = json!({"metadata": {edit::KEY: {"entry": "worktop",
+        "params": {"name": "Worktop"}, "cabinets": ["A"]}}});
+    let mut called = Vec::new();
+    let mut inner = on_bench(true, &mut called);
+    let mut run = |command: &str, args: Value| match command {
+        "document.inspect" => Ok(
+            json!({"selection": [{"name": "Bench Frame front"}], "params": [],
+            "bodies": [{"name": "A Side L"}, {"name": "Bench Frame front"}]}),
+        ),
+        "component.list" => Ok(json!({"components": [
+            {"id": 1, "name": "A", "occurrences": []}, {"id": 4, "name": "Worktop", "occurrences": []}]})),
+        "component.metadata" if args["component"] == "Worktop" => Ok(remembered.clone()),
+        _ => inner(command, args),
+    };
+    let again = json!({"name": "Worktop", "selection": [], "_remake": true});
+    let err = execute("worktop", &again, &mut run)
+        .err()
+        .unwrap_or_default();
+    assert!(!err.contains("is not part of"), "{err}");
+    let no_flag = json!({"name": "Worktop", "selection": []});
+    let err = execute("worktop", &no_flag, &mut run).unwrap_err();
+    assert!(err.contains("is not part of"), "{err}");
+}
+
+/// The Worktop hook's reply for bodies picked in its field, with these files stored.
+fn worktop_hook(files: &[(&str, Value)], picks: &[&str]) -> Value {
+    let picks: Vec<Value> = (picks.iter())
+        .map(|b| json!({"type": "body", "name": b}))
+        .collect();
+    let mut run = |command: &str, args: Value| match command {
+        "storage.get" => {
+            let names: Vec<Value> = files.iter().map(|(n, _)| json!({"name": n})).collect();
+            Ok(json!({"blobs": names}))
+        }
+        "_get_blob" => Ok((files.iter())
+            .find(|(n, _)| args["name"] == *n)
+            .map(|(_, d)| d.clone())
+            .unwrap_or_default()),
+        // every file's worktop has its first piece in the design, but "Gone"
+        "document.inspect" => {
+            let live: Vec<Value> = (files.iter())
+                .filter_map(|(_, d)| d["name"].as_str())
+                .filter(|n| *n != "Gone")
+                .map(|n| json!(format!("{n} 1")))
+                .collect();
+            Ok(json!({"bodies": live, "selection": []}))
+        }
+        _ => Ok(json!({"bodies": [], "selection": []})),
+    };
+    dialog("worktop", &json!({"selection": picks}), &mut run).unwrap()
+}
+
+#[test]
+fn the_worktop_hook_starts_at_the_picked_worktops_values() {
+    let kept = json!({"name": "Bench top", "left_overhang": 25, "dog_holes": "all"});
+    let files = [
+        ("worktop/Bench_top.json", kept),
+        ("worktop/Bench.json", json!({"name": "Bench"})),
+    ];
+    let reply = worktop_hook(&files, &["Bench top 2"]);
+    assert_eq!(reply["left_overhang"]["default"], 25, "{reply}");
+    assert_eq!(reply["dog_holes"]["default"], "all");
+    assert_eq!(reply["name"]["hint"], "Editing Bench top");
+    // its tool's shelf too; any other body, or none, changes nothing
+    assert_eq!(
+        worktop_hook(&files, &["Bench top Tool shelf"])["name"]["default"],
+        "Bench top"
+    );
+    assert_eq!(worktop_hook(&files, &["A Side L"]), json!({}));
+    // a file whose worktop is gone supplies nothing
+    let gone = [(
+        "worktop/Gone.json",
+        json!({"name": "Gone", "left_overhang": 5}),
+    )];
+    assert_eq!(worktop_hook(&gone, &["Gone 1"]), json!({}));
+    assert_eq!(worktop_hook(&files, &[]), json!({}));
 }

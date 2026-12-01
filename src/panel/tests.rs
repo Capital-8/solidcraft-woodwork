@@ -65,10 +65,10 @@ fn end_panel_on_either_side_reaches_the_fronts() {
     assert_eq!(left[0].0, "A End panel L");
     assert_eq!(left[0].1[0], "19 mm");
     assert_eq!(left[0].1[3][0], "-A_width/2 - (0 mm) - (19 mm)");
-    // a sink base's drawers are overlay fronts too
-    let sink = made(json!({"kind": "sink", "drawers": 3}));
-    let sink = boxes(json!({"kind": "end", "side": "right"}), sink, false).unwrap();
-    assert_eq!(sink[0].1[1], "A_depth - (-A_reveal - A_thickness)");
+    // drawers under rails are overlay fronts too
+    let rails = made(json!({"top": "rails", "drawers": 3}));
+    let rails = boxes(json!({"kind": "end", "side": "right"}), rails, false).unwrap();
+    assert_eq!(rails[0].1[1], "A_depth - (-A_reveal - A_thickness)");
     // inset fronts, a bottom tab's (inset whatever Fronts says, #247), or none: flush
     let tab = json!({"drawers": 2, "handles": "tab"});
     for params in [json!({"doors": 1, "fronts": "inset"}), tab, json!({})] {

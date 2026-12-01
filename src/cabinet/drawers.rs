@@ -16,13 +16,19 @@ pub const BOX_BEHIND: f64 = 10.0; // room behind a box on slides, which stop it 
                                   // underside this far up from their lower edge.
 pub const BOTTOM_GROOVE: f64 = 6.0;
 pub const BOTTOM_UP: f64 = 10.0;
+/// How far the runner strips stop short of the front (#261): the face of the carcass stays
+/// clean with an empty slot, and the drawer's bottom still reaches past them.
+pub const STOP: f64 = 20.0;
+/// How far the slide's edge stands from the box side's edge when the slide is at the bottom or
+/// the top of it (#279): the drawer member (35 mm) then stands level with the bottom board's
+/// underside, the groove's floor (`BOTTOM_UP`), as long as the bottom's groove does not lift
+/// the slide (see `slide_z`).
+pub const SLIDE_EDGE: f64 = 5.0;
 const HANDLE_EDGE: f64 = 40.0; // a handle at the top or bottom: from the front's edge
-pub const FALSE_BACK: f64 = 0.8; // a runner drawer's false back: its front face at this of the box depth
 
 /// A stack of drawers: a front, overlay or inset, and behind it a box that runs on slides. They
 /// are alike, or the top one is `drawer_height` and the rest share what is left, or beside
-/// doors all are `drawer_height`. Under a sink the top front is a false front, fixed and with no
-/// box, and the boxes below are half the inside depth deep, clear of the trap.
+/// doors all are `drawer_height`.
 pub fn build(cabinet: &Cabinet) {
     let Cabinet {
         kit,
@@ -45,11 +51,11 @@ pub fn build(cabinet: &Cabinet) {
         t,
         drawers,
         front_h: front_mm,
+        drawer_h,
         inset,
         reveal,
         mixed,
         drawer_z,
-        kind,
         box_t,
         box_h: heights,
         runner,
@@ -59,7 +65,6 @@ pub fn build(cabinet: &Cabinet) {
         integrated,
         ..
     } = cabinet.input;
-    let sink = kind == "sink";
     let panel =
         |part: &str, corner: [&str; 3], size: [&str; 3]| kit.panel(part, corner, size, None);
     let count = drawers as usize;
@@ -105,8 +110,21 @@ pub fn build(cabinet: &Cabinet) {
             kit.parameter("runner_play", play, "wooden runner play round the bottom"),
         ]
     });
+    // The runner's play round the bottom, on dado and strip runners.
+    let play = wood.as_ref().map(|w| w[1].clone()).unwrap_or_default();
+    // The false back's distance from the box's back (#290): a parameter while there is one.
+    // A cabinet that has it keeps it at 0 when the false back is taken away, so a later Edit
+    // reads 0 and not the old value.
+    let used = cabinet.input.false_back > 0.0;
+    let false_back = (wood.is_some() && (used || kit.has("false_back"))).then(|| {
+        kit.parameter(
+            "false_back",
+            cabinet.input.false_back,
+            "drawer false back from the box's back",
+        )
+    });
     // The box's boards (sides, front and back) and its bottom: parameters while there are boxes.
-    let [bt, bb] = match count > 1 || (count == 1 && !sink) {
+    let [bt, bb] = match count > 0 {
         true => [
             kit.parameter("drawer_thickness", box_t[0], "drawer box board thickness"),
             kit.parameter("drawer_bottom", box_t[1], "drawer box bottom thickness"),
@@ -129,31 +147,24 @@ pub fn build(cabinet: &Cabinet) {
     });
     // Undermount slides (Blum's rule): the box 42 mm narrower inside than the opening, and as
     // long as the slide.
+    // On runners (dado or strip) the box stands the play off each side (#285): on strips the
+    // box's sides are at the cabinet's sides, the strips under its bottom.
     let (box_w, gap_x) = match (&wood, under) {
-        (Some([_, play]), _) => match &strip {
-            Some([st, _]) => (
-                format!("({eiw} - 2*({st} + {play}))"),
-                format!("({st} + {play})"),
-            ),
-            None => (format!("({eiw} - 2*{play})"), play.clone()),
-        },
+        (Some([_, play]), _) => (format!("({eiw} - 2*{play})"), play.clone()),
         (_, true) => (
             format!("({eiw} - 42 mm + 2*{bt})"),
             format!("(21 mm - {bt})"),
         ),
         _ => (format!("({eiw} - 2*HW_slide_t)"), "HW_slide_t".into()),
     };
-    // ponytail: a sink base's boxes stop at half depth, before the trap; a U-cut round it
-    // for deeper boxes is left to the user.
     let label = cabinet.input.slide.1;
     // On runners (dado or strip, no stop) the box runs to the back and stops against it (#257),
     // so a push lands on the back and not on the front: from where it starts (`eback`, a reveal
     // before the carcass under an overlay front) to the back's front face.
-    let box_d = match (sink, under, &wood) {
-        (_, true, _) => label.to_string(),
-        (true, _, _) => format!("({eshelf_d}/2)"),
-        (false, _, Some(_)) => format!("({eshelf_d} + {ein} - ({eback}))"),
-        (false, _, None) => format!("({eshelf_d} - {})", mm(BOX_BEHIND)),
+    let box_d = match (under, &wood) {
+        (true, _) => label.to_string(),
+        (_, Some(_)) => format!("({eshelf_d} + {ein} - ({eback}))"),
+        (_, None) => format!("({eshelf_d} - {})", mm(BOX_BEHIND)),
     };
     // An overlay front laps the carcass by a panel; an inset one is already inside it, but
     // beside doors it clears the rail as an overlay one does.
@@ -162,6 +173,33 @@ pub fn build(cabinet: &Cabinet) {
         false => format!("({et} + {})", mm(BOX_CLEAR)),
     };
     let back_y = format!("{eback} + {box_d} - {bt}");
+    // The distance between the fronts' lower edges (#285): on strip runners the next drawer's
+    // strip is a kicker above the box below, whose sides reach up to it.
+    let pitch = format!("({front_h} + {gap_mm})");
+    // The top drawer's box reaches up to just under the top, or under the rail between the
+    // drawers and the doors when there is one above them.
+    let limit = match &cabinet.erail {
+        Some(rail) if !cabinet.input.drawers_top => rail.clone(),
+        _ => format!("({eh} - {et})"),
+    };
+    // A bottom tab's bottom reaches out under the slides to the front's edges (#284) while the
+    // lowest box side keeps their members (45 mm, at its mid-height) above it: a low front
+    // with a thick bottom keeps it as wide as the box.
+    // ponytail: the guard is a build-time number: it does not follow `Cabinet_height`,
+    // `Cabinet_thickness`, `Cabinet_plinth` nor `Cabinet_drawer_bottom`, so a cabinet made
+    // shorter, its panels or its drawer bottom made thicker, or its plinth raised after the
+    // build can leave the slide's members over the widened bottom. It is one guard for the
+    // whole stack, the lowest drawer's, so a low drawer keeps every bottom as wide as the box.
+    let lowest = match drawer_h > 0.0 {
+        true => front_mm.min(drawer_h),
+        false => front_mm,
+    };
+    let lift_mm = if inset && !mixed {
+        BOX_CLEAR
+    } else {
+        t + BOX_CLEAR
+    };
+    let wide = lowest - lift_mm - box_t[1] >= hardware::MEMBERS[0].2;
     for i in 0..count {
         let drawer = format!("Drawer {}", i + 1);
         // the front's lower edge
@@ -173,14 +211,15 @@ pub fn build(cabinet: &Cabinet) {
         let (z, front_h) = cabinet.gripped(&z, front_h, top);
         let front_h = &front_h;
         // Bottom tab (#247, inset fronts): the bottom is the drawer's lowest part, at the front's
-        // lower edge, and the front and the box stand on it; the box clears only above. A sink
-        // base's false front has no bottom to stand on: it keeps its place.
-        let tabbed = tab_p.is_some() && !(sink && i + 1 == count);
+        // lower edge, and the front and the box stand on it; the box clears only above.
+        let tabbed = tab_p.is_some();
         let box_h = match tabbed {
             true => format!("({front_h} - {lift})"),
             false => format!("({front_h} - 2*{lift})"),
         };
         let low = z.clone();
+        // The front's top edge: the side's forward section stops there (#343).
+        let front_top = format!("{low} + {front_h}");
         let (z, front_h) = match tabbed {
             true => (format!("{z} + {bb}"), format!("({front_h} - {bb})")),
             false => (z, front_h.clone()),
@@ -201,24 +240,6 @@ pub fn build(cabinet: &Cabinet) {
             ("bottom", None) => format!("{z} + {}", mm(HANDLE_EDGE)),
             _ => format!("{z} + {front_h}/2"),
         };
-        if sink && i + 1 == count {
-            cabinet.front(
-                "False front",
-                [&x0, efront, &z],
-                [&front_w, et, front_h],
-                true,
-                framed,
-            );
-            cabinet.handle("False front", &format!("{ew}/2"), &handle_z, 0);
-            cabinet.grooves("False front", [&x0, efront, &z], [&front_w, et, front_h]);
-            cabinet.grip(
-                "False front",
-                [&x0, efront, &z],
-                [&front_w, et, front_h],
-                top,
-            );
-            break;
-        }
         kit.open(&drawer);
         // Integrated (#163): no front of its own, the box's front board takes its size and place.
         let front = match integrated {
@@ -252,20 +273,27 @@ pub fn build(cabinet: &Cabinet) {
             },
         );
         // On strips the bottom goes up by as much of the strip as `BOX_CLEAR` leaves under it,
-        // so the strip stays clear of the carcass bottom, rail or drawer below; the box's top
-        // stays where it was.
-        let (z, box_h) = match &strip {
-            Some([_, sh]) => {
-                let rise = format!("max(0 mm, {sh} - {})", mm(BOX_CLEAR));
-                (format!("{z} + {rise}"), format!("({box_h} - {rise})"))
-            }
-            None => (z, box_h),
+        // so the strip stays clear of the carcass bottom, rail or drawer below.
+        let z = match &strip {
+            Some([_, sh]) => format!("{z} + max(0 mm, {sh} - {})", mm(BOX_CLEAR)),
+            None => z,
         };
         // On runners, and with a bottom tab, the bottom is under the box, and the box's boards
         // stand on it.
         let (bz, box_h) = match wood.is_some() || tabbed {
             true => (format!("{z} + {bb}"), format!("({box_h} - {bb})")),
             false => (z.clone(), box_h),
+        };
+        // On strip runners (#285) the box's sides stand close to the cabinet's sides and reach
+        // up to just under the strip above (the next drawer's strip is a kicker, so a drawer
+        // pulled out does not tip); the top drawer's reach up to just under the top, or under
+        // the rail. The front's height stays as it is.
+        let box_h = match &strip {
+            Some([_, sh]) => match i + 1 == count {
+                true => format!("({limit} - {play}) - ({bz})"),
+                false => format!("({pitch} - {sh} - {play} - {bb})"),
+            },
+            None => box_h,
         };
         // the sides, the back as high as them unless asked; the front stays full height
         let side_h = match &side_p {
@@ -401,12 +429,12 @@ pub fn build(cabinet: &Cabinet) {
             [&end_w, &bt, &back_h],
         );
         // Runner and strip drawers (#258): a false back between the sides, as high as them, its
-        // front face at `FALSE_BACK` of the box depth: a stop line that keeps the contents in the
-        // front part, as a runner drawer pulled too far tips out.
-        if wood.is_some() {
+        // back face `false_back` (#290) in front of the box's back end: a stop line that keeps
+        // the contents in the front part, as a runner drawer pulled too far tips out.
+        if let (Some(fb), true, true) = (&false_back, used, wood.is_some()) {
             panel(
                 &format!("{drawer} False back"),
-                [&inner_x, &format!("{y} + {FALSE_BACK}*{box_d}"), &bz],
+                [&inner_x, &format!("{y} + {box_d} - {fb} - {bt}"), &bz],
                 [&inner_w, &bt, &side_h],
             );
         }
@@ -463,6 +491,22 @@ pub fn build(cabinet: &Cabinet) {
                         }),
                     ));
                 }
+            }
+        }
+        // The side's raised section (up to the strip above) stays behind the front above it,
+        // or the two would overlap (#343): the front's top edge cuts the side's front top
+        // corner off, and the side's forward section (the fingers) is as tall as its own front.
+        if integrated && fingers {
+            // ponytail: the app refuses a box of no size, so the notch is never less than a
+            // thousandth of a millimetre: it takes nothing off then.
+            let over = format!("max({}, ({bz} + {side_h}) - {front_top})", mm(0.001));
+            for (side, sx) in [("Left", x.clone()), ("Right", right.clone())] {
+                kit.panel(
+                    &format!("{drawer} {side} notch"),
+                    [&sx, &side_y, &front_top],
+                    [&bt, et, &over],
+                    Some(&[format!("{} {drawer} {side}", kit.name)]),
+                );
             }
         }
         // The slide (or runner): straight out of the front, as far as its type travels.
@@ -543,10 +587,17 @@ pub fn build(cabinet: &Cabinet) {
             );
             tab(&z, efront);
             kit.close(&drawer, None, "slider", "slide", at, [0, -1, 0], travel);
-            // Its strip on each side, under the bottom from the front of the opening to the
-            // back, in the cabinet's component: `<Side> strip <n>`, a board of the cut list.
+            // Its strip on each side, under the bottom from a set-back behind the front to the
+            // back (#261), in the cabinet's component: `<Side> strip <n>`, a board of the cut
+            // list. The box's bottom still reaches in front of them.
             // ponytail: the strips' screw holes are not drilled.
             if let Some([st, sh]) = &strip {
+                // #261: the strips stop short of the front, so the face of the carcass stays
+                // clean with an empty slot; the box's bottom rides over their front ends.
+                let (stop, deep) = (
+                    format!("({ein} + {})", mm(STOP)),
+                    format!("({eshelf_d} - {})", mm(STOP)),
+                );
                 let sides = [
                     ("Side L", et.clone()),
                     ("Side R", format!("{ew} - {et} - {st}")),
@@ -554,12 +605,16 @@ pub fn build(cabinet: &Cabinet) {
                 for (side, sx) in sides {
                     let part = format!("{side} strip {}", i + 1);
                     let sz = format!("{z} - {sh}");
-                    panel(&part, [&sx, ein, &sz], [st, eshelf_d, sh]);
+                    panel(&part, [&sx, &stop, &sz], [st, &deep, sh]);
                 }
                 continue;
             }
             // Its groove in each side, from the front to the back, in the cabinet's component:
             // named `<Side> runner <n>`, which the cut list notes.
+            // ponytail: the groove runs out at the front, unlike the strips (#261): the bottom
+            // slides out of it, so a set-back there would lock the drawer in. The dado half of
+            // #261 is open: it needs another design (the drawer in from the back, or a bottom
+            // that does not run in the groove).
             let (gz, gh) = (format!("{z} - {play}"), format!("{bb} + 2*{play}"));
             let gd = format!("{ein} + {eshelf_d} + 1 mm");
             let sides = [
@@ -574,24 +629,51 @@ pub fn build(cabinet: &Cabinet) {
             continue;
         }
         match tabbed {
-            // under the box and the front, which stand on it
+            // under the box and the front, which stand on it, as wide as the front (#284): out
+            // into the slide gap under the slides (`wide`), else as wide as the box
             true => {
                 let bd = format!("{box_d} + {et}");
+                let (bx, bw) = match wide {
+                    true => (&x0, &front_w),
+                    false => (&x, &box_w),
+                };
                 panel(
                     &format!("{drawer} Bottom"),
-                    [&x, efront, &z],
-                    [&box_w, &bd, &bb],
+                    [bx, efront, &z],
+                    [bw, &bd, &bb],
                 );
                 tab(&z, efront);
             }
             false => grooved(&format!("{z} + {}", mm(BOTTOM_UP))),
         }
-        // The slides' screw holes, in the middle of the box side's height: into each box side
+        // The slides' screw holes: in the middle of the box side's height, or at its bottom or
+        // top (#279): the slide's lower edge `SLIDE_EDGE` above the box's lower edge (bottom),
+        // its upper edge that far below the side's top edge (top). Into each box side
         // from outside, `HW_setback` behind the box's front and the last whole `HW_pitch`
         // before `HW_setback` from the slide's back end; and into the carcass side beside it,
         // as far behind the front of the opening. The box's are named with the slide's
         // length, which the cut list's hardware reads.
-        let slide_z = format!("{bz} + {side_h}/2");
+        let edge = mm(SLIDE_EDGE);
+        let half = mm(hardware::MEMBERS[0].2 / 2.0); // the slide's height: its tallest member
+        let slide_z = match cabinet.input.slide_position {
+            // At the bottom, the hole is clear of the bottom groove: the groove's band in the
+            // side is from `BOTTOM_UP` to the bottom's thickness above the box's lower edge, so
+            // the hole stands a hole's diameter above the groove's top. A thick bottom's groove
+            // then lifts the slide, the edge from the box's lower edge grows with it.
+            "bottom" => format!(
+                "{bz} + max({edge} + {half}, {} + {bb} + HW_box_screw_d)",
+                mm(BOTTOM_UP)
+            ),
+            // At the top, the hole is clear of the bottom groove too: a side can be too short
+            // for the rule and the groove at once (at its minimum height, 50 mm, with a bottom
+            // of 10 mm or more), and then the slide is lifted until the hole stands a hole's
+            // diameter above the groove's top, as at the bottom.
+            "top" => format!(
+                "{bz} + max({side_h} - {edge} - {half}, {} + {bb} + HW_box_screw_d)",
+                mm(BOTTOM_UP)
+            ),
+            _ => format!("{bz} + {side_h}/2"),
+        };
         let right_x = format!("{right} + {bt}");
         let halves = [
             ("Left", &x, 1, "Side L", et.clone(), -1),

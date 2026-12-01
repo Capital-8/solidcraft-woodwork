@@ -1,10 +1,11 @@
-//! Mobile base (#101): one frame on locking casters under a group of cabinets, for a workbench
-//! that rolls. Boards on edge round the cabinets' joint footprint, a cross board under each
+//! Base (#101, #302): one frame under a group of cabinets, on locking casters (a workbench
+//! that rolls), feet or the floor, with a toe recess and kick board. Boards on edge round the cabinets' joint footprint, a cross board under each
 //! place where two cabinets meet, a block in each corner (and two in the middle of a long
 //! frame) with a caster under it. Numeric, at world coordinates, like the worktop: `lib.rs`
 //! measures the cabinets, makes the frame, and stands the cabinets on it.
 
 use crate::fittings;
+use crate::joint::{Joinery, Joint, CARCASS, INNER};
 use crate::kit::{check, mm, Kit};
 use crate::Commands;
 use serde_json::{json, Value};
@@ -59,6 +60,102 @@ pub fn plans(measure: &Value, cabinets: &[String]) -> Result<(Vec<[f64; 4]>, Vec
     Ok((plans, floors))
 }
 
+/// The way the cabinet `name` faces, a unit axis in plan (#302): away from its `Back`, from the
+/// middle of its sides. -Y (the drawing convention) when it has no back to tell.
+// ponytail: the base's set-back goes by its first cabinet; back-to-back cabinets share one front.
+pub fn front(measure: &Value, name: &str) -> [f64; 2] {
+    let middle = |part: &str| {
+        let full = format!("{name} {part}");
+        let b = (measure["bodies"].as_array().into_iter().flatten())
+            .find(|b| b["name"] == full.as_str())?;
+        let at = |end: &str, i: usize| b["bbox"][end][i].as_f64().unwrap_or(0.0);
+        Some([
+            (at("min", 0) + at("max", 0)) / 2.0,
+            (at("min", 1) + at("max", 1)) / 2.0,
+        ])
+    };
+    let (Some(l), Some(r), Some(back)) = (middle("Side L"), middle("Side R"), middle("Back"))
+    else {
+        return [0.0, -1.0];
+    };
+    let away = [(l[0] + r[0]) / 2.0 - back[0], (l[1] + r[1]) / 2.0 - back[1]];
+    match away[0].abs() > away[1].abs() {
+        true => [away[0].signum(), 0.0],
+        false => [0.0, away[1].signum()],
+    }
+}
+
+/// The kick boards' material (#302): that of the cabinet `first`'s doors, else its fronts, else
+/// its sides, from `inspect.measure`'s `measure`; only its own bodies (`select::owner`), so
+/// `Cabinet 2`'s doors are not `Cabinet`'s.
+pub fn kick_material<'a>(measure: &'a Value, first: &str) -> Option<&'a str> {
+    let own: Vec<&Value> = (measure["bodies"].as_array().into_iter().flatten())
+        .filter(|b| {
+            let name = b["name"].as_str().unwrap_or_default();
+            crate::select::owner(measure, name) == Some(first)
+        })
+        .collect();
+    [" Door", " Front", " Side L"].into_iter().find_map(|part| {
+        (own.iter())
+            .filter(|b| b["name"].as_str().is_some_and(|n| n.contains(part)))
+            .find_map(|b| b["material"].as_str().filter(|m| *m != "Default"))
+    })
+}
+
+/// How high the base lifts its cabinets, in mm: the casters' or feet's height (none for a
+/// riser) and the frame's. The same as `build`'s summary `lift`, without the cabinets.
+pub fn lift(p: &Value) -> Result<f64, String> {
+    let caster = match p["under"].as_str() {
+        Some("none") => 0.0,
+        _ => p["caster_height"].as_f64().unwrap_or(100.0),
+    };
+    let h = match timber(p)? {
+        Some((_, w)) => w,
+        None => p["frame_height"].as_f64().unwrap_or(70.0),
+    };
+    Ok(caster + h)
+}
+
+/// Whether the base keeps its cabinets' overall height (#303): `keep_height`, by default yes on
+/// feet or a riser and no on casters.
+pub fn keeps_height(p: &Value) -> bool {
+    match p["keep_height"].as_str() {
+        Some(keep) => keep == "yes",
+        None => p["under"] == "feet" || p["under"] == "none",
+    }
+}
+
+/// The thickness in mm of the worktop over `cabinet`, of `worktops` (each its name, remembered
+/// values and the cabinets it stands on), 0 with none (#303).
+pub fn worktop_on(cabinet: &str, worktops: &[(String, Value, Vec<String>)]) -> f64 {
+    (worktops.iter())
+        .find(|w| w.2.iter().any(|c| c == cabinet))
+        .map_or(0.0, |(_, p, _)| {
+            let unit = if p["units"] == "in" { 25.4 } else { 1.0 };
+            p["thickness"].as_f64().unwrap_or(38.0 / unit) * unit
+        })
+}
+
+/// A cabinet's remembered values `params` (`edit::merge`'s) made fit a base that lifts by
+/// `lift` mm (#303): with `keep` its overall height stays, so its height is lower by the lift;
+/// without (or off its base: `lift` 0), it gets its own height back. `base_lift` (mm) notes what
+/// was taken off, so a frame made again takes off the difference; a cabinet with Height from
+/// line reads the line less it (`lib.rs` `along_line`, #293). False when nothing changes.
+pub fn fitted(params: &mut Value, lift: f64, keep: bool) -> bool {
+    let was = params["base_lift"].as_f64().unwrap_or(0.0);
+    let now = if keep { lift } else { 0.0 };
+    if (was - now).abs() < 1e-6 {
+        return false;
+    }
+    // a height from a line too: the line read again overrides it, and one that cannot be read
+    // keeps this
+    let unit = if params["units"] == "in" { 25.4 } else { 1.0 };
+    let height = params["height"].as_f64().unwrap_or(0.0) + (was - now) / unit;
+    params["height"] = json!((height * 1e6).round() / 1e6);
+    params["base_lift"] = json!(now);
+    true
+}
+
 /// Whether a body is a base's caster block, `<Name> Block <n>`.
 pub fn is_block(name: &str) -> bool {
     name.rsplit_once(" Block ")
@@ -85,19 +182,28 @@ pub fn timber(p: &Value) -> Result<Option<(f64, f64)>, String> {
     Ok(Some((t, w)))
 }
 
-/// The frame's commands and summary for the cabinets' `plans`: Caster height (the frame's
-/// underside above the floor), Frame height and Thickness (its boards on edge). The summary's
-/// `lift` is how high the cabinets stand, the frame's top.
+/// The frame's commands and summary for the cabinets' `plans`: what stands under it (`under`:
+/// `casters`, the default, `feet`, or `none`: a riser on the floor, #263), Caster height (the
+/// frame's underside above the floor, for casters or feet), Frame height and Thickness (its
+/// boards on edge). The summary's `lift` is how high the cabinets stand, the frame's top.
 pub fn build(p: &Value, plans: &[[f64; 4]]) -> Result<(Commands, Value), String> {
     let mut p = p.clone();
     if p.get("name").is_none() {
         p["name"] = json!("Base");
     }
     let kit = Kit::new(&p)?;
-    let caster = kit.size(&p, "caster_height", 100.0)?;
+    let under = p["under"].as_str().unwrap_or("casters");
+    check(
+        matches!(under, "casters" | "feet" | "none"),
+        "under the frame: casters, feet or none",
+    )?;
+    let caster = match under {
+        "none" => 0.0,
+        _ => kit.size(&p, "caster_height", 100.0)?,
+    };
     // mm only (no Units field), so the dialog's bounds are these
     check(
-        (fittings::CASTER_MIN..=300.0).contains(&caster),
+        under == "none" || (fittings::CASTER_MIN..=300.0).contains(&caster),
         "caster height must be 50 to 300 mm",
     )?;
     let (t, h) = match timber(&p)? {
@@ -109,11 +215,11 @@ pub fn build(p: &Value, plans: &[[f64; 4]]) -> Result<(Commands, Value), String>
                 (30.0..=300.0).contains(&h),
                 "frame height must be 30 to 300 mm",
             )?;
-            check((3.0..=50.0).contains(&t), "thickness must be 3 to 50 mm")?;
+            check((15.0..=50.0).contains(&t), "thickness must be 15 to 50 mm")?;
             (t, h)
         }
     };
-    let [x0, y0, x1, y1] = plans.iter().fold(
+    let outer = plans.iter().fold(
         [
             f64::INFINITY,
             f64::INFINITY,
@@ -129,6 +235,44 @@ pub fn build(p: &Value, plans: &[[f64; 4]]) -> Result<(Commands, Value), String>
             ]
         },
     );
+    // The toe recess (#302): the frame stands back from the cabinets' front by `setback`, and
+    // from each end by its own set-back; a kick board (`kick` yes, `kick_thickness` thick) covers
+    // the front and each end that stands back, its face on the set-back line.
+    let kick = match p["kick"] == "yes" {
+        true => p["kick_thickness"].as_f64().unwrap_or(6.0),
+        false => 0.0,
+    };
+    check(
+        kick == 0.0 || (3.0..=25.0).contains(&kick),
+        "kick board thickness must be 3 to 25 mm",
+    )?;
+    let front = p["_front"]
+        .as_array()
+        .map(|f| [0, 1].map(|i| f[i].as_f64().unwrap_or(0.0)))
+        .unwrap_or([0.0, -1.0]);
+    // seen from the front, the left end is the front turned a quarter
+    let left = [front[1], -front[0]];
+    let mut sides = Vec::new();
+    for (name, dir, key) in [
+        ("front", front, "setback"),
+        ("left", left, "setback_left"),
+        ("right", [-left[0], -left[1]], "setback_right"),
+    ] {
+        let back = p[key].as_f64().unwrap_or(0.0);
+        check(
+            (0.0..=300.0).contains(&back),
+            &format!("{key}: 0 to 300 mm"),
+        )?;
+        // the front gets a kick board with any set-back, an end only when it stands back
+        sides.push((
+            name,
+            dir,
+            back,
+            kick > 0.0 && (name == "front" || back > 0.0),
+        ));
+    }
+    let (frame, kicks) = recess(outer, &sides, kick);
+    let [x0, y0, x1, y1] = frame;
     let (w, d) = (x1 - x0, y1 - y0);
     check(
         w.min(d) >= 2.0 * (t + BLOCK),
@@ -139,7 +283,9 @@ pub fn build(p: &Value, plans: &[[f64; 4]]) -> Result<(Commands, Value), String>
     let (lo, hi) = ([x0, y0][long], [x1, y1][long]);
     let (slo, shi) = ([x0, y0][1 - long], [x1, y1][1 - long]);
     // A box given along the long way and the short way, as a board of the frame.
+    let made: std::cell::RefCell<Vec<Board>> = Default::default();
     let board = |part: &str, a: f64, b: f64, la: f64, lb: f64| {
+        made.borrow_mut().push((part.to_string(), [a, b, la, lb]));
         let (corner, size) = match long {
             0 => ([a, b], [la, lb]),
             _ => ([b, a], [lb, la]),
@@ -201,39 +347,237 @@ pub fn build(p: &Value, plans: &[[f64; 4]]) -> Result<(Commands, Value), String>
     }
     let mut across = [&joints[..], &extra[..]].concat();
     across.sort_by(f64::total_cmp);
-    for j in inside(1 - long, slo, shi) {
-        let edged = plans
-            .iter()
-            .filter(|p| (p[1 - long] - j).abs() < 1.0 || (p[3 - long] - j).abs() < 1.0);
-        let stops: Vec<f64> = across.iter().map(|c| c - t / 2.0).collect();
-        for (a, b) in pieces(
-            edged.map(|p| (p[long], p[long + 2])),
-            lo + t,
-            hi - t,
-            &stops,
-            t,
-        ) {
+    // Boards along the frame: at each joint across it under the cabinets with that edge, and
+    // under a cabinet wider across than the spacing that straddles it (#296); and where the
+    // boards along are still more than the spacing apart, more by `stiffeners`, under such wide
+    // cabinets only. Each in pieces between the boards across, clear of the caster blocks.
+    // The caster blocks' places along the frame, at both its sides (none on a riser).
+    let at = match under {
+        "none" => vec![],
+        _ => casters(lo + t, hi - t - BLOCK, &across, t)?,
+    };
+    let lines = inside(1 - long, slo, shi);
+    let wide = |p: &&[f64; 4], j: f64| {
+        p[3 - long] - p[1 - long] > spacing && p[1 - long] < j - 1.0 && p[3 - long] > j + 1.0
+    };
+    let more = stiffeners(slo + t / 2.0, shi - t / 2.0, &lines, spacing);
+    let mut along: Vec<(f64, bool)> = lines
+        .iter()
+        .map(|&j| (j, true))
+        .chain(more.into_iter().map(|s| (s, false)))
+        .collect();
+    along.sort_by(|a, b| a.0.total_cmp(&b.0));
+    for (j, joint) in along {
+        let under = plans.iter().filter(|p| {
+            let edged = (p[1 - long] - j).abs() < 1.0 || (p[3 - long] - j).abs() < 1.0;
+            (joint && edged) || wide(p, j)
+        });
+        // cut at the boards across, and at the blocks where it would run into them
+        let mut cuts: Vec<(f64, f64)> = across.iter().map(|c| (c - t / 2.0, c + t / 2.0)).collect();
+        if j - t / 2.0 < slo + t + BLOCK || j + t / 2.0 > shi - t - BLOCK {
+            cuts.extend(at.iter().map(|&a| (a, a + BLOCK)));
+        }
+        for (a, b) in pieces(under.map(|p| (p[long], p[long + 2])), lo + t, hi - t, &cuts) {
             n += 1;
             board(&format!("Frame cross {n}"), a, j - t / 2.0, b - a, t);
         }
     }
     // Blocks in the corners, and on a long frame pairs spaced evenly between them (#228), each
-    // with a caster under its middle.
+    // with a caster or a foot under its middle; a riser on the floor has neither.
     let mut n = 0;
-    for a in casters(lo + t, hi - t - BLOCK, &across, t)? {
+    for a in at {
         for b in [slo + t, shi - t - BLOCK] {
             n += 1;
             let part = format!("Block {n}");
             board(&part, a, b, BLOCK, BLOCK);
             let (ca, cb) = (a + BLOCK / 2.0, b + BLOCK / 2.0);
             let (x, y) = if long == 0 { (ca, cb) } else { (cb, ca) };
-            fittings::caster(&kit, n, &mm(x), &mm(y), &mm(caster), &mm(h), &part);
+            match under {
+                "feet" => fittings::leg(&kit, n, kit.at(&mm(x), &mm(y), &mm(0.0)), &mm(caster)),
+                _ => fittings::caster(&kit, n, &mm(x), &mm(y), &mm(caster), &mm(h), &part),
+            }
         }
     }
-    let (commands, mut summary) = kit.finish(vec![], [w, caster + h, d]);
+    // The kick boards down to the floor, but over casters only the frame's height: it rolls.
+    let z0 = if under == "casters" { caster } else { 0.0 };
+    for (part, b) in &kicks {
+        let at = [mm(b[0]), mm(b[1]), mm(z0)];
+        let size = [mm(b[2] - b[0]), mm(b[3] - b[1]), mm(caster + h - z0)];
+        kit.panel(
+            part,
+            [&at[0], &at[1], &at[2]],
+            [&size[0], &size[1], &size[2]],
+            None,
+        );
+    }
+    // The frame's joints (#292): each board end butting into another board's face, and each
+    // caster block to the boards beside it, by the cabinet joinery, numerically.
+    // Pocket screws (#365), from the frame's inside so its outside shows no screw; a caster
+    // block (90 thick, not the frame's thickness) by `INNER`, dowels, where a pocket's entry
+    // would fall inside the block.
+    let mut jp =
+        json!({"joints": "pocket", "joints_inner": "dowels", "joint_edge": (h / 4.0).min(50.0)});
+    for key in ["_existing", "fastener_models"] {
+        jp[key] = p[key].clone();
+    }
+    let joinery = Joinery::new(&kit, &jp, (t, &mm(t)), true, false)?;
+    let to = |a: f64, b: f64| match long {
+        0 => [mm(a), mm(b), mm(caster)],
+        _ => [mm(b), mm(a), mm(caster)],
+    };
+    let dir = |l: i32, s: i32| match long {
+        0 => [l, s, 0],
+        _ => [s, l, 0],
+    };
+    for (face, end, [a, b], [l, s], [ol, os]) in frame_joints(&made.borrow(), t, [lo, slo, hi, shi])
+    {
+        let scope = if end.contains("Block ") {
+            INNER
+        } else {
+            CARCASS
+        };
+        joinery.joint(
+            scope,
+            &Joint {
+                face,
+                end,
+                at: to(a, b),
+                into: dir(l, s),
+                out: dir(ol, os),
+                along: [0, 0, 1],
+                run: mm(h),
+                single: false,
+                between: false,
+            },
+        );
+    }
+    let cuts = joinery.finish();
+    let (commands, mut summary) = kit.finish(cuts, [w, caster + h, d]);
+    summary["kicks"] = json!(kicks.iter().map(|k| &k.0).collect::<Vec<_>>());
     summary["lift"] = json!(caster + h);
-    summary["casters"] = json!(n);
+    summary[if under == "feet" { "feet" } else { "casters" }] = json!(n);
     Ok((commands, summary))
+}
+
+/// The frame's plan box and the kick boards' (`Kick front`, `Kick left`, `Kick right`) from the
+/// cabinets' joint plan box `outer` (#302). Each of `sides` is its name (`front`, `left`,
+/// `right`), the way out of it (a unit axis), its set-back, and whether a kick board `kick` thick
+/// covers it: the frame stands back by the set-back and the kick board's thickness; the front's
+/// kick board runs past the ends' boards, an end's from the front's back face to the frame's back.
+pub fn recess(
+    outer: [f64; 4],
+    sides: &[(&str, [f64; 2], f64, bool)],
+    kick: f64,
+) -> ([f64; 4], Vec<(String, [f64; 4])>) {
+    let index = |dir: [f64; 2]| {
+        let i = usize::from(dir[0].abs() < 0.5);
+        (i, dir[i] < 0.0)
+    };
+    let (mut line, mut frame) = (outer, outer);
+    for &(_, dir, back, covered) in sides {
+        let (i, low) = index(dir);
+        let k = if covered { kick } else { 0.0 };
+        match low {
+            true => (line[i], frame[i]) = (outer[i] + back, outer[i] + back + k),
+            false => (line[i + 2], frame[i + 2]) = (outer[i + 2] - back, outer[i + 2] - back - k),
+        }
+    }
+    let mut kicks = Vec::new();
+    for &(name, dir, _, _) in sides.iter().filter(|s| s.3) {
+        let (i, low) = index(dir);
+        let j = 1 - i;
+        let along = if name == "front" { line } else { frame };
+        let mut b = [0.0; 4];
+        (b[i], b[i + 2]) = match low {
+            true => (line[i], frame[i]),
+            false => (frame[i + 2], line[i + 2]),
+        };
+        (b[j], b[j + 2]) = (along[j], along[j + 2]);
+        kicks.push((format!("Kick {name}"), b));
+    }
+    (frame, kicks)
+}
+
+/// A frame board as `build` lays it: its part name and `[a, b, la, lb]`, where it starts along
+/// the frame's long way and its short way, and its lengths those ways.
+type Board = (String, [f64; 4]);
+
+/// A frame joint as `frame_joints` gives it: the face board, the end board, the place, the way
+/// into the end board and the way to its pocket face.
+type FrameJoint = (String, String, [f64; 2], [i32; 2], [i32; 2]);
+
+/// The frame's joints (#292) among its `boards` (`t` thick, round `[lo, slo, hi, shi]`): the
+/// face board, the end board, where the end meets the face (along the long way and the short
+/// way, in the end board's middle), the way into the end board, and the way across it to its
+/// face towards the frame's middle (#365), where its pockets go: towards the middle along the
+/// frame for a joint across it (one exactly in the middle towards the low end), across the frame
+/// for one along it, so no pocket is on the frame's outside. Each board across (the ends,
+/// the cross boards, the stiffeners) into the front and the back; each board along (not the
+/// front or back) into the boards across at its ends, a free end none; each caster block into
+/// the board in front or behind it and the board across beside it.
+pub fn frame_joints(boards: &[Board], t: f64, [lo, slo, hi, shi]: [f64; 4]) -> Vec<FrameJoint> {
+    let near = |a: f64, b: f64| (a - b).abs() < 0.5;
+    let front_back = |part: &str| part == "Frame front" || part == "Frame back";
+    let block = |part: &str| part.contains("Block ");
+    let across: Vec<&Board> = (boards.iter())
+        .filter(|(p, s)| !front_back(p) && !block(p) && near(s[2], t) && s[3] > t + 0.5)
+        .collect();
+    // the board across with a face at `a` along, reaching the short place `b`
+    let across_at = |a: f64, b: f64| {
+        (across.iter())
+            .find(|(_, s)| {
+                (near(s[0] + s[2], a) || near(s[0], a)) && s[1] - 0.5 <= b && b <= s[1] + s[3] + 0.5
+            })
+            .map(|(p, _)| p.clone())
+    };
+    let mut out = Vec::new();
+    let mut push = |face: String, end: &String, at: [f64; 2], into: [i32; 2]| {
+        let inward = |x: f64, mid: f64| if x < mid { 1 } else { -1 };
+        let side = match into[0] {
+            0 => [inward(at[0], (lo + hi) / 2.0), 0],
+            _ => [0, inward(at[1], (slo + shi) / 2.0)],
+        };
+        out.push((face, end.clone(), at, into, side));
+    };
+    for (part, [a, b, la, lb]) in boards {
+        if front_back(part) {
+            continue;
+        }
+        if block(part) {
+            let (mid_a, mid_b) = (a + la / 2.0, b + lb / 2.0);
+            if near(*b, slo + t) {
+                push("Frame front".into(), part, [mid_a, *b], [0, 1]);
+            } else if near(b + lb, shi - t) {
+                push("Frame back".into(), part, [mid_a, b + lb], [0, -1]);
+            }
+            // each side on its own: a block can stand between two boards across
+            if let Some(face) = across_at(*a, mid_b) {
+                push(face, part, [*a, mid_b], [1, 0]);
+            }
+            if let Some(face) = across_at(a + la, mid_b) {
+                push(face, part, [a + la, mid_b], [-1, 0]);
+            }
+        } else if near(*la, t) {
+            // across: into the front and the back
+            let mid = a + t / 2.0;
+            if near(*b, slo + t) {
+                push("Frame front".into(), part, [mid, *b], [0, 1]);
+            }
+            if near(b + lb, shi - t) {
+                push("Frame back".into(), part, [mid, b + lb], [0, -1]);
+            }
+        } else if near(*lb, t) {
+            // along: into the boards across at its ends
+            let mid = b + t / 2.0;
+            if let Some(face) = across_at(*a, mid).filter(|_| *a > lo) {
+                push(face, part, [*a, mid], [1, 0]);
+            }
+            if let Some(face) = across_at(a + la, mid).filter(|_| a + la < hi) {
+                push(face, part, [a + la, mid], [-1, 0]);
+            }
+        }
+    }
+    out
 }
 
 /// The middles of the stiffeners between the frame's end boards' middles `first` and `last`:
@@ -292,30 +636,30 @@ pub fn casters(first: f64, last: f64, across: &[f64], t: f64) -> Result<Vec<f64>
     }
 }
 
-/// The stretches `(from, to)` a cross board covers: the union of `spans`, within `lo..hi`, less a
-/// board `t` thick starting at each of `stops`. Stretches shorter than 1 mm are dropped.
+/// The stretches `(from, to)` a cross board covers: the union of `spans`, within `lo..hi`, less
+/// each of `cuts` (the boards across, the caster blocks it would meet). Stretches shorter than
+/// 1 mm are dropped.
 fn pieces(
     spans: impl Iterator<Item = (f64, f64)>,
     lo: f64,
     hi: f64,
-    stops: &[f64],
-    t: f64,
+    cuts: &[(f64, f64)],
 ) -> Vec<(f64, f64)> {
-    let mut cuts: Vec<(f64, f64)> = spans
+    let mut spans: Vec<(f64, f64)> = spans
         .map(|(a, b)| (a.max(lo), b.min(hi)))
         .filter(|(a, b)| b > a)
         .collect();
-    cuts.sort_by(|x, y| x.0.total_cmp(&y.0));
+    spans.sort_by(|x, y| x.0.total_cmp(&y.0));
     let mut out: Vec<(f64, f64)> = Vec::new();
-    for (a, b) in cuts {
+    for (a, b) in spans {
         match out.last_mut() {
             Some(last) if a <= last.1 + 1.0 => last.1 = last.1.max(b),
             _ => out.push((a, b)),
         }
     }
-    for &s in stops {
+    for &(c0, c1) in cuts {
         out = (out.into_iter())
-            .flat_map(|(a, b)| [(a, b.min(s)), (a.max(s + t), b)])
+            .flat_map(|(a, b)| [(a, b.min(c0)), (a.max(c1), b)])
             .filter(|(a, b)| b - a >= 1.0)
             .collect();
     }
@@ -487,7 +831,7 @@ pub fn file(name: &str) -> String {
 }
 
 /// Which of the bases whose files are `files` (each `base/<prefix>.json`) the body `body` is a
-/// board, block or caster of: the base's prefix followed by exactly one of the names `build`
+/// board, block, caster or foot of: the base's prefix followed by exactly one of the names `build`
 /// gives (`Frame front`, `Frame cross 2`, `Block 3`, ...), so a cabinet called `Bench Frame` is
 /// not taken for base `Bench`. None for any other body.
 pub fn owner<'a>(body: &str, files: &[&'a str]) -> Option<&'a str> {
@@ -497,10 +841,25 @@ pub fn owner<'a>(body: &str, files: &[&'a str]) -> Option<&'a str> {
             rest.strip_prefix(head)
                 .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
         };
-        ["_Frame_front", "_Frame_back", "_Frame_left", "_Frame_right"].contains(&rest)
-            || ["_Frame_cross_", "_Frame_stiffener_", "_Block_", "_Caster_"]
-                .iter()
-                .any(|head| numbered(head))
+        [
+            "_Frame_front",
+            "_Frame_back",
+            "_Frame_left",
+            "_Frame_right",
+            "_Kick_front",
+            "_Kick_left",
+            "_Kick_right",
+        ]
+        .contains(&rest)
+            || [
+                "_Frame_cross_",
+                "_Frame_stiffener_",
+                "_Block_",
+                "_Caster_",
+                "_Leg_",
+            ]
+            .iter()
+            .any(|head| numbered(head))
     };
     (files.iter())
         .filter_map(|f| f.strip_prefix("base/")?.strip_suffix(".json"))
@@ -508,7 +867,7 @@ pub fn owner<'a>(body: &str, files: &[&'a str]) -> Option<&'a str> {
         .max_by_key(|base| base.len())
 }
 
-/// The Mobile base dialog's values for an existing base, from its file `kept` (the values it was
+/// The Base dialog's values for an existing base, from its file `kept` (the values it was
 /// made with): each field's default, and a hint on Name that it is that base being edited.
 pub fn fields(kept: &Value) -> Value {
     let mut reply = json!({});

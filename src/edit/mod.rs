@@ -11,7 +11,8 @@ pub const KEY: &str = "io.github.tomasdjo.woodwork";
 /// The sizes that are design parameters: on an edit they are read from the design, where the
 /// user may have changed them, not from what was remembered.
 /// `wall_rail` is here so that `Kit` knows the cabinet has it (see `cabinet::build`).
-const SIZES: [&str; 34] = [
+/// The finger width is read as its mode: 0 is as wide as the boards are thick (#333).
+const SIZES: [&str; 35] = [
     "width",
     "height",
     "depth",
@@ -31,6 +32,7 @@ const SIZES: [&str; 34] = [
     "runner_play",
     "strip_thickness",
     "strip_height",
+    "false_back",
     "cleat_height",
     "cleat_thickness",
     "wall_rail",
@@ -57,7 +59,7 @@ const SIZES: [&str; 34] = [
 /// Edit has only what is per cabinet; what is design-wide (joinery, hardware, thickness,
 /// reveal, the plinth's height and set-back) is Woodwork settings' and Apply settings'.
 const BOX_ONLY: [&str; 11] = [
-    "kind",
+    "top",
     "sizing",
     "drawer_width",
     "drawer_depth",
@@ -93,14 +95,13 @@ const CABINETS: [&str; 15] = [
 /// its own fields).
 /// Size by and the drawer inside sizes are both's: Edit shows a drawer-sized cabinet by them,
 /// and Width and Depth show or hide by Size by in either mode.
-pub const NEW_ONLY: [&str; 9] = [
+pub const NEW_ONLY: [&str; 8] = [
     "corner",
     "boards",
     "units",
     "thickness",
     "reveal",
     "material",
-    "place",
     "match",
     "name",
 ];
@@ -130,9 +131,11 @@ pub fn hidden(values: &Value, design: &Value) -> Value {
     let all = design["params"].as_array().into_iter().flatten();
     let corner = all.into_iter().any(|p| p["name"] == id.as_str());
     let hide: &[&str] = if corner { &BOX_ONLY } else { &CORNER_ONLY };
-    let reply: Map<String, Value> = (hide.iter())
+    let mut reply: Map<String, Value> = (hide.iter())
         .map(|key| (key.to_string(), json!({"visible": false})))
         .collect();
+    // Place is shown in Edit now: Auto keeps the cabinet where it is
+    reply.insert("place".into(), json!({"default": "auto"}));
     Value::Object(reply)
 }
 
@@ -154,7 +157,7 @@ pub fn shown(entry: &str, params: &Value) -> Map<String, Value> {
         "plinth_type",
         "wall_mount",
         "back",
-        "kind",
+        "top",
         "shape",
         "sizing",
         "shelf_support",
@@ -183,7 +186,31 @@ pub fn shown(entry: &str, params: &Value) -> Map<String, Value> {
     shown.insert("labels".into(), json!(if labels { "yes" } else { "no" }));
     let plinth = params["plinth"].as_f64().unwrap_or(0.0) > 0.0;
     shown.insert("plinth".into(), json!(if plinth { "yes" } else { "no" }));
+    // Place Along a line: its line fields, so Edit starts at them
+    if crate::along(params) {
+        for key in crate::LINE_FIELDS.iter().filter(|k| !params[**k].is_null()) {
+            shown.insert(key.to_string(), params[*key].clone());
+        }
+    }
     shown
+}
+
+/// Whether the dialog's line pick `a` is the remembered one `b` (a pick sent back as it was
+/// shown): the same but for the place it remembers on its body (`box`), and where it was
+/// clicked when only one of them says (a fresh click on the same edge number, after the body
+/// renumbered its edges, has another point).
+pub fn same_pick(a: &Value, b: &Value) -> bool {
+    let (mut a, mut b) = (a[0].clone(), b[0].clone());
+    let both = a.get("point").is_some() && b.get("point").is_some();
+    for pick in [&mut a, &mut b] {
+        if let Some(all) = pick.as_object_mut() {
+            all.remove("box");
+            if !both {
+                all.remove("point");
+            }
+        }
+    }
+    a == b
 }
 
 /// The name of the file in our data that keeps what Edit shows for the cabinet `name`.
@@ -275,6 +302,23 @@ pub fn fields(entry: &str, shown: &Map<String, Value>, sizes: &Map<String, Value
         };
         reply.insert(key.to_string(), patch);
     }
+    // Place is shown in Edit: Auto keeps the cabinet where it is. Along a line, it says so and
+    // its line fields start at the cabinet's.
+    reply.insert("place".into(), json!({"default": "auto"}));
+    if shown
+        .get("line")
+        .is_some_and(|l| l.as_array().is_some_and(|l| !l.is_empty()))
+    {
+        reply.insert("place".into(), json!({"default": "line"}));
+        // the two pick fields have no default of their own: none picked is `[]`
+        for key in crate::LINE_FIELDS {
+            let default = shown.get(key).cloned();
+            let none = key.ends_with("_line").then(|| json!([]));
+            if let Some(default) = default.or(none) {
+                reply.insert(key.to_string(), json!({ "default": default }));
+            }
+        }
+    }
     Value::Object(reply)
 }
 
@@ -282,7 +326,7 @@ pub fn fields(entry: &str, shown: &Map<String, Value>, sizes: &Map<String, Value
 /// dialogs' defaults): every field the hook shows needs a value, as a run requires them all.
 fn assumed(key: &str) -> Option<Value> {
     Some(match key {
-        "kind" => json!("standard"),
+        "top" => json!("full"),
         "shape" => json!("L-shaped"),
         "door_hinge" | "drawers_at" => json!(if key == "door_hinge" { "left" } else { "top" }),
         "corner_doors" | "handles" | "wall_mount" => json!("none"),
@@ -347,6 +391,17 @@ pub fn same(a: &Value, b: &Value) -> bool {
     }
 }
 
+/// Whether two sizes are the same to what the Edit dialog shows: it rounds them to 1e-4 of
+/// the cabinet's unit, so an inch design's height comes back a little different from the
+/// design's (#332). Its own tolerance, not `same`'s: that one is for values, and a size the
+/// user left as it is comes back rounded.
+fn same_size(a: &Value, b: &Value) -> bool {
+    match (a.as_f64(), b.as_f64()) {
+        (Some(x), Some(y)) => (x - y).abs() < 1e-4,
+        _ => same(a, b),
+    }
+}
+
 /// The values in which merged `params` differ from `base` (`merge` with no changes): an Edit
 /// that changes none is not built again.
 pub fn changed(params: &Value, base: &Value) -> Vec<String> {
@@ -356,7 +411,7 @@ pub fn changed(params: &Value, base: &Value) -> Vec<String> {
     let mut keys: Vec<&String> = p
         .keys()
         .chain(b.keys())
-        .filter(|k| *k != "_existing")
+        .filter(|k| *k != "_existing" && *k != "_run")
         .collect();
     keys.sort();
     keys.dedup();
@@ -380,6 +435,7 @@ pub fn remember(entry: &str, params: &Value, name: &str) -> Value {
         "selection",
         "_match",
         "_existing",
+        "_run",
         "mode",
         "_line",
     ] {
@@ -412,6 +468,10 @@ pub fn merge(
     };
     let prefix = kit::prefix(params["name"].as_str().unwrap_or_default());
     let mut existing = Map::new();
+    let mut run = Map::new();
+    // the height the design has, and the expression it has it by
+    let mut designed = Value::Null;
+    let mut expression = None;
     for key in SIZES {
         let id = format!("{prefix}_{key}");
         let all = design["params"].as_array().into_iter().flatten();
@@ -419,8 +479,26 @@ pub fn merge(
         if let Some(mm) = found.and_then(|p| p["value"].as_f64()) {
             // the reveal is a mm field whatever the cabinet's unit
             let scale = if key == "reveal" { 1.0 } else { scale };
+            // The finger width of 0 is "as wide as the boards are thick": the parameter is
+            // then the thickness, not a width of its own (#333). Its expression says which
+            // it is: the auto and a width of the same size are different choices.
+            // ponytail: the mode is read from the expression's text: a parameter written by
+            // hand that means the thickness in another way is classified as a fixed width,
+            // though it keeps its own expression and follows the thickness as that says
+            let mm = match key {
+                "finger_width"
+                    if found.is_some_and(|p| p["expression"] == format!("{prefix}_thickness")) =>
+                {
+                    0.0
+                }
+                _ => mm,
+            };
             params.insert(key.into(), json!((mm / scale * 1e6).round() / 1e6));
             existing.insert(key.into(), json!(mm));
+        }
+        if key == "height" {
+            designed = params.get("height").cloned().unwrap_or_default();
+            expression = found.and_then(|p| p["expression"].as_str());
         }
     }
     // The fastener counts only tell `Kit` that the cabinet has them (`joint::COUNTS`).
@@ -466,6 +544,10 @@ pub fn merge(
                 only(&["corner"], "corner cabinet")?;
                 (key.as_str(), value.clone())
             }
+            k if crate::LINE_FIELDS.contains(&k) => {
+                only(&cabinets, "cabinet")?;
+                (k, value.clone())
+            }
             "shape" | "corner_doors" => {
                 only(&["corner"], "corner cabinet")?;
                 if value == "box" {
@@ -500,7 +582,27 @@ pub fn merge(
         };
         params.insert("joints".into(), json!(joints));
     }
+    // The run's shared parameter the height follows (#137, #332): the design's expression names
+    // it, so a cabinet of a run keeps following it when a base lowers the height. Not when the
+    // height was given another value (Edit): that cabinet leaves the run, as it does today.
+    // ponytail: the run's owner leaves the run when a base lowers its height: its parameter is
+    // the line's expression, so the group's parameter drives the matched members only.
+    if let Some(expression) = expression {
+        let lift = params
+            .get("base_lift")
+            .and_then(Value::as_f64)
+            .unwrap_or(0.0);
+        let height = params.get("height").cloned().unwrap_or_default();
+        if same_size(&height, &designed) {
+            if let Some(group) = kit::group(expression, design, lift) {
+                run.insert("height".into(), json!(group));
+            }
+        }
+    }
     params.insert("_existing".into(), Value::Object(existing));
+    if !run.is_empty() {
+        params.insert("_run".into(), Value::Object(run));
+    }
     Ok((entry.into(), Value::Object(params)))
 }
 

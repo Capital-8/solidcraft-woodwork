@@ -1,6 +1,4 @@
 """Drawing: a sheet per cabinet in the drawing Woodwork, with views, sizes, boards and its title."""
-from pathlib import Path
-
 from helpers import *
 
 
@@ -69,9 +67,6 @@ def test_drawing_of_one_cabinet(approval):
     assert all(board in parts for board in boards), (boards, parts)
     assert "720 x 554 x 18" in notes["L x W x T"], notes  # the sides, in front of the back
     assert replies[-1]["views"] and all(v["status"] == "drawn" for v in replies[-1]["views"])
-    shots = Path(r"C:\Workspace\Privat\woodwork-night\shots")
-    if shots.is_dir():
-        shutil.copy(ROOT / "dist" / "drawing.png", shots / "shop-drawings-cabinet.png")
 
 
 def test_drawing_of_every_cabinet_twice(approval):
@@ -117,10 +112,10 @@ def test_drawing_in_mm_in_an_inch_design(approval):
 
 
 def test_drawing_of_appliance_cabinets(approval):
-    # A tall cabinet and a sink base right of it: a sheet for each cabinet.
+    # A tall cabinet and one on rails right of it: a sheet for each cabinet.
     saved = ROOT / "dist" / "drawing-kinds.sc"
     results = cli([plugin(approval, "cabinet", {"name": "O", "height": 2100, "doors": 1}),
-                   select("O Side R"), plugin(approval, "cabinet", {"name": "S", "kind": "sink", "doors": 2, "place": "auto"}),
+                   select("O Side R"), plugin(approval, "cabinet", {"name": "S", "top": "rails", "doors": 2, "place": "auto"}),
                    plugin(approval, "drawing", {"scope": "all"})], "--save", str(saved))
     assert results[3]["result"]["sheets"] == ["O", "S"], results[3]
     drawing, _ = read(saved)

@@ -17,6 +17,15 @@ def move(name, x, y=0):
     return {"command": "occurrence.move", "params": {"occurrence": f"{name}:1", "translate": [x, y, 0]}}
 
 
+def reopen(approval, body, **changes):
+    """Worktop opened on a piece, as the dialog does: its hook fills the fields from the worktop's
+    file; `changes` are the fields the user changes."""
+    from build import PKG
+    pick_field = [{"type": "face", "body": body, "index": 0}]
+    return {"command": "plugin.run", "params": {"path": str(PKG), "approval": approval, "entry": "worktop",
+            "params": {"selection": pick_field, **changes}}}
+
+
 def worktops(results):
     """The components named Worktop in a component.list reply."""
     return [c for c in results["components"] if c["name"] == "Worktop"]
@@ -31,7 +40,7 @@ def test_a_straight_run_with_a_gap_made_again(approval):
                    # B moved on: Worktop run again with the same name replaces it
                    move("B", 200), pick("A Top", "B Top"), plugin(approval, "worktop"), MEASURE, LIST,
                    # with only the worktop picked: over the cabinets it remembers
-                   pick("Worktop"), plugin(approval, "worktop"), LIST])
+                   pick("Worktop"), reopen(approval, "Worktop"), LIST])
     made, measure = results[5]["result"], results[6]
     assert made["bodies"] == ["Worktop"] and made["cabinets"] == ["A", "B"], made
     # over the gap, the back on the wall, 40 past the carcass fronts, on the tops
@@ -46,6 +55,142 @@ def test_a_straight_run_with_a_gap_made_again(approval):
     assert len(worktops(results[12])) == 1, worktops(results[12])
     assert results[14]["result"]["cabinets"] == ["A", "B"], results[14]
     assert len(worktops(results[15])) == 1, worktops(results[15])
+
+
+def test_a_back_overhang(approval):
+    # A on the origin, its back at y = 280: the top runs 50 past it, as on a free-standing bench
+    results = cli([plugin(approval, "cabinet", {"name": "A"}), pick("A Top"),
+                   plugin(approval, "worktop", {"back_overhang": 50}), MEASURE])
+    assert boxes(results[3])["Worktop"] == [-300, -320, 720, 300, 330, 758], boxes(results[3])["Worktop"]
+
+
+def turned(name, matrix):
+    return [unground(name), {"command": "occurrence.move", "params": {"occurrence": f"{name}:1", "to_matrix": matrix}}]
+
+
+def mobile_bench(approval):
+    """A and the lower saw cabinet S facing the front (-Y), C behind them back to back (y = 280),
+    and E across their right end facing +X: x -300 to 1460, y -280 to 840."""
+    return [plugin(approval, "cabinet", {"name": "A"}),
+            plugin(approval, "cabinet", {"name": "S", "height": 600}), unground("S"), move("S", 600),
+            plugin(approval, "cabinet", {"name": "C", "width": 1200}),
+            *turned("C", [-1, 0, 0, 300, 0, -1, 0, 560, 0, 0, 1, 0]),
+            plugin(approval, "cabinet", {"name": "E", "width": 1120}),
+            *turned("E", [0, -1, 0, 1180, 1, 0, 0, 280, 0, 0, 1, 0]),
+            pick("A Top", "S Top", "C Top", "E Top")]
+
+
+def test_an_island_over_a_mobile_bench(approval):
+    results = cli([*mobile_bench(approval), plugin(approval, "worktop", {"layout": "island", "back_overhang": 40}),
+                   MEASURE, pick("Worktop 1"), reopen(approval, "Worktop 1"), MEASURE, LIST,
+                   # in deeper stock it is one piece
+                   pick("A Top", "S Top", "C Top", "E Top"),
+                   plugin(approval, "worktop", {"layout": "island", "back_overhang": 40, "stock_depth": 1200}), MEASURE])
+    made = results[11]["result"]
+    assert made["layout"] == "island" and made["not_under_top"] == ["S"], made
+    # the rectangle round them all, 40 past the front and the back, on the highest top, in two
+    # pieces of 610 mm stock meeting on the back-to-back line
+    box = boxes(results[12])
+    assert box["Worktop 1"] == [-300, -320, 720, 1460, 280, 758], box["Worktop 1"]
+    assert box["Worktop 2"] == [-300, 280, 720, 1460, 880, 758], box["Worktop 2"]
+    # run again from a piece: as it was
+    assert results[14]["result"]["replaced"] == ["Worktop"], results[14]
+    assert boxes(results[15])["Worktop 2"] == [-300, 280, 720, 1460, 880, 758], boxes(results[15])["Worktop 2"]
+    assert len(worktops(results[16])) == 1, worktops(results[16])
+    box = boxes(results[-1])
+    assert box["Worktop"] == [-300, -320, 720, 1460, 880, 758] and "Worktop 1" not in box, box
+
+
+def test_an_island_in_an_inch_design(approval):
+    # In an inch design the island top's pieces are the same as in mm: every size and position
+    # it sends the app carries its unit, so an inch design reads it as mm (#323).
+    results = cli([{"command": "document.units", "params": {"units": "in"}},
+                   *mobile_bench(approval),
+                   plugin(approval, "worktop", {"layout": "island", "back_overhang": 40 / 25.4, "units": "in"}),
+                   MEASURE])
+    box = boxes(results[-1])
+    # the rectangle round them all, 40 past the back and 1.5 in (38.1 mm) past the front, in
+    # two pieces of 610 mm stock meeting on the back-to-back line
+    assert box["Worktop 1"] == [-300, -318.1, 720, 1460, 280, 758], box["Worktop 1"]
+    assert box["Worktop 2"] == [-300, 280, 720, 1460, 880, 758], box["Worktop 2"]
+
+
+def test_a_plywood_island_made_again_by_name_takes_the_trim_now(approval):
+    # 1200 deep fits a 1220 sheet less 10 mm trim each side; with 50 mm trim it no longer does
+    results = cli([*mobile_bench(approval),
+                   plugin(approval, "worktop", {"layout": "island", "back_overhang": 40, "material": "Birch plywood"}),
+                   setting(approval, {"trim": 50}), {"command": "select.clear", "params": {}},
+                   plugin(approval, "worktop", {"name": "Worktop"}), MEASURE])
+    assert results[11]["result"]["bodies"] == ["Worktop"], results[11]["result"]
+    made = results[-2]["result"]
+    assert made["bodies"] == ["Worktop 1", "Worktop 2"], made
+    assert "Worktop 2" in boxes(results[-1]), boxes(results[-1])
+
+
+def test_an_island_in_the_cut_list(approval):
+    island = {"layout": "island", "back_overhang": 40}
+    results = cli([*mobile_bench(approval), plugin(approval, "worktop", {**island, "material": "Birch plywood"}),
+                   plugin(approval, "cutlist"),
+                   pick("A Top", "S Top", "C Top", "E Top"), plugin(approval, "worktop", island),
+                   plugin(approval, "cutlist")])
+    # in plywood: one piece, as it fits a sheet less its trim, laid out like a board
+    ply = results[12]["result"]
+    laid = [p["part"] for layout in ply["layouts"] for p in layout["parts"]]
+    assert "Worktop" in laid and ply["worktops"] == [] and ply["worktop_stock"] == [], (laid, ply["worktops"])
+    # in oak stock: two 1760 mm pieces, two 3000 mm lengths to buy
+    oak = results[-1]["result"]
+    assert [w["part"] for w in oak["worktops"]] == ["Worktop 1", "Worktop 2"], oak["worktops"]
+    assert oak["worktop_stock"] == [{"material": "Oak", "thickness_mm": 38, "length_mm": 3000, "count": 2}], oak["worktop_stock"]
+
+
+def test_worktop_stock_counts_a_wing_and_takes_the_setting(approval):
+    # 1800 + a 1300 wing do not fit one 3000 mm length; in 3600 mm stock they do
+    results = cli([plugin(approval, "cabinet", {"name": "A", "width": 1800}), pick("A Top"),
+                   plugin(approval, "worktop", {"wing": "right", "wing_length": 1300}),
+                   plugin(approval, "cutlist"),
+                   setting(approval, {"worktop_stock_length": 3600}), plugin(approval, "cutlist")])
+    assert results[3]["result"]["worktop_stock"][0]["count"] == 2, results[3]["result"]["worktop_stock"]
+    longer = results[-1]["result"]["worktop_stock"][0]
+    assert (longer["length_mm"], longer["count"]) == (3600, 1), longer
+
+
+def test_a_table_saw_in_the_low_cabinet_of_an_island(approval):
+    # S (600 high) under the 758 mm surface: a saw 300 high on a shelf in it, its top cut too;
+    # then one 158 high standing on S's own top. The opening clears the back-to-back joint.
+    saw = {"layout": "island", "back_overhang": 40, "tool": "benchtop", "tool_x": 900, "tool_y": 300,
+           "tool_width": 400, "tool_depth": 300}
+    results = cli([*mobile_bench(approval), plugin(approval, "worktop", {**saw, "tool_height": 300}), MEASURE,
+                   pick("A Top", "S Top", "C Top", "E Top"),
+                   plugin(approval, "worktop", {**saw, "tool_height": 158, "dog_holes": "zone", "zone_x": 1300,
+                                                "zone_y": 100, "zone_length": 400, "zone_width": 1000}), MEASURE])
+    made, measure = results[11]["result"], results[12]
+    assert made["tool"]["cabinet"] == "S" and made["tool"]["cut"]["targets"] == ["S Top"], made["tool"]
+    box = boxes(measure)
+    # the shelf between S's sides, its top 458 up
+    assert box["Worktop Tool shelf"][5] == 458, box["Worktop Tool shelf"]
+    assert box["Worktop Tool shelf"][0] == 318 and box["Worktop Tool shelf"][3] == 882, box["Worktop Tool shelf"]
+    # the opening through the front piece only, the joint still on the back-to-back line
+    opening = 406 * 306 * 38
+    assert abs(volume(measure, "Worktop 1") - (1760 * 600 * 38 - opening)) < 10, volume(measure, "Worktop 1")
+    assert volume(measure, "Worktop 2") == 1760 * 600 * 38, volume(measure, "Worktop 2")
+    # on S's top: no shelf, and the dog holes in both pieces on one grid
+    made, box = results[-2]["result"], boxes(results[-1])
+    assert made["tool"]["bodies"] == [] and "Worktop Tool shelf" not in box, made["tool"]
+    holes = cylinders(results[-1], "Worktop 1") + cylinders(results[-1], "Worktop 2")
+    assert made["dog_holes"] == holes and holes > 0, (made["dog_holes"], holes)
+
+
+def test_a_tool_in_the_cabinet_turned_across_an_island(approval):
+    # E faces +X (x 900 to 1460, y -280 to 840): its shelf runs from its back's front face (x 918) to its front
+    # and between its sides (y -262 to 822); the battens lie along X, against those sides
+    tool = {"layout": "island", "back_overhang": 40, "tool": "benchtop", "tool_x": 1450, "tool_y": 600,
+            "tool_width": 300, "tool_depth": 400, "tool_height": 300, "stock_depth": 1200}
+    results = cli([*mobile_bench(approval), plugin(approval, "worktop", tool), MEASURE])
+    made, box = results[11]["result"], boxes(results[12])
+    assert made["tool"]["cabinet"] == "E" and made["tool"]["cut"]["targets"] == ["E Top"], made["tool"]
+    assert box["Worktop Tool shelf"][:2] == [918, -262] and box["Worktop Tool shelf"][3:5] == [1460, 822], box["Worktop Tool shelf"]
+    left, right = box["Worktop Tool batten L"], box["Worktop Tool batten R"]
+    assert left[4] - left[1] == 18 and right[4] - right[1] == 18 and left[3] - left[0] == 542, (left, right)
 
 
 def corner_kitchen(approval):
@@ -113,7 +258,7 @@ def test_a_bench_top_with_dog_holes_and_a_rebated_cut_out(approval):
                    plugin(approval, "worktop", {"name": "Bench top", "material": "Birch plywood", **zone, **cutout}),
                    MEASURE, plugin(approval, "cutlist"),
                    # run again from its piece with the dialog's defaults: kept as it was
-                   pick("Bench top"), plugin(approval, "worktop"), MEASURE, LIST], "--save", str(saved))
+                   pick("Bench top"), reopen(approval, "Bench top"), MEASURE, LIST], "--save", str(saved))
     made, measure = results[2]["result"], results[3]
     # 9 by 4 holes in the zone, on the 96 mm grid: one cylinder and its pattern
     assert made["dog_holes"] == 36 and cylinders(measure, "Bench top") == 36, (made, cylinders(measure, "Bench top"))
@@ -140,7 +285,7 @@ def test_a_tool_station_flush_with_the_top(approval):
     results = cli([plugin(approval, "cabinet", {"name": "S", "width": 900, "depth": 650, "shelves": 0}),
                    unground("S"), move("S", 1000), pick("S Top"), plugin(approval, "worktop", tool), MEASURE, plugin(approval, "cutlist"),
                    # run again from its piece with the dialog's defaults: made as it was, tool and all
-                   pick("Worktop"), plugin(approval, "worktop"), MEASURE,
+                   pick("Worktop"), reopen(approval, "Worktop"), MEASURE,
                    # the cabinet as it was made, for its top's volume
                    plugin(approval, "cabinet", {"name": "T", "width": 900, "depth": 650, "shelves": 0}), MEASURE],
                   "--save", str(saved))
@@ -247,3 +392,35 @@ def test_side_wing_on_two_legs(approval):
                                        plugin(approval, "worktop", {"wing": "right", "wing_length": 4})])), encoding="utf-8")
     done = subprocess.run([CLI, "run", str(script), "--quiet"], capture_output=True, text=True)
     assert done.returncode and "wing length must be at least 70 mm" in done.stderr, done.stderr
+
+
+def test_a_picked_piece_opens_the_worktop_with_its_values(approval):
+    # The dialog hook starts the fields at the worktop's (the back overhang too): a run with
+    # only the piece picked and the left overhang changed keeps the rest.
+    raw = reopen(approval, "Worktop", left_overhang=30)
+    results = cli([plugin(approval, "cabinet", {"name": "A"}), pick("A Top"),
+                   plugin(approval, "worktop", {"back_overhang": 50, "left_overhang": 10}), MEASURE,
+                   pick(), raw, MEASURE, LIST])
+    assert boxes(results[3])["Worktop"] == [-310, -320, 720, 300, 330, 758], boxes(results[3])["Worktop"]
+    assert results[5]["result"]["replaced"] == ["Worktop"], results[5]
+    assert boxes(results[6])["Worktop"] == [-330, -320, 720, 300, 330, 758], boxes(results[6])["Worktop"]
+    assert len(worktops(results[7])) == 1
+
+
+def test_a_picked_base_board_means_the_cabinets_on_that_base(approval):
+    results = cli([plugin(approval, "cabinet", {"name": "A"}), pick("A Side L"),
+                   plugin(approval, "base", {"name": "Bench"}), pick("Bench Frame front"),
+                   plugin(approval, "worktop"), MEASURE])
+    assert results[4]["result"]["cabinets"] == ["A"], results[4]
+    assert "Worktop" in boxes(results[5])
+
+
+def test_two_worktops_may_not_share_their_saved_values(approval):
+    # `Bench top` and `Bench-top` have the same file name prefix: the second would take over the first's values
+    steps = [plugin(approval, "cabinet", {"name": "A"}), select("A Side R"), plugin(approval, "cabinet", {"name": "B", "place": "right"}),
+             pick("A Top"), plugin(approval, "worktop", {"name": "Bench top"}),
+             pick("B Top"), plugin(approval, "worktop", {"name": "Bench-top"})]
+    script = ROOT / "dist" / "refused-shared-name.json"
+    script.write_text(json.dumps(flat(steps)), encoding="utf-8")
+    done = subprocess.run([CLI, "run", str(script), "--quiet"], capture_output=True, text=True)
+    assert done.returncode and "would share its saved values with `Bench top`" in done.stderr, done.stderr

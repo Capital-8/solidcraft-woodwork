@@ -113,7 +113,7 @@ fn a_straight_run_with_a_gap_is_one_piece() {
     let (commands, summary) = build(&p, &names(&["B", "A"]), &m).unwrap();
     // spanning the gap, the back on the wall, 40 past the carcass front, on top
     let top = named(&commands, "Worktop");
-    assert_eq!(top["corner"], json!([-10.0, -600.0, 720.0]));
+    assert_eq!(top["corner"], json!(["-10 mm", "-600 mm", "720 mm"]));
     assert_eq!(
         [&top["length"], &top["width"], &top["height"]],
         [&json!("1830 mm"), &json!("600 mm"), &json!("38 mm")]
@@ -137,22 +137,103 @@ fn inches() {
 }
 
 #[test]
+fn every_size_and_position_carries_its_unit() {
+    // Every length sent to the app carries its unit: a bare number is read in the design's unit,
+    // so an inch design would read it as inches (#323).
+    let m = measure(vec![base("A", 0.0, 600.0, 720.0)]);
+    let (commands, _) = build(&json!({}), &names(&["A"]), &m).unwrap();
+    let top = named(&commands, "Worktop");
+    assert_eq!(top["corner"], json!(["0 mm", "-600 mm", "720 mm"]));
+    // the cut-out's box too
+    let p = json!({"cutout": "plain", "cutout_length": 300, "cutout_x": 300});
+    let (commands, _) = build(&p, &names(&["A"]), &m).unwrap();
+    let cut = named(&commands, "Worktop cut-out");
+    assert_eq!(cut["corner"], json!(["150 mm", "-500 mm", "720 mm"]));
+    // a mitred piece's outline
+    let (commands, _) = build(
+        &json!({"joint": "mitre"}),
+        &names(&["K", "A", "B", "C"]),
+        &kitchen(),
+    )
+    .unwrap();
+    let sketch =
+        commands.iter().find(|c| c.0 == "sketch.create").unwrap().1["plane"]["origin"].clone();
+    assert_eq!(sketch, json!(["0 mm", "0 mm", "720 mm"]));
+    let points = commands.iter().find(|c| c.0 == "sketch.line").unwrap().1["points"].clone();
+    assert_eq!(
+        points,
+        json!([
+            ["0 mm", "0 mm"],
+            ["2800 mm", "0 mm"],
+            ["2800 mm", "-600 mm"],
+            ["600 mm", "-600 mm"]
+        ])
+    );
+}
+
+#[test]
 fn an_l_with_a_butt_joint() {
     let p = json!({"left_overhang": 10, "right_overhang": 20});
     let (commands, summary) = build(&p, &names(&["A", "B", "C", "K"]), &kitchen()).unwrap();
     // the back run is longer: it passes through to the left wall, and is piece 1
     let one = named(&commands, "Worktop 1");
-    assert_eq!(one["corner"], json!([0.0, -600.0, 720.0]));
+    assert_eq!(one["corner"], json!(["0 mm", "-600 mm", "720 mm"]));
     assert_eq!(one["length"], "2820 mm");
     // the left run stops at its front edge, and overhangs at its free end, its left
     let two = named(&commands, "Worktop 2");
-    assert_eq!(two["corner"], json!([0.0, -1610.0, 720.0]));
+    assert_eq!(two["corner"], json!(["0 mm", "-1610 mm", "720 mm"]));
     assert_eq!(
         [&two["length"], &two["width"]],
         [&json!("600 mm"), &json!("1010 mm")]
     );
     assert_eq!(summary["bodies"], json!(["Worktop 1", "Worktop 2"]));
     assert_eq!(summary["joint"], "butt");
+}
+
+#[test]
+fn a_back_overhang_moves_the_back_edge_past_the_wall() {
+    let m = measure(vec![base("A", 0.0, 600.0, 720.0)]);
+    let p = json!({"back_overhang": 50});
+    let (commands, summary) = build(&p, &names(&["A"]), &m).unwrap();
+    let top = named(&commands, "Worktop");
+    assert_eq!(top["corner"], json!(["0 mm", "-600 mm", "720 mm"]));
+    assert_eq!(top["width"], "650 mm");
+    assert_eq!(summary["pieces"][0]["depth"], 650.0);
+    // an L: both runs past their walls, the corner still closed
+    let (pieces, _) = plan(
+        &kitchen(),
+        &names(&["A", "C", "K"]),
+        "butt",
+        [40.0, 0.0, 0.0, 50.0],
+    )
+    .unwrap();
+    assert_eq!(
+        pieces[0].outline(),
+        [
+            [-50.0, 50.0],
+            [1600.0, 50.0],
+            [1600.0, -600.0],
+            [-50.0, -600.0]
+        ]
+    );
+    assert_eq!(
+        pieces[1].outline(),
+        [
+            [-50.0, -1600.0],
+            [-50.0, -600.0],
+            [600.0, -600.0],
+            [600.0, -1600.0]
+        ]
+    );
+    let (pieces, _) = plan(
+        &kitchen(),
+        &names(&["A", "C", "K"]),
+        "mitre",
+        [40.0, 0.0, 0.0, 50.0],
+    )
+    .unwrap();
+    assert_eq!(pieces[0].outline()[0], [-50.0, 50.0]);
+    assert_eq!(pieces[1].outline()[1], [-50.0, 50.0]);
 }
 
 #[test]
@@ -167,12 +248,17 @@ fn an_l_with_a_mitre() {
     assert_eq!(
         lines,
         [
-            &json!([[0.0, 0.0], [2800.0, 0.0], [2800.0, -600.0], [600.0, -600.0]]),
             &json!([
-                [0.0, -1600.0],
-                [0.0, 0.0],
-                [600.0, -600.0],
-                [600.0, -1600.0]
+                ["0 mm", "0 mm"],
+                ["2800 mm", "0 mm"],
+                ["2800 mm", "-600 mm"],
+                ["600 mm", "-600 mm"]
+            ]),
+            &json!([
+                ["0 mm", "-1600 mm"],
+                ["0 mm", "0 mm"],
+                ["600 mm", "-600 mm"],
+                ["600 mm", "-1600 mm"]
             ])
         ]
     );
@@ -204,7 +290,7 @@ fn a_mitre_between_unequal_depths() {
     }
     let m = measure(vec![base("A", 0.0, 1000.0, 720.0), c]);
     let p = json!({"joint": "mitre"});
-    let (pieces, _) = plan(&m, &names(&["A", "C"]), "mitre", [40.0, 0.0, 0.0]).unwrap();
+    let (pieces, _) = plan(&m, &names(&["A", "C"]), "mitre", [40.0, 0.0, 0.0, 0.0]).unwrap();
     assert_eq!(pieces[0].outline()[3], [440.0, -600.0]);
     assert_eq!(pieces[1].outline()[2], [440.0, -600.0]);
     assert!(build(&p, &names(&["A", "C"]), &m).is_ok());
@@ -214,7 +300,7 @@ fn a_mitre_between_unequal_depths() {
 fn a_diagonal_corner_cabinet_gets_the_same_square_l() {
     // its return's end is 460 deep: that leg is as deep as its end panel
     let m = measure(vec![corner("K", 900.0, 460.0)]);
-    let (pieces, top) = plan(&m, &names(&["K"]), "butt", [40.0, 0.0, 0.0]).unwrap();
+    let (pieces, top) = plan(&m, &names(&["K"]), "butt", [40.0, 0.0, 0.0, 0.0]).unwrap();
     assert_eq!(top, 720.0);
     assert_eq!(
         pieces[0].outline(),
@@ -248,7 +334,7 @@ fn a_u() {
         base("A", 1000.0, 1000.0, 720.0),
         right,
     ]);
-    let (pieces, _) = plan(&m, &names(&["K", "A", "R"]), "butt", [40.0, 0.0, 0.0]).unwrap();
+    let (pieces, _) = plan(&m, &names(&["K", "A", "R"]), "butt", [40.0, 0.0, 0.0, 0.0]).unwrap();
     assert_eq!(pieces.len(), 3);
     assert_eq!(pieces[0].outline()[0], [0.0, 0.0]);
     assert_eq!(pieces[0].outline()[1], [3000.0, 0.0]);
@@ -337,7 +423,7 @@ fn dog_holes_all_over_the_first_piece() {
     let (commands, summary) = build(&p, &names(&["A"]), &m).unwrap();
     // 9 along, 5 across (600 deep: room for 460 between the margins), the first at the front left
     let hole = named(&commands, "Worktop dog hole");
-    assert_eq!(hole["base"], json!([116.0, -492.0, 720.0]));
+    assert_eq!(hole["base"], json!(["116 mm", "-492 mm", "720 mm"]));
     assert_eq!(
         [&hole["diameter"], &hole["operation"]],
         [&json!("20 mm"), &json!("cut")]
@@ -365,7 +451,7 @@ fn dog_holes_in_a_zone() {
     // two holes along, one row: a pattern one way only
     assert_eq!(
         named(&commands, "Worktop dog hole")["base"],
-        json!([152.0, -490.0, 720.0])
+        json!(["152 mm", "-490 mm", "720 mm"])
     );
     let pattern = named(&commands, "Worktop dog holes");
     assert_eq!(pattern["count1"], 2);
@@ -383,13 +469,13 @@ fn a_rebated_cut_out() {
     let p = json!({"cutout": "rebated", "cutout_length": 300, "cutout_width": 200, "cutout_x": 500, "cutout_y": 300, "rebate_width": 10, "rebate_depth": 8});
     let (commands, _) = build(&p, &names(&["A"]), &m).unwrap();
     let rebate = named(&commands, "Worktop rebate");
-    assert_eq!(rebate["corner"], json!([340.0, -410.0, 750.0]));
+    assert_eq!(rebate["corner"], json!(["340 mm", "-410 mm", "750 mm"]));
     assert_eq!(
         [&rebate["length"], &rebate["width"], &rebate["height"]],
         [&json!("320 mm"), &json!("220 mm"), &json!("8 mm")]
     );
     let opening = named(&commands, "Worktop cut-out");
-    assert_eq!(opening["corner"], json!([350.0, -400.0, 720.0]));
+    assert_eq!(opening["corner"], json!(["350 mm", "-400 mm", "720 mm"]));
     assert_eq!(
         [&opening["length"], &opening["height"]],
         [&json!("300 mm"), &json!("38 mm")]
@@ -458,7 +544,7 @@ fn a_benchtop_tool_on_a_shelf_in_the_cabinet_below() {
     // the opening: 646 x 546 through the top, its middle 600 in and 320 from the front edge,
     // behind the door
     let opening = named(&commands, "Worktop tool opening");
-    assert_eq!(opening["corner"], json!([277.0, -553.0, 720.0]));
+    assert_eq!(opening["corner"], json!(["277 mm", "-553 mm", "720 mm"]));
     assert_eq!(
         [&opening["length"], &opening["width"], &opening["height"]],
         [&json!("646 mm"), &json!("546 mm"), &json!("38 mm")]
@@ -467,7 +553,7 @@ fn a_benchtop_tool_on_a_shelf_in_the_cabinet_below() {
     // the shelf between the sides' inner faces, from the back to the sides' front, its top
     // 300 under the top surface (758)
     let shelf = named(&commands, "Worktop Tool shelf");
-    assert_eq!(shelf["corner"], json!([18.0, -560.0, 440.0]));
+    assert_eq!(shelf["corner"], json!(["18 mm", "-560 mm", "440 mm"]));
     assert_eq!(
         [&shelf["length"], &shelf["width"], &shelf["height"]],
         [&json!("964 mm"), &json!("554 mm"), &json!("18 mm")]
@@ -476,8 +562,8 @@ fn a_benchtop_tool_on_a_shelf_in_the_cabinet_below() {
     // a batten under it against each side
     let l = named(&commands, "Worktop Tool batten L");
     let r = named(&commands, "Worktop Tool batten R");
-    assert_eq!(l["corner"], json!([18.0, -560.0, 400.0]));
-    assert_eq!(r["corner"], json!([964.0, -560.0, 400.0]));
+    assert_eq!(l["corner"], json!(["18 mm", "-560 mm", "400 mm"]));
+    assert_eq!(r["corner"], json!(["964 mm", "-560 mm", "400 mm"]));
     assert_eq!(
         [&r["length"], &r["width"], &r["height"]],
         [&json!("18 mm"), &json!("554 mm"), &json!("40 mm")]
@@ -519,21 +605,14 @@ fn a_side_wing_carries_the_top_on_past_an_end_on_two_legs() {
     let (commands, summary) = build(&p, &names(&["A"]), &m).unwrap();
     let top = named(&commands, "Worktop");
     let wing = named(&commands, "Worktop Wing");
-    let y = top["corner"][1].as_f64().unwrap();
-    assert_eq!(
-        wing["corner"],
-        json!(["1000 mm", format!("{y} mm"), "720 mm"])
-    );
+    assert_eq!(wing["corner"], json!(["1000 mm", "-600 mm", "720 mm"]));
     assert_eq!(
         [&wing["length"], &wing["width"], &wing["height"]],
         [&json!("600 mm"), &top["width"], &top["height"]]
     );
     // two 40 mm legs, 30 in from the free end and the edges, from the floor to its underside
     let leg = named(&commands, "Worktop Wing Leg 1");
-    assert_eq!(
-        leg["corner"],
-        json!(["1530 mm", format!("{} mm", y + 30.0), "0 mm"])
-    );
+    assert_eq!(leg["corner"], json!(["1530 mm", "-570 mm", "0 mm"]));
     assert_eq!(
         [&leg["length"], &leg["height"]],
         [&json!("40 mm"), &json!("720 mm")]
@@ -594,8 +673,7 @@ fn a_fold_down_wing_hangs_on_a_hinge_at_the_ends_lower_edge() {
     assert_eq!(hinge.1["a"], "Worktop:1");
     assert_eq!(hinge.1["b"], "Worktop Wing:1");
     let point = &hinge.1["at"]["point"];
-    let y = named(&commands, "Worktop")["corner"][1].as_f64().unwrap();
-    assert_eq!(point, &json!([1000.0, y, 720.0]));
+    assert_eq!(point, &json!([1000.0, -600.0, 720.0]));
     assert_eq!(hinge.1["at"]["z"], json!([0, 1, 0]));
     assert!(commands.iter().any(|c| c.0 == "joint.limits"
         && c.1["joint"] == "Worktop Wing hinge"
@@ -810,4 +888,382 @@ fn the_tools_opening_must_stop_at_the_cabinets_back() {
     assert!(build(&tool(json!({"tool_y": 321})), &names(&["A"]), &m).is_ok());
     let why = refused(tool(json!({"tool_y": 322})), &["A"], &m);
     assert_eq!(why, "the tool's opening reaches over the cabinet's back");
+}
+
+/// A box cabinet over the plan box x0, y0, x1, y1 facing `front` (a unit axis), `height` high:
+/// its sides on the left and right as seen from the front, its back opposite the front.
+fn facing(name: &str, plan: [f64; 4], front: V, height: f64) -> Vec<Value> {
+    let [x0, y0, x1, y1] = plan;
+    // the edge of the plan box towards a direction, `t` thick
+    let slab = |d: V, t: f64| -> ([f64; 3], [f64; 3]) {
+        let (mut lo, mut hi) = ([x0, y0, 0.0], [x1, y1, height]);
+        match d {
+            [x, _] if x > 0.5 => lo[0] = x1 - t,
+            [x, _] if x < -0.5 => hi[0] = x0 + t,
+            [_, y] if y > 0.5 => lo[1] = y1 - t,
+            _ => hi[1] = y0 + t,
+        }
+        (lo, hi)
+    };
+    let left = [front[1], -front[0]];
+    let parts = [
+        ("Side L", left, 18.0),
+        ("Side R", left.map(|v| -v), 18.0),
+        ("Back", front.map(|v| -v), 6.0),
+    ];
+    parts
+        .iter()
+        .map(|&(part, d, t)| {
+            let (lo, hi) = slab(d, t);
+            body(&format!("{name} {part}"), lo, hi)
+        })
+        .collect()
+}
+
+/// The mobile bench: A and the lower saw cabinet S facing -Y, C behind them facing +Y, back to
+/// back on y = 0, and E across their right end facing +X.
+fn bench() -> Value {
+    measure(vec![
+        facing("A", [0.0, -560.0, 600.0, 0.0], [0.0, -1.0], 720.0),
+        facing("S", [600.0, -560.0, 1200.0, 0.0], [0.0, -1.0], 600.0),
+        vec![body("S Top", [618.0, -560.0, 582.0], [1182.0, -6.0, 600.0])],
+        facing("C", [0.0, 0.0, 1200.0, 560.0], [0.0, 1.0], 720.0),
+        facing("E", [1200.0, -560.0, 1760.0, 560.0], [1.0, 0.0], 720.0),
+    ])
+}
+
+#[test]
+fn an_island_is_one_top_over_back_to_back_runs_and_a_turned_end() {
+    let m = bench();
+    // runs refuse it, and point at the island
+    let err = refused(json!({}), &["A", "S", "C", "E"], &m);
+    assert!(err.contains("Layout: Island or bench"), "{err}");
+    let err = refused(json!({}), &["A", "C", "E"], &m);
+    assert!(err.contains("do not meet in a corner"), "{err}");
+    assert!(err.contains("Layout: Island or bench"), "{err}");
+    // deep enough stock for one piece
+    let p =
+        json!({"layout": "island", "back_overhang": 40, "left_overhang": 20, "stock_depth": 1200});
+    let (commands, summary) = build(&p, &names(&["A", "S", "C", "E"]), &m).unwrap();
+    let top = named(&commands, "Worktop");
+    // the rectangle round them all, 40 past the front and the back, on the highest top
+    assert_eq!(top["corner"], json!(["-20 mm", "-600 mm", "720 mm"]));
+    assert_eq!(
+        [&top["length"], &top["width"]],
+        [&json!("1780 mm"), &json!("1200 mm")]
+    );
+    assert_eq!(summary["layout"], "island");
+    assert_eq!(summary["not_under_top"], json!(["S"]));
+    assert!(summary.get("uncovered").is_none(), "{summary}");
+}
+
+#[test]
+fn an_islands_front_is_the_way_the_first_cabinet_faces() {
+    let piece = island(&bench(), &names(&["C", "A"]), [40.0, 0.0, 0.0, 0.0])
+        .unwrap()
+        .piece;
+    // C faces +Y: its left is +X, so the piece runs from x = 1200 to 0, front edge at y = 600
+    assert_eq!(
+        piece.outline(),
+        [
+            [1200.0, -560.0],
+            [0.0, -560.0],
+            [0.0, 600.0],
+            [1200.0, 600.0]
+        ]
+    );
+    let piece = island(&bench(), &names(&["E"]), [0.0; 4]).unwrap().piece;
+    assert_eq!(piece.length(), 1120.0);
+    assert_eq!(piece.depth, 560.0);
+}
+
+#[test]
+fn an_island_over_scattered_cabinets_is_refused() {
+    let m = measure(vec![
+        base("A", 0.0, 600.0, 720.0),
+        facing("F", [2000.0, -2560.0, 2600.0, -2000.0], [0.0, -1.0], 720.0),
+    ]);
+    let err = refused(json!({"layout": "island"}), &["A", "F"], &m);
+    assert!(err.contains("less than half"), "{err}");
+    // a gap is bridged and said
+    let m = measure(vec![
+        base("A", 0.0, 600.0, 720.0),
+        base("B", 1000.0, 600.0, 720.0),
+    ]);
+    let (_, summary) = build(&json!({"layout": "island"}), &names(&["A", "B"]), &m).unwrap();
+    assert_eq!(summary["uncovered"], 0.25);
+}
+
+#[test]
+fn an_l_corner_cabinet_covers_only_its_legs() {
+    // 1000 x 1000 with 560-deep legs: 440 x 440 of its box is open
+    let found = island(
+        &measure(vec![corner("K", 1000.0, 560.0)]),
+        &names(&["K"]),
+        [0.0; 4],
+    )
+    .unwrap();
+    assert_eq!(found.uncovered, round(440.0 * 440.0 / 1e6));
+}
+
+#[test]
+fn a_split_island_is_jointed_on_the_back_to_back_line() {
+    // 1200 deep in 610 mm oak stock: the joint on the line where A and S meet C, at y = 0
+    let p = json!({"layout": "island", "back_overhang": 40});
+    let (commands, summary) = build(&p, &names(&["A", "S", "C", "E"]), &bench()).unwrap();
+    let (one, two) = (named(&commands, "Worktop 1"), named(&commands, "Worktop 2"));
+    assert_eq!(one["corner"], json!(["0 mm", "-600 mm", "720 mm"]));
+    assert_eq!(two["corner"], json!(["0 mm", "0 mm", "720 mm"]));
+    for piece in [one, two] {
+        assert_eq!(
+            [&piece["length"], &piece["width"]],
+            [&json!("1760 mm"), &json!("600 mm")]
+        );
+    }
+    assert_eq!(summary["bodies"], json!(["Worktop 1", "Worktop 2"]));
+    // in plywood it fits one sheet less its trim
+    let p = json!({"layout": "island", "back_overhang": 40, "material": "Birch plywood", "_sheet": [2420, 1200]});
+    let (_, summary) = build(&p, &names(&["A", "S", "C", "E"]), &bench()).unwrap();
+    assert_eq!(summary["bodies"], json!(["Worktop"]));
+    // a long top in short stock: cut on cabinet edges along it too, front strips first
+    let p = json!({"layout": "island", "back_overhang": 40, "stock_length": 1300});
+    let (_, summary) = build(&p, &names(&["A", "S", "C", "E"]), &bench()).unwrap();
+    let lengths: Vec<&Value> = (summary["pieces"].as_array().unwrap().iter())
+        .map(|p| &p["length"])
+        .collect();
+    assert_eq!(
+        lengths,
+        [&json!(1200.0), &json!(560.0), &json!(1200.0), &json!(560.0)]
+    );
+}
+
+#[test]
+fn joints_prefer_cabinet_edges_and_keep_clear_of_openings() {
+    // the furthest edge within reach
+    assert_eq!(
+        joints(0.0, 1200.0, 610.0, &[40.0, 600.0, 1160.0], &[]),
+        Ok(vec![600.0])
+    );
+    // no edge: at the stock's length, and on from there
+    assert_eq!(
+        joints(0.0, 2500.0, 1000.0, &[], &[]),
+        Ok(vec![1000.0, 2000.0])
+    );
+    // pulled back out of an opening
+    assert_eq!(
+        joints(0.0, 1500.0, 1000.0, &[], &[(900.0, 1100.0)]),
+        Ok(vec![900.0])
+    );
+    // an edge under the opening is skipped for one before it
+    assert_eq!(
+        joints(0.0, 1500.0, 1000.0, &[500.0, 950.0], &[(900.0, 1100.0)]),
+        Ok(vec![500.0])
+    );
+    // an opening wider than the stock reaches from the start: no way through
+    let err = joints(0.0, 1500.0, 600.0, &[], &[(-10.0, 700.0)]).unwrap_err();
+    assert!(err.contains("move it"), "{err}");
+    // split into pieces with the openings kept clear by 50 mm
+    let whole = island(
+        &bench(),
+        &names(&["A", "S", "C", "E"]),
+        [40.0, 0.0, 0.0, 40.0],
+    )
+    .unwrap();
+    let pieces = split(
+        &whole.piece,
+        &whole.edges,
+        [3000.0, 610.0],
+        &[[100.0, 560.0, 400.0, 700.0]],
+    )
+    .unwrap();
+    // the back-to-back line (600) is under the opening (510 to 750 with its clearance), the
+    // carcass front (40) too near: cut where the clearance starts
+    assert_eq!(pieces[0].depth, 510.0);
+}
+
+/// The bench's island in oak, with more fields.
+fn bench_top(more: Value) -> Result<(Commands, Value), String> {
+    let mut p = json!({"layout": "island", "back_overhang": 40});
+    for (k, v) in more.as_object().unwrap() {
+        p[k] = v.clone();
+    }
+    build(&p, &names(&["A", "S", "C", "E"]), &bench())
+}
+
+#[test]
+fn a_cut_out_on_a_split_island_goes_through_every_piece_and_moves_the_joint() {
+    // over the back-to-back line (y 600 on the top): the joint moves in front of it
+    let (commands, summary) = bench_top(json!({
+        "cutout": "plain", "cutout_x": 300, "cutout_y": 600, "cutout_length": 300, "cutout_width": 200
+    }))
+    .unwrap();
+    let depths: Vec<&Value> = (summary["pieces"].as_array().unwrap().iter())
+        .map(|p| &p["depth"])
+        .collect();
+    assert_eq!(depths, [&json!(450.0), &json!(610.0), &json!(140.0)]);
+    let cut = named(&commands, "Worktop cut-out");
+    assert_eq!(
+        cut["targets"],
+        json!(["Worktop 1", "Worktop 2", "Worktop 3"])
+    );
+    assert_eq!(cut["corner"], json!(["150 mm", "-100 mm", "720 mm"]));
+}
+
+#[test]
+fn dog_holes_on_a_split_island_are_one_grid_clear_of_the_joint() {
+    let (commands, summary) = bench_top(json!({"dog_holes": "all"})).unwrap();
+    let one = named(&commands, "Worktop 1 dog hole");
+    let two = named(&commands, "Worktop 2 dog hole");
+    assert_eq!(one["targets"], json!(["Worktop 1"]));
+    assert_eq!(two["targets"], json!(["Worktop 2"]));
+    // the same columns
+    assert_eq!(one["base"][0], two["base"][0]);
+    let rows = |n: &str| named(&commands, n)["count2"].as_u64().unwrap();
+    let cols = named(&commands, "Worktop 1 dog holes")["count1"]
+        .as_u64()
+        .unwrap();
+    // 12 rows on the whole top's grid; the 70 mm either side of the joint at y = 0 take none
+    let (y1, y2) = (
+        one["base"][1]
+            .as_str()
+            .unwrap()
+            .trim_end_matches(" mm")
+            .parse::<f64>()
+            .unwrap(),
+        two["base"][1]
+            .as_str()
+            .unwrap()
+            .trim_end_matches(" mm")
+            .parse::<f64>()
+            .unwrap(),
+    );
+    assert!(
+        y1 + (rows("Worktop 1 dog holes") - 1) as f64 * 96.0 <= -70.0,
+        "{y1}"
+    );
+    assert!(y2 >= 70.0, "{y2}");
+    assert_eq!(
+        summary["dog_holes"],
+        json!(cols * (rows("Worktop 1 dog holes") + rows("Worktop 2 dog holes")))
+    );
+}
+
+#[test]
+fn a_tool_in_a_cabinet_turned_across_the_island() {
+    // E faces +X, x 1200 to 1760, y -560 to 560: on the top (from x 0, y -600) its inside is
+    // x 1206 (its back) to 1760, y 58 to 1142 between its sides; the battens stand along the top's length
+    let more = json!({"tool": "benchtop", "tool_x": 1450, "tool_y": 600, "tool_width": 300,
+                      "tool_depth": 400, "stock_depth": 1200});
+    let (commands, summary) = bench_top(more).unwrap();
+    assert_eq!(summary["tool"]["cabinet"], "E");
+    let shelf = named(&commands, "Worktop Tool shelf");
+    assert_eq!(shelf["corner"][0], "1206 mm");
+    assert_eq!(
+        [&shelf["length"], &shelf["width"]],
+        [&json!("554 mm"), &json!("1084 mm")]
+    );
+    let l = named(&commands, "Worktop Tool batten L");
+    assert_eq!(
+        [&l["length"], &l["width"]],
+        [&json!("554 mm"), &json!("18 mm")]
+    );
+}
+
+#[test]
+fn a_tool_in_the_lower_cabinet_on_a_shelf_on_its_top_or_refused() {
+    // S is 600 high under a top at 720, 38 thick: 758 at the surface
+    let tool = |h: f64| {
+        json!({"tool": "benchtop", "tool_x": 900, "tool_y": 300, "tool_width": 400,
+               "tool_depth": 300, "tool_height": h})
+    };
+    let (_, summary) = bench_top(tool(300.0)).unwrap();
+    assert_eq!(summary["tool"]["cabinet"], "S");
+    assert_eq!(summary["tool"]["shelf_z"], 458.0);
+    assert_eq!(summary["tool"]["bodies"].as_array().unwrap().len(), 3);
+    // on S's own top: no shelf
+    let (commands, summary) = bench_top(tool(158.0)).unwrap();
+    assert_eq!(summary["tool"]["bodies"], json!([]));
+    assert!(!commands.iter().any(|c| c.1["name"] == "Worktop Tool shelf"));
+    let opening = named(&commands, "Worktop tool opening");
+    assert_eq!(opening["targets"], json!(["Worktop 1", "Worktop 2"]));
+    // standing above it
+    let err = bench_top(tool(100.0)).unwrap_err();
+    assert!(
+        err.contains("make `S` 58 mm higher, or Tool height 158 mm"),
+        "{err}"
+    );
+    // rails instead of a top panel: nothing to stand on
+    let mut rails = bench();
+    let all = rails["bodies"].as_array_mut().unwrap();
+    all.retain(|b| b["name"] != "S Top");
+    let p = json!({"layout": "island", "back_overhang": 40});
+    let mut p2 = tool(158.0);
+    for (k, v) in p.as_object().unwrap() {
+        p2[k] = v.clone();
+    }
+    let err = build(&p2, &names(&["A", "S", "C", "E"]), &rails).unwrap_err();
+    assert!(err.contains("no top panel"), "{err}");
+    let mut bolted = tool(158.0);
+    bolted["bolt_x"] = json!(100);
+    assert!(bench_top(bolted)
+        .unwrap_err()
+        .contains("no shelf to bolt it to"));
+}
+
+#[test]
+fn a_side_wing_on_an_island_needs_one_piece_front_to_back() {
+    let err = bench_top(json!({"wing": "right"})).unwrap_err();
+    assert!(err.contains("one piece front to back"), "{err}");
+    let (commands, _) = bench_top(json!({"wing": "right", "stock_depth": 1200})).unwrap();
+    let wing = named(&commands, "Worktop Wing");
+    assert_eq!(wing["corner"], json!(["1760 mm", "-600 mm", "720 mm"]));
+}
+
+#[test]
+fn a_side_wing_on_a_kitchen_l_with_unequal_depths() {
+    // the return 400 deep: the wing goes on piece 1's free end whatever the other's depth
+    let mut c = left_wall("C", -1000.0, 600.0);
+    for b in &mut c {
+        b["bbox"]["max"][0] = json!(b["bbox"]["max"][0].as_f64().unwrap().min(400.0));
+    }
+    let m = measure(vec![base("A", 0.0, 1000.0, 720.0), c]);
+    let p = json!({"wing": "right", "wing_length": 400});
+    let (commands, _) = build(&p, &names(&["A", "C"]), &m).unwrap();
+    assert!(commands.iter().any(|c| c.1["name"] == "Worktop Wing"));
+}
+
+#[test]
+fn dog_hole_places_carry_their_unit() {
+    let (commands, _) = bench_top(json!({"dog_holes": "all"})).unwrap();
+    let base = &named(&commands, "Worktop 1 dog hole")["base"];
+    assert!(
+        base.as_array()
+            .unwrap()
+            .iter()
+            .all(|v| v.as_str().is_some_and(|t| t.ends_with(" mm"))),
+        "{base}"
+    );
+}
+
+#[test]
+fn a_piece_belongs_to_the_longest_worktop_file() {
+    let files = ["worktop/Worktop.json", "worktop/Worktop_2.json"];
+    assert_eq!(file_owner("Worktop 2", &files), Some(files[1]));
+    assert_eq!(file_owner("Worktop 1", &files), Some(files[0]));
+    assert_eq!(file_owner("Worktop Wing Leg 2", &files), Some(files[0]));
+    assert_eq!(file_owner("Worktops", &files), None);
+}
+
+#[test]
+fn a_worktops_file_keeps_the_dialogs_fields_and_hints_the_name() {
+    assert_eq!(file("Bench top"), "worktop/Bench_top.json");
+    assert_eq!(file("Bench top"), file("Bench-top"));
+    let params = json!({"name": "Bench top", "left_overhang": 25, "selection": [1], "material": "Oak",
+        "thickness": 38, "stock_length": 3000, "stock_depth": 610, "_sheet": [1, 2]});
+    let kept = kept(&params);
+    assert_eq!(kept, json!({"name": "Bench top", "left_overhang": 25}));
+    let reply = fields(&kept);
+    assert_eq!(reply["left_overhang"]["default"], 25);
+    assert_eq!(reply["name"]["default"], "Bench top");
+    assert_eq!(reply["name"]["hint"], "Editing Bench top");
 }

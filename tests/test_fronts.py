@@ -343,10 +343,10 @@ def test_wooden_runners(approval):
     assert (round(bottom[0], 3), round(bottom[3], 3)) == (-300 + 13, 300 - 13), bottom
     assert shut["Cabinet Drawer 1 Left"][0] == -300 + 19 and shut["Cabinet Drawer 1 Left"][2] == bottom[5]
     assert abs(out["Cabinet Drawer 1 Front"][1] - (shut["Cabinet Drawer 1 Front"][1] - 363)) < 0.01
-    # the false back (#258): between the box's sides, as high as them, its front face at
-    # four fifths of the 544 mm box from the box's front; a board of the cut list
+    # the false back (#258): between the box's sides, as high as them, its back face 120 mm
+    # (False back, #290) from the box's back end; a board of the cut list
     stop, left, box = shut["Cabinet Drawer 1 False back"], shut["Cabinet Drawer 1 Left"], shut["Cabinet Drawer 1 Box front"]
-    assert abs(stop[1] - (box[1] + 0.8 * 544)) < 0.01, (stop, box)
+    assert abs(stop[4] - (box[1] + 544 - 120)) < 0.01, (stop, box)
     assert round(stop[0], 3) == round(left[3], 3) and (stop[2], stop[5]) == (left[2], left[5]), (stop, left)
     assert "Cabinet Drawer 1 False back" in [n for p in results[5]["result"]["parts"] for n in p["parts"]]
     # each side loses two grooves of 6 x 8 mm, front to back
@@ -359,6 +359,23 @@ def test_wooden_runners(approval):
     assert notes and "grooved for the drawer runners" in notes[0], cutlist["parts"]
     b = boxes(results[7])
     assert b["B Drawer 1 Bottom"][3] - b["B Drawer 1 Bottom"][0] > b["B Drawer 1 Right"][3] - b["B Drawer 1 Left"][0], b
+
+
+def test_drawer_inside_depth_is_in_front_of_the_false_back(approval):
+    # #290: Size by drawer inside 672 x 672 on dado runners: the space from the front's inside
+    # face to the false back's front face is 672 mm, whatever False back (Woodwork settings)
+    # asks; 0 gives none, and the inside is then up to the box's back as before.
+    for false_back in (120, 60, 0):
+        results = designed(approval, {"slide_type": "wood", "false_back": false_back}, [
+            plugin(approval, "cabinet", {"drawers": 1, "sizing": "drawer", "drawer_width": 672, "drawer_depth": 672}),
+            MEASURE])
+        b = boxes(results[1])
+        front = b["Cabinet Drawer 1 Box front"]
+        end = b["Cabinet Drawer 1 False back"][1] if false_back else b["Cabinet Drawer 1 Box back"][1]
+        assert abs((end - front[4]) - 672) < 0.01, (false_back, end, front)
+        if false_back:
+            back = b["Cabinet Drawer 1 Box back"]
+            assert abs((back[4] - b["Cabinet Drawer 1 False back"][4]) - false_back) < 0.01, b
 
 
 def test_strip_runners(approval):
@@ -377,8 +394,20 @@ def test_strip_runners(approval):
     assert (round(strip[0], 3), round(strip[3] - strip[0], 3), round(strip[5] - strip[2], 3)) == (-300 + 18, 12, 18), strip
     assert round(strip[5], 3) == round(bottom[2], 3), (strip, bottom)
     assert (round(bottom[0], 3), round(bottom[3], 3)) == (-300 + 19, 300 - 19), bottom
-    assert round(left[0], 3) == -300 + 18 + 13 and round(left[2], 3) == round(bottom[5], 3), left
+    assert round(left[2], 3) == round(bottom[5], 3), left
     assert round(b["Cabinet Side R strip 2"][3], 3) == 300 - 18, b["Cabinet Side R strip 2"]
+    # #285: the box's sides stand at the cabinet's sides, a play off each, and reach up to
+    # just under the strip above (the next drawer's strip is a kicker, so a drawer pulled out
+    # does not tip); the top drawer's reach up to just under the top
+    assert round(left[0], 3) == -300 + 18 + 1, left
+    assert round(b["Cabinet Drawer 1 Right"][0], 3) == 300 - 18 - 1 - 12, b["Cabinet Drawer 1 Right"]
+    assert round(left[5], 3) == round(b["Cabinet Side L strip 2"][2], 3) - 1, (left, b["Cabinet Side L strip 2"])
+    assert round(b["Cabinet Drawer 2 Left"][5], 3) == 720 - 18 - 1, b["Cabinet Drawer 2 Left"]
+    # #261: the strips stop 20 mm behind the front, so the face of the carcass stays clean
+    # with an empty slot; the bottom still reaches in front of them, and the drawer travels
+    assert round(strip[1], 3) == -280 + 20, strip
+    assert round(bottom[1], 3) == -280 - 2, bottom
+    assert round(bottom[1], 3) < strip[1], (bottom, strip)
     # the lowest strip stands on the carcass bottom, not in it; the box's top is as on slides
     assert strip[2] >= b["Cabinet Bottom"][5] - 0.01, (strip, b["Cabinet Bottom"])
     # no groove is cut in the sides
@@ -388,13 +417,45 @@ def test_strip_runners(approval):
     assert not [h for h in cutlist["hardware"] if "slide" in h["item"].lower()], cutlist["hardware"]
     parts = [n for p in cutlist["parts"] for n in p["parts"]]
     assert "Cabinet Side L strip 1" in parts and "Cabinet Side R strip 2" in parts, parts
-    # the strips' size from Woodwork settings: 15 x 22 mm, the box 15 + 1 mm clear of each side
+    # the strips' size from Woodwork settings: 15 x 22 mm; the box a play off each side (#285)
     other = designed(approval, {"slide_type": "strips", "strip_thickness": 15, "strip_height": 22}, [
         plugin(approval, "cabinet", {"drawers": 1}), MEASURE])
     b = boxes(other[1])
     strip = b["Cabinet Side L strip 1"]
     assert (round(strip[3] - strip[0], 3), round(strip[5] - strip[2], 3)) == (15, 22), strip
-    assert round(b["Cabinet Drawer 1 Left"][0], 3) == -300 + 18 + 16, b["Cabinet Drawer 1 Left"]
+    assert round(b["Cabinet Drawer 1 Left"][0], 3) == -300 + 18 + 1, b["Cabinet Drawer 1 Left"]
+    # #285: the top drawer has no strip above it, so its sides reach up to just under the top,
+    # not as high as the drawers below it: with three drawers the top box stays under the top
+    three = designed(approval, {"slide_type": "strips"}, [
+        plugin(approval, "cabinet", {"drawers": 3}), MEASURE])
+    b = boxes(three[1])
+    assert round(b["Cabinet Drawer 3 Left"][5], 3) == 720 - 18 - 1, b["Cabinet Drawer 3 Left"]
+    assert round(b["Cabinet Drawer 2 Left"][5], 3) < 720 - 18 - 1, b["Cabinet Drawer 2 Left"]
+
+
+def test_an_integrated_front_with_finger_joints(approval):
+    # #343: with an integrated front and finger joints the side runs forward through the
+    # front's depth, and its raised section (up to the strip above) would run into the front
+    # of the drawer above: the front's top edge cuts the side's front top corner off, so the
+    # raised section stays behind the front.
+    results = designed(approval, {"slide_type": "strips", "drawer_front": "integrated",
+                                  "drawer_joints": "finger"}, [
+        plugin(approval, "cabinet", {"drawers": 2}), MEASURE,
+        faces("Cabinet Drawer 1 Left"), faces("Cabinet Drawer 2 Left")])
+    b = boxes(results[1])
+    side = b["Cabinet Drawer 1 Left"]
+    front = b["Cabinet Drawer 1 Box front"]
+    # the side's front top corner is cut off, so its top face starts at the front's back face
+    # and not at the front's face: the raised section stays behind the front above it
+    top = [f["centroid"] for f in results[2]["faces"] if abs(f["centroid"][2] - side[5]) < 0.01]
+    assert len(top) == 1, top
+    assert abs(top[0][1] - (front[4] + side[4]) / 2) < 0.01, (top, side, front)
+    # the top drawer's side has no strip above it and reaches no higher than its own front,
+    # so it keeps its front top corner
+    upper = b["Cabinet Drawer 2 Left"]
+    top = [f["centroid"] for f in results[3]["faces"] if abs(f["centroid"][2] - upper[5]) < 0.01]
+    assert len(top) == 1, top
+    assert abs(top[0][1] - (upper[1] + upper[4]) / 2) < 0.01, (top, upper)
 
 
 def test_a_cabinet_sized_by_its_drawers_inside(approval):
@@ -634,7 +695,7 @@ def test_bottom_tab(approval):
     # Drawer handles Bottom tab (#181, #247): inset fronts (Fronts is Overlay here), each drawer's
     # bottom (12 mm) its lowest part, where a plain inset front's lower edge is, the front and
     # the box standing on it: front and bottom as high as the plain front. The bottom runs from
-    # the box's back to 12 mm past the front's face (#256), Tab width (150 mm) wide there and
+    # the box's back to 12 mm past the front's face (#256), as wide as the front (#284), Tab width (150 mm) wide there and
     # rounded, with a cove underneath: a 6 mm radius 3 mm deep, its axis along the tab 6 mm in
     # front of the face. The front is whole (no notch), and the cut list's bottom is the long one.
     steps = [plugin(approval, "cabinet", {"drawers": 2, "handles": "tab"}), MEASURE, plugin(approval, "cutlist"),
@@ -651,6 +712,11 @@ def test_bottom_tab(approval):
         assert bottom[2] == plain[2] and face[5] == plain[5] and face[2] == bottom[5], (bottom, face, plain)
         assert left[2] == bottom[5] and bottom[4] == back[4], (bottom, left, back)
         assert round(face[1] - bottom[1], 3) == 12 and round(bottom[5] - bottom[2], 3) == 12, (bottom, face)
+        # as wide as the front (#284), out under the slides: no slide model overlaps it
+        assert (bottom[0], bottom[3]) == (face[0], face[3]), (bottom, face)
+        slides = {n: b for n, b in boxes(results[1], models=True).items() if n.startswith("HW slide") and "(" in n}
+        assert slides and not [n for n, s in slides.items()
+                               if all(s[i] < bottom[i + 3] - 0.01 and bottom[i] < s[i + 3] - 0.01 for i in range(3))], slides
         cove = [f["cylinder"] for f in results[3]["faces"] if abs((f.get("cylinder") or {}).get("radius", 0) - 6) < 0.01]
         assert cove and all(abs(abs(c["axis"][0]) - 1) < 1e-6 for c in cove), cove
         assert all(abs(c["origin"][2] - (bottom[2] - 3)) < 0.01 and abs(c["origin"][1] - (face[1] - 6)) < 0.01 for c in cove), cove
@@ -658,9 +724,9 @@ def test_bottom_tab(approval):
         assert abs(volume(results[1], name) - whole) < 1, name  # no notch, no scoop
         assert cylinders(results[1], "Cabinet Drawer 1 Bottom") >= 2, front
         parts = results[2]["result"]["parts"]
-        lengths = [round(max(p["length"], p["width"]), 1) for p in parts
-                   if "Drawer 1 Bottom" in " ".join(p["parts"])]
-        assert round(bottom[4] - bottom[1], 1) in lengths, (bottom, lengths)
+        sizes = [sorted([round(p["length"], 1), round(p["width"], 1)]) for p in parts
+                 if "Drawer 1 Bottom" in " ".join(p["parts"])]
+        assert sorted([round(bottom[3] - bottom[0], 1), round(bottom[4] - bottom[1], 1)]) in sizes, (bottom, sizes)
 
 def test_shaker_fronts(approval):
     # A shaker door, 596 x 716, hinged left: 60 mm stiles full height (the left one keeps the

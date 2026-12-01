@@ -77,14 +77,17 @@ pub const MATCHED: [&str; 5] = ["height", "depth", "thickness", "plinth", "plint
 /// Shared groups (#137): each matched size points at a parameter of the run, `Run_<A>_<key>`,
 /// not at the selected cabinet's own. The first match makes it (with the selected cabinet's
 /// expression) and points that cabinet's parameter at it too: `setup`, the commands `lib.rs`
-/// runs before the build. A cabinet already in a run (its parameter is just a `Run_` name)
-/// shares that one. So deleting any cabinet of the run breaks none of the others.
+/// runs before the build. A cabinet already in a run (its parameter is a `Run_` name, or one
+/// less a base's lift), or the owner of one, shares that one at the run's full height: a match
+/// after a base never splits the run (#347). So deleting any cabinet of the run breaks none of
+/// the others.
 pub fn matched(cabinet: &str, design: &Value) -> Result<Value, String> {
     let from = prefix(cabinet);
     let all: Vec<&Value> = design["params"].as_array().into_iter().flatten().collect();
     let taken = |n: &str| all.iter().any(|p| p["name"] == n);
     let (mut values, mut names, mut setup) =
         (serde_json::Map::new(), serde_json::Map::new(), vec![]);
+    let mut lift = 0.0;
     for key in MATCHED {
         let id = format!("{from}_{key}");
         let Some(found) = all.iter().find(|p| p["name"] == id.as_str()) else {
@@ -93,27 +96,45 @@ pub fn matched(cabinet: &str, design: &Value) -> Result<Value, String> {
         let Some(v) = found["value"].as_f64() else {
             continue;
         };
-        values.insert(key.into(), json!(v));
         let expression = found["expression"].as_str().unwrap_or_default().trim();
-        let group = match expression.starts_with("Run_") && taken(expression) {
-            true => expression.to_string(),
-            false => {
-                let stem = format!("Run_{from}_{key}");
-                let group = (1..)
-                    .map(|i| {
-                        if i == 1 {
-                            stem.clone()
-                        } else {
-                            format!("{stem}_{i}")
-                        }
-                    })
-                    .find(|n| !taken(n))
-                    .unwrap_or(stem);
+        // The run the cabinet is in: its expression names it (less a base's lift), or, for the
+        // run's owner whose height a base or a line took out of it, the run named after it.
+        // The new cabinet joins it, lowered by what the base took off (#347): it stands beside
+        // the cabinet, at the base's level, so the tops stay level.
+        // ponytail: the lift is the run's height less the cabinet's, noted as the new
+        // cabinet's `base_lift`; a base built again with another lift changes its own cabinets,
+        // not this one. An owner Edit gave a height of its own joins its old run too.
+        let stem = format!("Run_{from}_{key}");
+        let name = expression
+            .split_once(" - ")
+            .map_or(expression, |(n, _)| n.trim());
+        // Only the height reaches its run less a lift, or by the owner's stem: another size
+        // shares a run only when its expression is just the run's name, so an offset of the
+        // user's (`Run_A_depth - 50 mm`) gets a run of its own.
+        let candidates = match key {
+            "height" => vec![name, stem.as_str()],
+            _ => vec![expression],
+        };
+        let run = candidates
+            .into_iter()
+            .find(|n| n.starts_with("Run_") && taken(n))
+            .and_then(|n| all.iter().find(|p| p["name"] == n));
+        if let Some(full) = run.and_then(|p| p["value"].as_f64()) {
+            if key == "height" && full - v > 1e-6 {
+                lift = full - v;
+            }
+        }
+        values.insert(key.into(), json!(v));
+        let group = match run.and_then(|p| p["name"].as_str()) {
+            Some(run) => run.to_string(),
+            None => {
+                // a run of its own: no run is named after the cabinet (`run` above)
+                let group = stem;
                 let comment = format!("shared by the cabinets matched to {cabinet}");
                 // An expression over the cabinet's own parameters (`A_height - 300 mm`) would
                 // tie the run to that cabinet: the run takes its value instead.
                 // ponytail: a value, not the expression rewritten over the run's names.
-                let shared = match names_own(expression, &from) {
+                let shared = match names_own(expression, &from, design) {
                     true => format!("{v} mm"),
                     false => expression.to_string(),
                 };
@@ -128,24 +149,85 @@ pub fn matched(cabinet: &str, design: &Value) -> Result<Value, String> {
         values.contains_key("height"),
         &format!("`{cabinet}` has no parameters to match"),
     )?;
-    Ok(json!({"prefix": from, "values": values, "names": names, "setup": setup}))
+    let lift = (lift * 1e6).round() / 1e6;
+    Ok(json!({"prefix": from, "values": values, "names": names, "setup": setup, "lift": lift}))
+}
+
+/// The run's shared parameter (#137) an expression names: the name of a `Run_` parameter the
+/// design has, on its own or less the lift a base took off (`lift` mm, #332). None for any
+/// other expression: one the user wrote, or one of another cabinet's.
+// ponytail: the lift is in each member's expression, not in the group's parameter: the group's
+// value stays the height from before the base took its part off, and the run's owner (whose
+// height the line gives) leaves the run, so the group's parameter drives the matched members
+// only.
+pub fn group(expression: &str, design: &Value, lift: f64) -> Option<String> {
+    let expression = expression.trim();
+    let name = match expression.split_once(" - ") {
+        // `Run_A_height - 208 mm`: the group's parameter less the lift a base took off
+        Some((name, off)) => {
+            let off = off.strip_suffix(" mm")?.trim().parse::<f64>().ok()?;
+            if (off - lift).abs() > 1e-6 {
+                return None;
+            }
+            name.trim()
+        }
+        // the group's parameter on its own
+        None => expression,
+    };
+    if !name.starts_with("Run_") {
+        return None;
+    }
+    let taken = design["params"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .any(|p| p["name"] == name);
+    taken.then(|| name.to_string())
 }
 
 /// Whether an expression names one of the cabinet `prefix`'s parameters (`A_height`, not
-/// `BA_height` or `Tall`).
-fn names_own(expression: &str, prefix: &str) -> bool {
+/// `BA_height` or `Tall`): a name that starts with the prefix and is not one of the app's
+/// own (`model`: in practice a sketch's dimension, which belongs to the sketch, not to a
+/// cabinet) (#345). `Cabinet_plan_l1`, the dimension of a sketch named "Cabinet plan", is
+/// the app's.
+/// ponytail: another cabinet whose name starts with this one's (`Cabinet_2_height` for
+/// `Cabinet`) counts as its own: the run takes the value, as before (#345).
+/// ponytail: `model` is the app's own flag on a parameter, and the app does document it
+/// ("whether a dimension or feature made it, not the user"): measured on 0.51.2, a sketch's
+/// dimension is `true` and the ones a plugin or the user made are `false`, so in practice
+/// `model: true` is a sketch's dimension. If a future app renamed or dropped the flag, it
+/// would read false, the name would be taken as the cabinet's own and the run would take the
+/// value again: today's behaviour, and silently — the build says nothing, and the run stops
+/// following the line.
+fn names_own(expression: &str, prefix: &str, design: &Value) -> bool {
     let own = format!("{prefix}_");
     expression.match_indices(&own).any(|(i, _)| {
         let before = expression[..i].chars().next_back();
-        !before.is_some_and(|c| c.is_ascii_alphanumeric() || c == '_')
+        if before.is_some_and(|c| c.is_ascii_alphanumeric() || c == '_') {
+            return false;
+        }
+        // the name of the parameter the expression names, to the end of its word
+        let rest = &expression[i..];
+        let end = rest
+            .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+            .unwrap_or(rest.len());
+        let name = &rest[..end];
+        // the app's own parameters (a sketch's dimension) are not the cabinet's own: the
+        // design is asked, as `kit::group` does
+        !design["params"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|p| p["name"] == name && p["model"].as_bool() == Some(true))
     })
 }
 
 pub struct Kit {
     link: Value,     // `_match`, or null
     line: Value,     // `_line`: a size's expression over a picked line's dimension (#147)
-    existing: Value, // `_existing`: the parameters an edited cabinet already has, in mm
-    labels: bool,    // write each board's name and size on it
+    existing: Value, // `_existing`: the parameters an edited cabinet already has, in mm (the
+    // finger width's is its mode: 0 is as wide as the boards)
+    labels: bool, // write each board's name and size on it
     /// `hardware_models`: on, off or cut (`crate::hardware::model`)
     pub models: &'static str,
     /// `hinge_angle`: how far a door opens, in degrees, the hinge joint's limit
@@ -154,6 +236,8 @@ pub struct Kit {
     pub prefix: String,
     pub unit: &'static str,
     scale: f64, // mm per unit
+    lift: f64,  // `base_lift`: what a base took off the height, in mm (#303)
+    run: Value, // `_run`: a size's expression over its run's shared parameter (#137, #332)
     centre: RefCell<[String; 2]>,
     commands: RefCell<Commands>,
     bodies: RefCell<Vec<String>>,
@@ -161,6 +245,9 @@ pub struct Kit {
     /// A front made of several boards (`fittings::front`): its part and the boards, which every
     /// hole into the part cuts (`targets`).
     pieces: RefCell<Vec<(String, Vec<String>)>>,
+    /// Holes made as bodies of their own (`fittings::hole`): each board and its tools, cut
+    /// together in one combine by `finish`.
+    holes: RefCell<Vec<(String, Vec<String>)>>,
 }
 
 impl Kit {
@@ -195,8 +282,10 @@ impl Kit {
             prefix: prefix(name),
             unit,
             scale,
+            lift: p.get("base_lift").and_then(Value::as_f64).unwrap_or(0.0),
             link: p.get("_match").cloned().unwrap_or_default(),
             line: p.get("_line").cloned().unwrap_or_default(),
+            run: p.get("_run").cloned().unwrap_or_default(),
             existing: p.get("_existing").cloned().unwrap_or_default(),
             labels: p.get("labels").and_then(Value::as_bool).unwrap_or(false),
             models,
@@ -206,6 +295,7 @@ impl Kit {
             bodies: RefCell::default(),
             joints: RefCell::default(),
             pieces: RefCell::default(),
+            holes: RefCell::default(),
         })
     }
 
@@ -240,7 +330,9 @@ impl Kit {
     }
 
     /// `parameter` with its expression given: a length that stays in mm whatever the dialog's
-    /// unit, such as the reveal.
+    /// unit, such as the reveal. `mm_value` is what the parameter is to have, in mm, and what
+    /// it has now (`_existing`) is what it keeps when the two are the same: the finger
+    /// width's is its mode (0 is as wide as the boards), not its width.
     pub fn parameter_as(&self, key: &str, mm_value: f64, comment: &str, length: String) -> String {
         let id = format!("{}_{key}", self.prefix);
         // A cabinet that is built again keeps its parameters, and whatever they are linked
@@ -251,7 +343,16 @@ impl Kit {
             let over = self.line[key].as_str();
             let tolerance = if over.is_some() { 1e-3 } else { 1e-6 };
             if (now - mm_value).abs() > tolerance {
-                let expression = over.map_or(length, String::from);
+                let expression = match over {
+                    Some(over) => over.to_string(),
+                    // A size of a run keeps the run's shared parameter, less what a base took
+                    // off it (#332): the run follows whatever it follows, and so does the
+                    // cabinet, which is what the base's keep-height would take away.
+                    None => match self.run[key].as_str() {
+                        Some(group) => self.lowered(group),
+                        None => length,
+                    },
+                };
                 self.push((
                     "parameters.change",
                     json!({"name": id, "expression": expression}),
@@ -264,6 +365,8 @@ impl Kit {
         let expression = match (self.link["values"].get(key), self.line[key].as_str()) {
             // the run's shared parameter (#137), else (an older `_match`) the selected cabinet's
             (Some(_), _) => match self.link["names"][key].as_str() {
+                // joined after a base, the height less its lift (#347)
+                Some(group) if key == "height" => self.lowered(group),
                 Some(group) => group.to_string(),
                 None => format!("{}_{key}", self.link["prefix"].as_str().unwrap_or_default()),
             },
@@ -278,6 +381,17 @@ impl Kit {
             }),
         ));
         id
+    }
+
+    /// The run's shared parameter less what a base took off the height (`base_lift`, mm): the
+    /// cabinet keeps following the run (#332).
+    // ponytail: the lift is in the member's expression, not in the group's parameter: the
+    // group's value stays the height from before the base took its part off (`kit::group`).
+    fn lowered(&self, group: &str) -> String {
+        match self.lift > 0.0 {
+            true => format!("{group} - {} mm", (self.lift * 1e6).round() / 1e6),
+            false => group.to_string(),
+        }
     }
 
     /// The width and depth of the bounding box, as expressions: positions are shifted by half
@@ -304,6 +418,15 @@ impl Kit {
     /// Notes that `part` is made of `boards` (`targets`).
     pub fn pieces(&self, part: &str, boards: Vec<String>) {
         self.pieces.borrow_mut().push((part.to_string(), boards));
+    }
+
+    /// Notes that the body `tool` is to be cut out of the board `target` (`finish`).
+    pub fn drill(&self, target: String, tool: String) {
+        let mut holes = self.holes.borrow_mut();
+        match holes.iter_mut().find(|(t, _)| *t == target) {
+            Some((_, tools)) => tools.push(tool),
+            None => holes.push((target, vec![tool])),
+        }
     }
 
     pub fn push(&self, command: (&'static str, Value)) {
@@ -569,6 +692,25 @@ impl Kit {
     pub fn finish(&self, mut last: Commands, size: [f64; 3]) -> (Commands, Value) {
         let mut commands = self.commands.take();
         commands.append(&mut last);
+        // A board's holes in one cut, after every other: a cut costs more the more holes the
+        // board has already, so one at a time grew with the square of their number (a tall
+        // cabinet's hinges), and the joints' and pins' many cuts are cheaper before these.
+        // A board's only hole is cut where it is made: a combine would be one command more.
+        for (target, tools) in self.holes.take() {
+            if let [tool] = tools.as_slice() {
+                let made = commands
+                    .iter_mut()
+                    .find(|c| c.1["body_name"] == json!(tool));
+                if let Some(args) = made.and_then(|c| c.1.as_object_mut()) {
+                    args.remove("body_name");
+                    args.insert("operation".into(), json!("cut"));
+                    args.insert("targets".into(), json!([target]));
+                }
+                continue;
+            }
+            let args = json!({"target": target, "tools": tools, "operation": "cut", "name": format!("{target} holes")});
+            commands.push(("solid.combine", args));
+        }
         let features: Vec<&Value> = commands
             .iter()
             .filter(|c| {
@@ -625,4 +767,22 @@ pub fn param_value(reply: &str, name: &str) -> Option<f64> {
         return number[..len].parse().ok();
     }
     None
+}
+
+/// The boards the hole `feature` cuts: its own `targets`, or the board of the combine that cuts
+/// it (`Kit::finish`).
+#[cfg(test)]
+pub fn cut_into(commands: &[(&str, Value)], feature: &str) -> Value {
+    let made = commands.iter().find(|c| c.1["name"] == feature);
+    let combine = commands.iter().find(|c| {
+        c.0 == "solid.combine"
+            && c.1["tools"]
+                .as_array()
+                .is_some_and(|t| t.contains(&json!(feature)))
+    });
+    match (made, combine) {
+        (_, Some(c)) => json!([c.1["target"]]),
+        (Some(c), None) => c.1["targets"].clone(),
+        _ => Value::Null,
+    }
 }

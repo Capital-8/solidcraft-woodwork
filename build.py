@@ -86,7 +86,8 @@ MOVED = {
                  "door_handles": ("door_handles", "none")},
     "cutlist": {"banding": ("banding", "1"), "size": ("cut_sizes", "finished"), "sheet": ("sheet", "2440x1220"),
                 "kerf": ("kerf", 4), "trim": ("trim", 10)},
-    "worktop": {"material": ("worktop_material", "Oak"), "thickness": ("worktop_thickness", 38)},
+    "worktop": {"material": ("worktop_material", "Oak"), "thickness": ("worktop_thickness", 38),
+                "stock_depth": ("worktop_stock_depth", 610), "stock_length": ("worktop_stock_length", 3000)},
 }
 
 # Fields Edit had that are design-wide now (Woodwork settings), with the setting's default.
@@ -227,6 +228,9 @@ def entry_step(approval, entry, params=None):
     # Cabinet's Mode Auto goes by what is picked: the tests say New unless they test Auto.
     if entry == "cabinet":
         defaults["mode"] = "new"
+        # The tests were written for a box with a top: Top Auto (rails on a floor cabinet) only
+        # where they give it.
+        defaults["top"] = "full"
     # The tests name their parts after the plugin's own fallback name, not the dialog's.
     if "name" in defaults and entry != "worktop":
         defaults["name"] = "Cabinet"
@@ -261,6 +265,10 @@ def build():
        "target/wasm32-unknown-unknown/release/woodwork.wasm", "-o", str(PKG / "woodwork.wasm"))
     # SolidCraft 0.45 refuses a manifest over 64 KiB: the packaged one carries no white space.
     manifest = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
+    # General settings shows the version under About (#336), filled here from "version" so
+    # nobody edits a second copy; the field's help link opens the repository.
+    general = next(e for e in manifest["runtime"]["entries"] if e["name"] == "settings-general")
+    general["input_schema"]["properties"]["about"]["oneOf"][0]["title"] = f"Woodwork {manifest['version']}"
     (PKG / "plugin.json").write_text(json.dumps(manifest, ensure_ascii=False, separators=(",", ":")),
                                      encoding="utf-8", newline=chr(10))
     shutil.copy(ROOT / "LICENSE", PKG)

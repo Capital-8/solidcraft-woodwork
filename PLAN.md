@@ -93,8 +93,7 @@ and dado, no rabbet), 9 (box cabinets only for slide and plate holes) and 10 (DX
 - [x] SolidCraft 0.45: the view is framed after a cabinet is added, each function is a tool for agents, the package is checked when built; tests run against 0.45.0
 - [x] Inset doors and drawer fronts on the box cabinet, and a reveal (the gap round the fronts) as a parameter on both cabinets
 - [x] Hinges that follow a resize: a door opens about its own edge after the cabinet changed size
-- [x] Sink base: a cabinet kind with two rails instead of a top, no shelves
-- [x] Sink base with drawers: a false front before the sink, half-depth boxes below (#55)
+- [x] Top: Full or Top rails (two rails for a cabinet under a worktop; Auto: top rails on a floor cabinet), replacing the sink base (#282)
 - [x] Integrated drawer fronts: the box's own front board is the front, a Woodwork setting (#163)
 - [x] Bottom tab: a tab of the bottom's stock under each drawer front to pull by, the front scooped above it (#181)
 - [x] Cut list saved as a CSV file, in a folder approved at install (SolidCraft 0.43)
@@ -136,6 +135,11 @@ and dado, no rabbet), 9 (box cabinets only for slide and plate holes) and 10 (DX
 - [x] Mobile base edited like a cabinet (#239): a picked board opens its values, picked cabinets are added; a long job, so many cabinets fit
 - [x] Mobile base leftovers (#198): the frame follows a cabinet that changes size on Apply settings (a tool cabinet's height from the worktop dropped)
 - [x] Connector bolts without a mobile base, counterbored for M6 heads and washers (#260): entry Connector bolts on the picked cabinets, washers in the cut list
+- [x] Mobile base on feet, or a riser on the floor (#263): Under the frame Casters, Feet or None, with the frame height as given (a height of one drawer pitch once #259 is in)
+- [x] One Base function (#302): Mobile base renamed Base; a front and end set-back for a toe recess, and a kick board in the fronts' material
+- [x] Base: a board along the frame under a wide turned cabinet (#296), and more along under a cabinet wider across than the spacing
+- [x] Base frame joined with the cabinet joinery (#292): screws in boards, pocket screws in timber, counted in the cut list
+- [x] Base keeps the cabinets' overall height (#303, #293): Keep overall height lowers each cabinet by the lift; Height from line on a base is floor to top
 
 - [x] Bolt holes for the tool's feet in the tool station's shelf (#172): Bolt spacing across and front to back, four (or two) 8 mm holes round the tool's middle
 - [x] Side wing on the worktop (#172): Side wing (left or right end) and Wing length, the first piece carried on past a square end on two 40 mm legs to the floor
@@ -153,6 +157,7 @@ Cabinets:
 - [x] Worktop over the selected cabinets: runs and corners (butt or mitre), gaps spanned, made again by running it again (#62)
 - [x] Worktop dog holes (96 mm grid, all over or in a zone) and a plain or rebated cut-out (#79)
 - [x] Worktop tool station: a benchtop tool in an opening, flush, on a shelf and battens in the cabinet below
+- [x] Worktop over an island or bench (#295): back overhang, Layout Island or bench, tops split to stock or sheet, sheet tops on the cut list's sheets with worktop stock lengths, cut-out, tool and dog holes on a split top, a tool in a lower or turned cabinet
 - [ ] Plinth run over the selected cabinets: one long board across a run of cabinets with notched sides or on legs (Plinth type gives them no board of their own)
 - [x] End panels and fillers on a cabinet's end, kept by Edit cabinet (#57 part 2)
 - [ ] Plinth return: for cabinets on legs, later
@@ -163,9 +168,10 @@ Cabinets:
 - [x] Shared hardware models (#70): a simple hinge (cup and arm in the door, mounting plate on the side) in each cup and a slide's two members on each drawer, copies of definitions in `Woodwork hardware` at the root, moving with the doors and drawers; field Hardware models (shown, none, or cutting the cups for SolidCraft 0.47)
 - [x] Drawer slide length: standard lengths in mm or inches, Auto the longest that fits, a field to choose one; the models, screw holes and the cut list's hardware line follow it
 - [x] Slide type (partial, full extension, over-travel) and hinge opening (95, 110, 165 degrees) set the joints' limits; hinges per door by its height (2 to 5)
+- [x] Slide position (#279): where the slide sits on the drawer box's side (bottom, middle or top), a design-wide setting; the box's and the carcass's holes and the slide's models follow it
 - [x] Drawer side and back heights (#221): lower box sides and back in Woodwork settings, parameters capped by the box and the sides
 - [x] Grooved fronts (#182): vertical or horizontal, square, round or V grooves on doors and drawer fronts, the count following a resize
-- [x] Strip runners (#146): Slide type Strip runners, a 12 x 18 mm strip on each side under each drawer, the bottom wider than the box resting on them, no groove; strips in the cut list (screw holes not drilled)
+- [x] Strip runners (#146): Slide type Strip runners, a 12 x 18 mm strip on each side under each drawer, the bottom as wide as the box resting on their ends, no groove; strips in the cut list (screw holes not drilled)
 - [x] False back in runner drawers (#258): a board between the box's sides at four fifths of its depth, on dado and strip runners
 - [ ] Undermount slides (box width less 42, notches, rear hook holes), and the cup's screw holes
 - [x] Doors meeting on a divider: with three doors or more the end doors hinge on the sides, and a door hinged on a divider gets half overlay hinges (the 9.5 mm cranked model, its own line in the hardware list) (#157)

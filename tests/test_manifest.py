@@ -6,7 +6,7 @@ from helpers import *
 
 DRAWN = {"type", "title", "description", "default", "minimum", "maximum", "minLength", "maxLength", "oneOf", "maxItems", "x-solidcraft-visible-when",
          "x-solidcraft-enabled-when",
-         "x-solidcraft-defaults", "x-solidcraft-selection", "x-solidcraft-help"}
+         "x-solidcraft-defaults", "x-solidcraft-selection", "x-solidcraft-help", "x-solidcraft-section"}
 WHEN = "x-solidcraft-visible-when"
 PICKS = "x-solidcraft-selection"  # a pick field of another name (Cabinet's Line): exactly version 1 and accept
 
@@ -74,12 +74,13 @@ def test_choices_have_titles(approval):
                 controller = schema["properties"][leaf["field"]]
                 values = [leaf["eq"]] if "eq" in leaf else leaf["in"]
                 assert leaf["field"] != name and all(fits(controller, v) for v in values), (at, leaf)
-            # A conditional default (0.46): a size's inch default when Units is Inches, or a
-            # corner cabinet's when Shape is a corner, until the field is changed. Each rule a
-            # sound condition over sibling fields, and a value the field can have.
+            # A conditional default (0.46): a size's inch default when Units is Inches, a corner
+            # cabinet's when Shape is a corner, or a base's Keep overall height by Under the
+            # frame, until the field is changed. Each rule a sound condition over sibling fields,
+            # and a value the field can have.
             for rule in field.get("x-solidcraft-defaults", []):
                 for leaf, _ in conditions(rule["when"]):
-                    assert leaf["field"] in ("units", "shape") and leaf["field"] in schema["properties"], (at, rule)
+                    assert leaf["field"] in ("units", "shape", "under") and leaf["field"] in schema["properties"], (at, rule)
                 assert fits(field, rule["value"]), (at, rule)
             # Its description is the field's hover tooltip: every field explains itself.
             assert field.get("description", "").strip(), at
@@ -105,9 +106,14 @@ def test_choices_have_titles(approval):
             assert field["default"] in values, at
             for o in options:
                 assert set(o) <= {"const", "title", "description"} and isinstance(o["const"], str) and o.get("title", o["const"]), at
-    assert choices == 73, choices
+    assert choices == 79, choices
     # SolidCraft 0.45 refuses a manifest over 64 KiB; the package carries it without white space.
     packed = (PKG / "plugin.json").read_bytes()
+    # The one difference: General's About shows the version, filled by build.py (#336).
+    general = next(e for e in manifest["runtime"]["entries"] if e["name"] == "settings-general")
+    about = general["input_schema"]["properties"]["about"]
+    assert about["x-solidcraft-help"] == "https://github.com/TomasDJo/solidcraft-woodwork/blob/main/README.md#solidcraft-woodwork"
+    about["oneOf"][0]["title"] = f"Woodwork {manifest['version']}"
     assert json.loads(packed) == manifest and len(packed) < 64 * 1024, len(packed)
     # The settings dropdown (`runtime.ribbon_groups`, SolidCraft 0.50): one Model-tab button
     # listing exactly the settings' section entries, each with a menu slot of its own.
@@ -183,3 +189,12 @@ def test_workshop_listing_matches_the_plugin(approval):
     assert listed >= groups, sorted(groups - listed)
     for f in workshop["files"]:
         assert "asset" in f or (ROOT / f["path"]).is_file(), f
+
+
+def test_fuel_covers_apply_settings_on_a_bench(approval):
+    """Apply settings rebuilds every cabinet and then runs Base and Worktop again, which used up
+    500 million fuel on a back-to-back bench. Ask for 20 billion, well under SolidCraft's default
+    host ceiling of 100 billion, so no user has to raise a preference."""
+    manifest = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
+    fuel = manifest["runtime"]["limits"]["fuel"]
+    assert 10_000_000_000 <= fuel <= 100_000_000_000, fuel

@@ -237,3 +237,13 @@ fn the_short_side_fit_takes_the_snug_piece() {
     assert_eq!((area.0[0][1].x, area.0[0][1].y), (0.0, 804.0));
     assert_eq!((snug.0[0][1].x, snug.0[0][1].y), (1204.0, 0.0));
 }
+
+#[test]
+fn a_part_whose_size_is_not_a_number_is_too_big_not_a_crash() {
+    let parts = [part(600.0, 400.0, true), part(f64::NAN, 400.0, true)];
+    let (sheets, oversize) = nest(&parts, SHEET, 4.0, 10.0);
+    assert_eq!(sheets.len(), 1);
+    assert_eq!(sheets[0].len(), 1);
+    assert_eq!(sheets[0][0].part, 0);
+    assert_eq!(oversize, vec![1]);
+}

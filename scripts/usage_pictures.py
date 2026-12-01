@@ -46,6 +46,12 @@ def at(name, x, y=0):
             {"command": "occurrence.move", "params": {"occurrence": f"{name}:1", "translate": [x, y, 0]}}]
 
 
+def turn(name, matrix):
+    """Turns and moves a cabinet made on the origin by a placement matrix (three rows)."""
+    return [{"command": "occurrence.ground", "params": {"occurrence": f"{name}:1", "grounded": False}},
+            {"command": "occurrence.move", "params": {"occurrence": f"{name}:1", "to_matrix": matrix}}]
+
+
 def row(entry, variants, step=750):
     """One cabinet per variant, side by side: A, B, C..."""
     steps = []
@@ -77,7 +83,7 @@ SHOTS = [
      row("cabinet", [{"doors": 2, **BASE}, {"doors": 2, "fronts": "inset", **BASE}]), TWO),
     ("grip-edges", "Grip edges on the doors (left) and finger grooves on the drawers (right): no handles.",
      [*row("cabinet", [{"doors": 2, "plinth": 100, "handles": "grip"},
-                       {"drawers": 3, "plinth": 100, "handles": "groove"}]), drive("A Door R hinge", 100)],
+                       {"drawers": 3, "plinth": 100, "handles": "groove"}])],
      cam([375, -100, 420], 2000, yaw=-0.5, pitch=0.4)),
     ("grooved-fronts", "Grooved fronts: vertical square grooves on the doors (left), round horizontal ones on the drawers (right).",
      row("cabinet", [{"doors": 2, **BASE, "front_style": "vertical"},
@@ -132,8 +138,8 @@ SHOTS = [
     ("bottom-groove", "A drawer cut through: its bottom sits in a groove 10 mm up in the box front, sides and back.",
      [lambda: run("cabinet", {"drawers": 2})],
      [*cam([0, -260, 40], 250, yaw=-1.5, pitch=0.15), "--section", "YZ"]),
-    ("sink", "A sink base: two rails instead of a top, no shelves.",
-     [lambda: run("cabinet", {"kind": "sink", "doors": 2, **BASE})], cam([0, 0, 380], 2100, pitch=0.6)),
+    ("rails", "A drawer cabinet with top rails instead of a full top.",
+     [lambda: run("cabinet", {"top": "rails", "drawers": 3, **BASE})], cam([0, 0, 380], 2100, pitch=0.6)),
     ("plinths", "Plinth types: board, notched sides, legs and casters.",
      row("cabinet", [{"doors": 1, "plinth": 100, "plinth_type": t} for t in ("board", "notch", "legs", "casters")]),
      FOUR),
@@ -149,10 +155,14 @@ SHOTS = [
     ("strip-runners", "Strip runners: each drawer's bottom rests on a wooden strip on each side, no groove.",
      [lambda: run("settings", {"slide_type": "strips", "drawer_bottom": 9}), lambda: run("cabinet", {"drawers": 3})],
      [*cam([-100, 0, 420], 1000, yaw=-0.3, pitch=0.1), "--section", "y=150,flip"]),
-    ("false-back", "Runner drawers cut through: each box's false back at four fifths of its depth.",
+    ("false-back", "Runner drawers cut through: each box's false back in front of its back.",
      [lambda: run("settings", {"slide_type": "wood", "drawer_bottom": 9}),
       lambda: run("cabinet", {"drawers": 3, "plinth": 100, "handles": "pull"})],
      [*cam([0, 0, 420], 1400, yaw=-1.2), "--section", "YZ"]),
+    ("back-rabbet", "A cabinet cut through: the back in a rabbet along the rear edge of the bottom and top, flush with the rear.",
+     [lambda: run("settings", {"back": "rabbet", "back_thickness": 9}),
+      lambda: run("cabinet", {"shelves": 1, "top": "full", "plinth": 100})],
+     [*cam([0, 0, 360], 1400, yaw=-1.2), "--section", "YZ"]),
     ("corner", "An L-shaped corner cabinet with a pair of folding doors.",
      [lambda: run("corner", {"doors": "hinged left", **BASE})], CORNER),
     ("corner-diagonal", "A diagonal corner cabinet: one door across the corner.",
@@ -193,15 +203,21 @@ SHOTS = [
       lambda: run("settings", {"prices": "Birch plywood 18 = 80; Birch plywood 6 = 35; Banding = 0.5; "
                                          "Hinge = 3.2; Drawer slide = 12; Shelf pin = 0.1; Knob = 2.5"})],
      "pdf"),
-    ("base", "A mobile base: one frame on locking casters under a run of two cabinets.",
+    ("base", "A base: one frame on locking casters under a run of two cabinets.",
      [lambda: run("cabinet", {"name": "A", "doors": 2, "handles": "knob", "height": 760}), pick("A Side R"),
       lambda: run("cabinet", {"name": "B", "place": "auto", "drawers": 3, "handles": "pull", "height": 760}),
       pick("A Side L", "B Side L"), lambda: run("base", {"name": "Bench"})],
      cam([300, 0, 500], 3000, yaw=-0.4, pitch=0.12)),
-    ("base-timber", "A mobile base of 48 x 98 mm timber under a cabinet, bought in running metres.",
+    ("base-timber", "A base of 48 x 98 mm timber under a cabinet, bought in running metres.",
      [lambda: run("cabinet", {"name": "A", "width": 600, "doors": 2, "handles": "knob", **BASE, "plinth": 0}), pick("A Side L"),
       lambda: run("base", {"name": "Cart", "frame_material": "timber"})],
      cam([0, 0, 380], 1700, yaw=-0.5, pitch=0.12)),
+    ("base-kick", "A base on feet with a toe recess: the frame stands 75 mm back behind kick boards in the doors' material.",
+     [lambda: run("cabinet", {"name": "A", "width": 600, "doors": 1, "handles": "knob", "material": "White melamine", **BASE, "plinth": 0}), pick("A Side R"),
+      lambda: run("cabinet", {"name": "B", "place": "auto", "width": 600, "drawers": 3, "handles": "pull", "material": "White melamine", **BASE, "plinth": 0}),
+      pick("A Side L", "B Side L"),
+      lambda: run("base", {"name": "Plinth", "under": "feet", "setback": 75, "setback_left": 50, "setback_right": 50, "kick": "yes"})],
+     cam([300, 0, 420], 2300, yaw=-0.5, pitch=0.12)),
     ("base-stiffeners", "A long base seen from below: stiffeners across the frame and casters spaced evenly between the corners.",
      [lambda: run("cabinet", {"name": "A", "width": 800, "shelves": 0, "doors": 2, **BASE, "plinth": 0}), pick("A Side R"),
       lambda: run("cabinet", {"name": "B", "place": "auto", "width": 800, "shelves": 0, "doors": 2, **BASE, "plinth": 0}),
@@ -210,8 +226,8 @@ SHOTS = [
       pick("A Side L", "B Side L", "C Side L"), lambda: run("base", {"name": "Bench"})],
      cam([800, 0, 100], 3400, yaw=-0.5, pitch=-0.55)),
     ("base-bolts", "Connector bolts: four 9 mm holes through the touching sides of two cabinets on a base, seen through the boards.",
-     [lambda: run("cabinet", {"name": "A", "width": 600, "shelves": 0, **BASE}), pick("A Side R"),
-      lambda: run("cabinet", {"name": "B", "place": "auto", "width": 600, "shelves": 0, **BASE}),
+     [lambda: run("cabinet", {"name": "A", "width": 600, "shelves": 0, **BASE, "plinth": 0}), pick("A Side R"),
+      lambda: run("cabinet", {"name": "B", "place": "auto", "width": 600, "shelves": 0, **BASE, "plinth": 0}),
       pick("A Side L", "B Side L"), lambda: run("base", {"name": "Bench"}),
       lambda: run("settings", {"see_through": "on"})],
      cam([300, 0, 550], 1400, yaw=-0.9, pitch=0.15)),
@@ -240,11 +256,23 @@ SHOTS = [
      [lambda: run("cabinet", {"name": "A", "doors": 2, **BASE}), pick("A Door L", "A Door R"),
       lambda: run("material", {"material": "White melamine", "scope": "parts"}),
       {"command": "select.clear", "params": {}}], ONE),
-    ("worktop", "Worktop over a corner, a sink base and a cabinet, with a sink cut-out.",
+    ("worktop", "Worktop over a corner and two cabinets with top rails, with a sink cut-out.",
      [lambda: run("corner", {"name": "K", "corner": "left", "doors": "hinged left", **BASE}), pick("K Side L"),
-      lambda: run("cabinet", {"name": "C", "place": "auto", "kind": "sink", "doors": 2, **BASE}), pick("K Side R"),
-      lambda: run("cabinet", {"name": "A", "place": "auto", "doors": 2, **BASE}), pick("K Top", "A Top", "C Side R"),
+      lambda: run("cabinet", {"name": "C", "place": "auto", "top": "rails", "doors": 2, **BASE}), pick("K Side R"),
+      lambda: run("cabinet", {"name": "A", "place": "auto", "top": "rails", "doors": 2, **BASE}), pick("K Top", "A Side L", "C Side R"),
       lambda: run("worktop", {"cutout": "plain", "cutout_x": 300, "cutout_y": 300})], cam([300, -300, 450], 2700)),
+    ("island-bench", "A mobile bench: two runs back to back, a cabinet across the end and a lower one for a table "
+                     "saw, under one oak top in two pieces with the saw's opening.",
+     [lambda: run("cabinet", {"name": "A", "drawers": 3, "handles": "pull"}),
+      lambda: run("cabinet", {"name": "S", "height": 600, "doors": 1, "handles": "knob"}), *at("S", 600),
+      lambda: run("cabinet", {"name": "C", "width": 1200, "doors": 2, "handles": "knob"}),
+      *turn("C", [-1, 0, 0, 300, 0, -1, 0, 560, 0, 0, 1, 0]),
+      lambda: run("cabinet", {"name": "E", "width": 1120, "doors": 2, "handles": "knob"}),
+      *turn("E", [0, -1, 0, 1180, 1, 0, 0, 280, 0, 0, 1, 0]),
+      pick("A Top", "S Top", "C Top", "E Top"),
+      lambda: run("worktop", {"layout": "island", "back_overhang": 40, "tool": "benchtop", "tool_x": 900,
+                              "tool_y": 300, "tool_width": 400, "tool_depth": 300, "tool_height": 158})],
+     cam([580, 280, 400], 3600, yaw=-0.55, pitch=0.6)),
     ("bench", "A bench top with a zone of dog holes and a rebated cut-out.",
      [lambda: run("cabinet", {"name": "A", "width": 1800, "height": 900, "doors": 2}), pick("A Top"),
       lambda: run("worktop", {"name": "Bench top", "material": "Birch plywood", "dog_holes": "zone", "zone_x": 100,
@@ -281,7 +309,8 @@ def draw_pdf(name, steps):
 def draw(name, steps, options):
     if options == "pdf":
         return draw_pdf(name, steps)
-    script = flat([step() if callable(step) else step for step in steps])
+    # A pick left selected would be drawn highlighted.
+    script = flat([step() if callable(step) else step for step in steps]) + [{"command": "select.clear", "params": {}}]
     with tempfile.TemporaryDirectory(dir=ROOT / "dist") as folder:
         path, png = Path(folder) / "script.json", Path(folder) / "shot.png"
         path.write_text(json.dumps(script), encoding="utf-8")

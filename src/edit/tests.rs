@@ -208,14 +208,35 @@ fn fronts_and_the_reveal_survive_an_edit() {
 }
 
 #[test]
-fn the_kind_survives_an_edit() {
-    let made = remember("cabinet", &json!({"kind": "sink", "doors": 2}), "A");
-    let (_, params) = merge(&made[KEY], &json!({"kind": "keep"}), &design()).unwrap();
-    assert_eq!(params["kind"], "sink");
-    let (_, params) = merge(&made[KEY], &json!({"kind": "standard"}), &design()).unwrap();
-    assert_eq!(params["kind"], "standard");
+fn the_top_survives_an_edit() {
+    let made = remember("cabinet", &json!({"top": "rails", "doors": 2}), "A");
+    let (_, params) = merge(&made[KEY], &json!({"top": "keep"}), &design()).unwrap();
+    assert_eq!(params["top"], "rails");
+    let (_, params) = merge(&made[KEY], &json!({"top": "full"}), &design()).unwrap();
+    assert_eq!(params["top"], "full");
     let corner = remember("corner", &json!({}), "A");
-    assert!(merge(&corner[KEY], &json!({"kind": "sink"}), &design()).is_err());
+    assert!(merge(&corner[KEY], &json!({"top": "rails"}), &design()).is_err());
+}
+
+#[test]
+fn the_finger_width_is_read_as_its_mode() {
+    // The finger width of 0 is "as wide as the boards are thick": the parameter is then the
+    // thickness, not a width of its own (#333). Its expression says which it is, and the
+    // two are different choices, though the same width today.
+    let made = remember("cabinet", &json!({"joints": "finger"}), "A");
+    let auto = json!({"params": [
+        {"name": "A_finger_width", "value": 18.0, "expression": "A_thickness"},
+    ]});
+    let (_, params) = merge(&made[KEY], &json!({}), &auto).unwrap();
+    assert_eq!(params["finger_width"], 0.0);
+    assert_eq!(params["_existing"]["finger_width"], 0.0);
+    // a width of its own is that width
+    let fixed = json!({"params": [
+        {"name": "A_finger_width", "value": 18.0, "expression": "18 mm"},
+    ]});
+    let (_, params) = merge(&made[KEY], &json!({}), &fixed).unwrap();
+    assert_eq!(params["finger_width"], 18.0);
+    assert_eq!(params["_existing"]["finger_width"], 18.0);
 }
 
 #[test]
@@ -288,7 +309,8 @@ fn the_hook_hides_what_the_picked_cabinet_does_not_take() {
     });
     let face = |body: &str| json!({"selection": [{"type": "face", "body": body, "index": 2}]});
     let hidden_keys = |reply: Value| {
-        let reply = reply.as_object().cloned().unwrap_or_default();
+        let mut reply = reply.as_object().cloned().unwrap_or_default();
+        reply.remove("place"); // Auto, in Edit too
         assert!(reply.values().all(|f| f == &json!({"visible": false})));
         reply.keys().cloned().collect::<Vec<_>>()
     };
@@ -472,6 +494,22 @@ fn the_grip_gap_comes_from_its_parameter() {
 }
 
 #[test]
+fn the_false_back_comes_from_its_parameter() {
+    // an inch cabinet: the distance as the design has it now (0 when taken away), in its unit
+    let made = remember(
+        "cabinet",
+        &json!({"units": "in", "slide_type": "wood", "false_back": 4.0}),
+        "A",
+    );
+    for (mm, shown) in [(50.8, 2.0), (0.0, 0.0)] {
+        let design = json!({"params": [{"name": "A_false_back", "value": mm}]});
+        let (_, params) = merge(&made[KEY], &json!({}), &design).unwrap();
+        assert_eq!(params["false_back"], shown);
+        assert_eq!(params["_existing"]["false_back"], mm);
+    }
+}
+
+#[test]
 fn edit_starts_at_the_cabinets_shelf_support() {
     // a cabinet on pilaster strips shows strips, not the `pins` fallback (#264)
     for entry in ["cabinet", "corner"] {
@@ -502,4 +540,109 @@ fn the_door_handles_go_through_edit() {
     let (entry, base) = merge(&old[KEY], &json!({}), &design()).unwrap();
     let reply = fields(&entry, &shown(&entry, &base), &Map::new());
     assert_eq!(reply["door_handles"], json!({"default": "none"}));
+}
+
+#[test]
+fn the_hook_starts_place_at_the_cabinets_line() {
+    let line = json!([{"type": "external_sketch_curve", "sketch": 1, "id": "l1", "box": [0, 1]}]);
+    let params = json!({"name": "A", "doors": 1, "line": line, "start_at": "right", "offset": 40,
+        "width_from_line": true, "height_line": [], "faces": "away"});
+    let kept = shown("cabinet", &params);
+    let reply = fields("cabinet", &kept, &Map::new());
+    assert_eq!(reply["place"], json!({"default": "line"}));
+    assert_eq!(reply["line"], json!({"default": line}));
+    assert_eq!(reply["start_at"], json!({"default": "right"}));
+    assert_eq!(reply["offset"], json!({"default": 40}));
+    assert_eq!(reply["width_from_line"], json!({"default": true}));
+    // placed otherwise: Place Auto, no line field
+    let kept = shown("cabinet", &json!({"name": "A", "doors": 1}));
+    let reply = fields("cabinet", &kept, &Map::new());
+    assert_eq!(reply["place"], json!({"default": "auto"}));
+    assert!(
+        reply.get("line").is_none() && reply.get("offset").is_none(),
+        "{reply}"
+    );
+}
+
+#[test]
+fn a_pick_sent_back_is_the_remembered_one_but_another_is_not() {
+    let kept =
+        json!([{"type": "edge", "body": "Wall", "index": 4, "box": [0, 1], "point": [1, 2, 3]}]);
+    let back = json!([{"type": "edge", "body": "Wall", "index": 4}]);
+    assert!(same_pick(&back, &kept));
+    assert!(!same_pick(
+        &json!([{"type": "edge", "body": "Wall", "index": 5}]),
+        &kept
+    ));
+    assert!(!same_pick(&json!([]), &kept));
+    // a fresh click on an edge with the remembered number, but another point (the body's edges
+    // were renumbered) is a new pick; one sent back with the same point is not
+    let fresh = json!([{"type": "edge", "body": "Wall", "index": 4, "point": [9, 9, 9]}]);
+    assert!(!same_pick(&fresh, &kept));
+    let echo = json!([{"type": "edge", "body": "Wall", "index": 4, "point": [1, 2, 3]}]);
+    assert!(same_pick(&echo, &kept));
+}
+
+// The three module tests CodeRabbit asked for on #344 (merged): the run's shared parameter and
+// the `_run` it is remembered by. They guard the behaviour that pull request brought, and pass
+// with and without the fix that follows it: they are not its coverage.
+#[test]
+fn the_run_a_height_follows_is_restored_from_the_design() {
+    // #332: the run's shared parameter the height follows is read from the design, not
+    // remembered: the cabinet of the run keeps following it when a base lowers its height.
+    let design = json!({"params": [
+        {"name": "Run_A_height", "value": 900.0, "expression": "Top_l1"},
+        {"name": "A_height", "value": 702.0, "expression": "Run_A_height - 208 mm"},
+    ]});
+    let made = remember("cabinet", &json!({"name": "A", "base_lift": 208}), "A");
+    let (_, params) = merge(&made[KEY], &json!({}), &design).unwrap();
+    assert_eq!(params["_run"], json!({"height": "Run_A_height"}));
+    // the height given another value (Edit): the cabinet leaves the run
+    let (_, params) = merge(&made[KEY], &json!({"height": 800}), &design).unwrap();
+    assert_eq!(params["_run"], json!(null));
+    // a cabinet whose height follows nothing: no run
+    let design = json!({"params": [{"name": "A_height", "value": 702.0, "expression": "702 mm"}]});
+    let (_, params) = merge(&made[KEY], &json!({}), &design).unwrap();
+    assert_eq!(params["_run"], json!(null));
+}
+
+#[test]
+fn the_run_is_not_a_change_of_its_own() {
+    // `_run` is the state of the run as the design has it now: it is not a change of the
+    // cabinet, so an Edit that changes nothing builds nothing.
+    let params = json!({"name": "A", "_run": {"height": "Run_A_height"}});
+    let base = json!({"name": "A"});
+    assert!(changed(&params, &base).is_empty());
+    assert!(changed(&base, &params).is_empty());
+}
+
+#[test]
+fn the_run_is_not_remembered() {
+    // `_run` is read from the design on the next build, not remembered: a cabinet's metadata
+    // keeps no trace of the run it was in.
+    let params = json!({"name": "A", "base_lift": 208, "_run": {"height": "Run_A_height"}});
+    let kept = remember("cabinet", &params, "A");
+    assert_eq!(
+        kept[KEY]["params"],
+        json!({"name": "A", "base_lift": 208}),
+        "{kept}"
+    );
+}
+
+#[test]
+fn a_line_is_attached_changed_and_merged_into_what_the_cabinet_remembers() {
+    let remembered = json!({"entry": "cabinet", "params": {"name": "A", "doors": 1}});
+    let line = json!([{"type": "external_sketch_curve", "sketch": 1, "id": "l1"}]);
+    let changes =
+        json!({"line": line, "offset": 100, "start_at": "right", "width_from_line": true});
+    let (_, params) = merge(&remembered, &changes, &json!({})).unwrap();
+    assert_eq!(params["line"], line);
+    assert_eq!(
+        (params["offset"].clone(), params["start_at"].clone()),
+        (json!(100), json!("right"))
+    );
+    let base = merge(&remembered, &json!({}), &json!({})).unwrap().1;
+    let mut moved: Vec<String> = changed(&params, &base);
+    moved.sort();
+    assert_eq!(moved, ["line", "offset", "start_at", "width_from_line"]);
 }

@@ -186,6 +186,23 @@ def test_plinth_types(approval):
     assert "A Plinth" not in box and box["A Side L"][2] == 100 and box["A Side L"][0] == boxes(results[7])["A Side L"][0], box["A Side L"]
 
 
+def test_back_in_a_rabbet(approval):
+    # #288: the back (6 mm) in a rabbet 9 mm deep along the rear edge of the sides and bottom
+    # (and top), flush with their rear edges; with top rails it runs up to the sides' tops
+    results = designed(approval, {"back": "rabbet", **NONE}, [
+        plugin(approval, "cabinet", {"name": "A", "top": "full", "shelves": 0}),
+        plugin(approval, "cabinet", {"name": "B", "top": "rails", "shelves": 0, "place": "origin"}),
+        MEASURE])
+    box = boxes(results[2])
+    for name, top in (("A", 711), ("B", 720)):
+        back, side = box[f"{name} Back"], box[f"{name} Side L"]
+        assert back[4] == side[4] and round(back[4] - back[1]) == 6, (back, side)
+        assert round(back[3] - back[0]) == 582 and round(back[2]) == 9 and round(back[5]) == top, back
+    # each side loses 9 x 6 mm along its height, less the 9 mm the rails leave at the top
+    assert abs(volume(results[2], "A Side L") - (720 * 560 * 18 - 9 * 6 * 702)) < 1, volume(results[2], "A Side L")
+    assert abs(volume(results[2], "B Side L") - (720 * 560 * 18 - 9 * 6 * 711)) < 1, volume(results[2], "B Side L")
+
+
 def test_wall_mounts(approval):
     # A on a French cleat, B on a hanging rail without a back, C on a steel rail, D none; the cut
     # list, Joinery and a drawing of A, and E matched to D on a cleat.

@@ -15,6 +15,7 @@ const TOLERANCE: f64 = 0.5; // mm
 const DOG: f64 = 20.0; // dog hole diameter, mm
 const GRID: f64 = 96.0; // between dog holes, mm: the MFT pattern
 const EDGE: f64 = 60.0; // least from a dog hole to the piece's edge, mm
+const CLEAR: f64 = 50.0; // least from a joint to a cut-out or a tool's opening, mm
 
 // ponytail: the tool's shelf is a fixed 18 mm board on 18 x 40 battens, not fields.
 const BOARD: f64 = 18.0; // the tool shelf's thickness, mm
@@ -49,9 +50,10 @@ fn round(v: f64) -> f64 {
     (v * 1e6).round() / 1e6
 }
 
-/// A length in mm for the app, rounded.
+/// A length in mm for the app, rounded. A zero is a zero, not a minus zero.
 fn mm(v: f64) -> String {
-    crate::kit::mm(round(v))
+    let v = round(v);
+    crate::kit::mm(if v == 0.0 { 0.0 } else { v })
 }
 
 /// A plan box of a cabinet, or of one leg of a corner cabinet, and the way its front faces.
@@ -195,6 +197,15 @@ impl Piece {
         .to_vec()
     }
 
+    /// Its outline in the world, every length with its unit: the rule is that every length sent
+    /// to the app carries its unit (#323).
+    fn outline_with_units(&self) -> Vec<Value> {
+        self.outline()
+            .iter()
+            .map(|p| json!([mm(p[0]), mm(p[1])]))
+            .collect()
+    }
+
     /// Whether a point on the piece (as `world` takes it) is on it, its edge included.
     fn holds(&self, x: f64, y: f64) -> bool {
         let t = y / self.depth; // 0 at the front edge, 1 at the wall
@@ -243,9 +254,9 @@ pub fn plan(
     measure: &Value,
     cabinets: &[String],
     joint: &str,
-    overhangs: [f64; 3],
+    overhangs: [f64; 4],
 ) -> Result<(Vec<Piece>, f64), String> {
-    let [front_overhang, left_overhang, right_overhang] = overhangs;
+    let [front_overhang, left_overhang, right_overhang, back_overhang] = overhangs;
     check(
         !cabinets.is_empty(),
         "select the cabinets for the worktop first",
@@ -257,7 +268,7 @@ pub fn plan(
         if let Some((first, one)) = top {
             check(
                 (height - first).abs() <= TOLERANCE,
-                &format!("`{name}` is not as high as `{one}`: the worktop needs every cabinet's top at the same height"),
+                &format!("`{name}` is not as high as `{one}`: the worktop needs every cabinet's top at the same height, or choose Layout: Island or bench"),
             )?;
         }
         top = top.or(Some((height, name)));
@@ -289,11 +300,12 @@ pub fn plan(
         }
         let lo = (feet.iter().map(|f| span(f.plan, right).0)).fold(f64::INFINITY, f64::min);
         let hi = (feet.iter().map(|f| span(f.plan, right).1)).fold(f64::NEG_INFINITY, f64::max);
+        // A back overhang moves the run's back edge past its wall (a free-standing bench).
         runs.push(Run {
             front,
             right,
-            wall,
-            depth: wall - carcass + front_overhang,
+            wall: wall + back_overhang,
+            depth: wall - carcass + front_overhang + back_overhang,
             ends: [lo, hi],
             first: feet[0].cabinet.clone(),
         });
@@ -305,7 +317,7 @@ pub fn plan(
             check(
                 dot(a.front, b.front) != -1.0 || joined,
                 &format!(
-                    "`{}` and `{}` face opposite ways: make one worktop per run, with different names",
+                    "`{}` and `{}` face opposite ways: make one worktop per run, with different names, or choose Layout: Island or bench",
                     a.first, b.first
                 ),
             )?;
@@ -337,7 +349,7 @@ pub fn plan(
         check(
             ok,
             &format!(
-                "the runs of `{}` and `{}` do not meet in a corner: make one worktop per run, with different names",
+                "the runs of `{}` and `{}` do not meet in a corner: make one worktop per run, with different names, or choose Layout: Island or bench",
                 a.first, b.first
             ),
         )?;
@@ -390,20 +402,209 @@ pub fn plan(
     Ok((pieces, top.map(|t| t.0).unwrap_or_default()))
 }
 
+/// An island or bench top: the whole of it as one piece, the height of its underside, the
+/// cabinets lower than that, the share of it no cabinet stands on, and the cabinets' edges on
+/// it (along it from its left end, across it from its front edge), where a joint is carried.
+pub struct Island {
+    pub piece: Piece,
+    pub top: f64,
+    pub lower: Vec<String>,
+    pub uncovered: f64,
+    pub edges: [Vec<f64>; 2],
+}
+
+/// An island or bench (#295): one piece over the rectangle round all the selected cabinets
+/// (as Mobile base frames them), whichever way each faces, its front the way the first one
+/// faces, at the highest cabinet's top.
+pub fn island(measure: &Value, cabinets: &[String], overhangs: [f64; 4]) -> Result<Island, String> {
+    let [front_overhang, left_overhang, right_overhang, back_overhang] = overhangs;
+    check(
+        !cabinets.is_empty(),
+        "select the cabinets for the worktop first",
+    )?;
+    let mut all: Vec<(Vec<Foot>, f64)> = vec![];
+    for name in cabinets {
+        all.push(feet(measure, name)?);
+    }
+    let front = all[0].0[0].front;
+    let (right, back) = ([-front[1], front[0]], front.map(|v| -v));
+    let (mut along, mut across) = (
+        (f64::INFINITY, f64::NEG_INFINITY),
+        (f64::INFINITY, f64::NEG_INFINITY),
+    );
+    let (mut covered, mut boxes) = (0.0, vec![]);
+    for (feet, _) in &all {
+        let mut own = [
+            f64::INFINITY,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::NEG_INFINITY,
+        ];
+        for foot in feet {
+            let p = foot.plan;
+            own = [
+                own[0].min(p[0]),
+                own[1].min(p[1]),
+                own[2].max(p[2]),
+                own[3].max(p[3]),
+            ];
+        }
+        let (r, b) = (span(own, right), span(own, back));
+        along = (along.0.min(r.0), along.1.max(r.1));
+        across = (across.0.min(b.0), across.1.max(b.1));
+        // its feet's area: a corner cabinet's two legs overlap in the corner
+        let area = |p: Plan| (p[2] - p[0]).max(0.0) * (p[3] - p[1]).max(0.0);
+        covered += feet.iter().map(|f| area(f.plan)).sum::<f64>();
+        if let [a, b] = feet.as_slice() {
+            let (a, b) = (a.plan, b.plan);
+            covered -= area([
+                a[0].max(b[0]),
+                a[1].max(b[1]),
+                a[2].min(b[2]),
+                a[3].min(b[3]),
+            ]);
+        }
+        boxes.push((r, b));
+    }
+    let area = (along.1 - along.0) * (across.1 - across.0);
+    check(
+        covered >= area / 2.0,
+        "the picked cabinets cover less than half of the rectangle round them: pick only the cabinets under one top",
+    )?;
+    let top = all.iter().map(|a| a.1).fold(f64::NEG_INFINITY, f64::max);
+    let lower = (cabinets.iter().zip(&all))
+        .filter(|(_, a)| top - a.1 > TOLERANCE)
+        .map(|(name, _)| name.clone())
+        .collect();
+    let (l, r) = (along.0 - left_overhang, along.1 + right_overhang);
+    let piece = Piece {
+        right,
+        back,
+        wall: across.1 + back_overhang,
+        depth: across.1 - across.0 + front_overhang + back_overhang,
+        left: (l, l),
+        right_end: (r, r),
+    };
+    let (x0, y0) = (l, across.0 - front_overhang);
+    let mut edges = [vec![], vec![]];
+    for (r, b) in boxes {
+        edges[0].extend([r.0 - x0, r.1 - x0]);
+        edges[1].extend([b.0 - y0, b.1 - y0]);
+    }
+    Ok(Island {
+        piece,
+        top,
+        lower,
+        uncovered: round((1.0 - covered / area).max(0.0)),
+        edges,
+    })
+}
+
+/// Where to joint a length from `lo` to `hi` into pieces at most `max` long: from `lo`, the
+/// furthest of `candidates` (cabinet edges, which carry the joint) from half `max` to `max` on and
+/// outside every `forbidden` stretch; with none, at `lo + max`, pulled back out of a forbidden
+/// stretch.
+pub fn joints(
+    lo: f64,
+    hi: f64,
+    max: f64,
+    candidates: &[f64],
+    forbidden: &[(f64, f64)],
+) -> Result<Vec<f64>, String> {
+    let blocked = |c: f64| forbidden.iter().find(|f| c > f.0 + 1e-6 && c < f.1 - 1e-6);
+    let mut cuts = vec![];
+    let mut at = lo;
+    while hi - at > max + 1e-6 {
+        // ponytail: an edge nearer than half the stock (a carcass front just past the front
+        // overhang) would leave a strip; the stock's reach is taken then, so a top jointed round
+        // an opening can end in a narrow last piece.
+        let edge = (candidates.iter().copied())
+            .filter(|&c| c >= at + max / 2.0 && c <= at + max + 1e-6 && blocked(c).is_none())
+            .fold(f64::NAN, f64::max);
+        let mut next = if edge.is_nan() { at + max } else { edge };
+        while let Some(f) = blocked(next) {
+            next = f.0;
+        }
+        check(
+            next > at + TOLERANCE,
+            "the cut-out or the tool's opening lies where the top must be jointed: move it, or use a bigger sheet or stock",
+        )?;
+        cuts.push(round(next));
+        at = next;
+    }
+    Ok(cuts)
+}
+
+/// `whole` cut into pieces that fit `max` (along its length, across its depth), the joints on
+/// the cabinets' `edges` where they can be and clear of `forbidden` rectangles on it (plus
+/// `CLEAR`): front to back, then left to right.
+// ponytail: the strips run along the piece's length, its front the first cabinet's; a top deeper
+// than it is long is cut the short way.
+pub fn split(
+    whole: &Piece,
+    edges: &[Vec<f64>; 2],
+    max: [f64; 2],
+    forbidden: &[[f64; 4]],
+) -> Result<Vec<Piece>, String> {
+    let stretches = |i: usize| -> Vec<(f64, f64)> {
+        (forbidden.iter())
+            .map(|r| (r[i] - CLEAR, r[i + 2] + CLEAR))
+            .collect()
+    };
+    let bounds = |end: f64, cuts: Vec<f64>| -> Vec<(f64, f64)> {
+        let all: Vec<f64> = [vec![0.0], cuts, vec![end]].concat();
+        all.windows(2).map(|w| (w[0], w[1])).collect()
+    };
+    let xs = bounds(
+        whole.length(),
+        joints(0.0, whole.length(), max[0], &edges[0], &stretches(0))?,
+    );
+    let ys = bounds(
+        whole.depth,
+        joints(0.0, whole.depth, max[1], &edges[1], &stretches(1))?,
+    );
+    let (s, front) = (whole.start(), whole.wall - whole.depth);
+    let mut pieces = vec![];
+    for &(y0, y1) in &ys {
+        for &(x0, x1) in &xs {
+            pieces.push(Piece {
+                wall: front + y1,
+                depth: y1 - y0,
+                left: (s + x0, s + x0),
+                right_end: (s + x1, s + x1),
+                ..whole.clone()
+            });
+        }
+    }
+    Ok(pieces)
+}
+
+/// The cabinet under a tool's opening and where its shelf goes.
+struct Under {
+    name: String,
+    /// The tool shelf's rectangle on the piece, as `fits` takes it.
+    shelf: [f64; 4],
+    /// The top of its `Bottom` (its lowest point without one), and of the cabinet.
+    floor: f64,
+    top: f64,
+    /// Whether the cabinet's sides stand across the piece's length (it faces the piece's end).
+    across: bool,
+}
+
 /// The cabinet under a tool's opening on `piece` (a rectangle on it, as `fits` takes it): the
-/// one of `cabinets` whose two sides, each square to the run, stand either side of the opening
-/// with its middle within their depth. Its name, the tool shelf's rectangle on the piece
-/// (between the sides' inner faces, from the back's front face to the sides' front edge),
-/// and its floor: the top of its `Bottom`, or its lowest point without one.
+/// one of `cabinets` whose two sides, each square to the way it faces, stand either side of the
+/// opening with its middle within their depth; the shelf between the sides' inner faces, from
+/// the back's front face to the sides' front edge. Each cabinet by its own facing (#295), so
+/// one back to back with the first, or turned across an island's end, is found too.
 fn under(
     measure: &Value,
     cabinets: &[String],
     piece: &Piece,
     opening: [f64; 4],
-) -> Result<(String, [f64; 4], f64), String> {
+) -> Result<Under, String> {
     let (s, y0) = (piece.start(), piece.wall - piece.depth);
-    let (u0, u1) = (s + opening[0], s + opening[2]);
-    let middle = y0 + (opening[1] + opening[3]) / 2.0;
+    let (at, size) = piece.world_box(opening);
+    let hole = [at[0], at[1], at[0] + size[0], at[1] + size[1]];
     let bbox = |name: String| {
         let all = measure["bodies"].as_array().into_iter().flatten();
         all.into_iter()
@@ -412,41 +613,60 @@ fn under(
     };
     for name in cabinets {
         let c = select::named(measure, name)?;
-        let [l, r] = c
-            .sides
-            .map(|side| (span(side, piece.right), span(side, piece.back)));
+        let r = c.toward("right").0;
+        let right: V = [r[0], r[1]];
+        let back: V = [-right[1], right[0]];
+        let (u0, u1) = span(hole, right);
+        let (h0, h1) = span(hole, back);
+        let middle = (h0 + h1) / 2.0;
+        let [l, r] = c.sides.map(|side| (span(side, right), span(side, back)));
         let square = |(a, w): ((f64, f64), (f64, f64))| a.1 - a.0 < w.1 - w.0;
-        let (left, right) = match l.0 .0 <= r.0 .0 {
+        let (left, right_side) = match l.0 .0 <= r.0 .0 {
             true => (l, r),
             false => (r, l),
         };
-        let front = left.1 .0.max(right.1 .0);
-        let back = left.1 .1.min(right.1 .1);
-        let fits = square(l) && square(r) && left.0 .1 <= u0 + 1e-6 && u1 <= right.0 .0 + 1e-6;
-        if !fits || !(front..=back).contains(&middle) {
+        let front = left.1 .0.max(right_side.1 .0);
+        let behind = left.1 .1.min(right_side.1 .1);
+        let fits = square(l) && square(r) && left.0 .1 <= u0 + 1e-6 && u1 <= right_side.0 .0 + 1e-6;
+        if !fits || !(front..=behind).contains(&middle) {
             continue;
         }
         // A grooved back stands between the sides, an overlaid one behind them.
-        let back = match c.back == Plan::default() {
-            true => back,
-            false => span(c.back, piece.back).0.min(back),
+        let behind = match c.back == Plan::default() {
+            true => behind,
+            false => span(c.back, back).0.min(behind),
         };
+        check(
+            h1 <= behind + 1e-6,
+            "the tool's opening reaches over the cabinet's back",
+        )?;
         let floor = match bbox(format!("{name} Bottom")) {
             Some(b) => b["bbox"]["max"][2].as_f64().unwrap_or(c.min[2]),
             None => c.min[2],
         };
-        let shelf = [left.0 .1 - s, front - y0, right.0 .0 - s, back - y0];
-        check(
-            opening[3] <= shelf[3] + 1e-6,
-            "the tool's opening reaches over the cabinet's back",
-        )?;
-        return Ok((name.clone(), shelf, floor));
+        // the shelf from the cabinet's axes back onto the piece
+        let corners = [(left.0 .1, front), (right_side.0 .0, behind)]
+            .map(|(a, b)| [a * right[0] + b * back[0], a * right[1] + b * back[1]]);
+        let plan = [
+            corners[0][0].min(corners[1][0]),
+            corners[0][1].min(corners[1][1]),
+            corners[0][0].max(corners[1][0]),
+            corners[0][1].max(corners[1][1]),
+        ];
+        let (x, y) = (span(plan, piece.right), span(plan, piece.back));
+        return Ok(Under {
+            name: name.clone(),
+            shelf: [x.0 - s, y.0 - y0, x.1 - s, y.1 - y0].map(round),
+            floor,
+            top: c.max[2],
+            across: dot(right, piece.right).abs() < 0.5,
+        });
     }
     Err("the tool's opening must lie between the sides of one cabinet".into())
 }
 
 /// The boards of `cabinet` that `space` (a world box: min, max) passes through and that may
-/// be cut (`cuttable`: the top and a sink base's rails, which get the tool's opening too). Any
+/// be cut (`cuttable`: the top or the rails, which get the tool's opening too). Any
 /// other body of the cabinet in it (a shelf, a divider, a door) is refused; its sides and back
 /// may touch it.
 fn crossing(
@@ -532,6 +752,72 @@ pub fn piece_of(body: &str, name: &str) -> bool {
     })
 }
 
+/// The file (`worktop/<prefix>.json`) holding the values a worktop was made with, for the
+/// dialog hook to fill the dialog when a piece of it is picked.
+pub fn file(name: &str) -> String {
+    format!("worktop/{}.json", crate::kit::prefix(name))
+}
+
+/// Which of the worktops whose files are `files` the body `body` is a piece of (`piece_of`, by
+/// the names' prefixes): the longest name first. None for any other body.
+pub fn file_owner<'a>(body: &str, files: &[&'a str]) -> Option<&'a str> {
+    let body = crate::kit::prefix(body);
+    (files.iter())
+        .filter(|f| {
+            let name = f
+                .strip_prefix("worktop/")
+                .and_then(|f| f.strip_suffix(".json"));
+            name.and_then(|w| body.strip_prefix(w)).is_some_and(|r| {
+                r.is_empty()
+                    || [
+                        "_Tool_shelf",
+                        "_Tool_batten_L",
+                        "_Tool_batten_R",
+                        "_Wing",
+                        "_Wing_Leg_1",
+                        "_Wing_Leg_2",
+                    ]
+                    .contains(&r)
+                    || (r.strip_prefix('_'))
+                        .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+            })
+        })
+        .max_by_key(|f| f.len())
+        .copied()
+}
+
+/// What a worktop's file keeps of its `params`: the dialog's fields (not the pick, the settings'
+/// material, thickness and stock, or the `_` values the run adds).
+pub fn kept(params: &Value) -> Value {
+    let mut kept = params.clone();
+    if let Some(all) = kept.as_object_mut() {
+        all.retain(|k, _| {
+            !k.starts_with('_')
+                && ![
+                    "selection",
+                    "material",
+                    "thickness",
+                    "stock_length",
+                    "stock_depth",
+                ]
+                .contains(&k.as_str())
+        });
+    }
+    kept
+}
+
+/// The Worktop dialog's values for an existing worktop, from its file `kept`: each field's
+/// default, and a hint on Name that it is that worktop being edited.
+pub fn fields(kept: &Value) -> Value {
+    let mut reply = json!({});
+    for (key, value) in kept.as_object().into_iter().flatten() {
+        reply[key] = json!({ "default": value });
+    }
+    let name = kept["name"].as_str().unwrap_or("Worktop");
+    reply["name"]["hint"] = json!(format!("Editing {name}"));
+    reply
+}
+
 /// The components of which `body` may be a piece, the longest name first: of "Worktop" and
 /// "Worktop 2", the body "Worktop 2" is the second's own before it is the first's piece 2.
 pub fn owners<'a>(body: &str, components: &[&'a str]) -> Vec<&'a str> {
@@ -577,8 +863,57 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
         size("front_overhang", 40.0)?,
         size("left_overhang", 0.0)?,
         size("right_overhang", 0.0)?,
+        size("back_overhang", 0.0)?,
     ];
-    let (pieces, top) = plan(measure, cabinets, &joint, overhangs)?;
+    let layout = choice("layout", "runs", &["runs", "island"])?;
+    let (mut lower, mut uncovered, mut whole) = (vec![], 0.0, None);
+    // An island's joints keep clear of the cut-out (its ledge too) and the tool's opening.
+    let mut openings = vec![];
+    if p["cutout"].as_str().is_some_and(|c| c != "none") {
+        let (l, w) = (size("cutout_length", 500.0)?, size("cutout_width", 400.0)?);
+        let (cx, cy) = (size("cutout_x", 600.0)?, size("cutout_y", 300.0)?);
+        let ledge = match p["cutout"] == "rebated" {
+            true => size("rebate_width", 10.0)?,
+            false => 0.0,
+        };
+        let (l, w) = (l / 2.0 + ledge, w / 2.0 + ledge);
+        openings.push([cx - l, cy - w, cx + l, cy + w]);
+    }
+    if p["tool"] == "benchtop" {
+        let gap = size("tool_clearance", 3.0)?;
+        let (w, d) = (
+            size("tool_width", 640.0)? / 2.0 + gap,
+            size("tool_depth", 540.0)? / 2.0 + gap,
+        );
+        let (tx, ty) = (size("tool_x", 600.0)?, size("tool_y", 300.0)?);
+        openings.push([tx - w, ty - d, tx + w, ty + d]);
+    }
+    let (pieces, top) = match layout.as_str() {
+        "island" => {
+            let found = island(measure, cabinets, overhangs)?;
+            (lower, uncovered) = (found.lower, found.uncovered);
+            // Worktop stock is bought so deep and so long; a sheet material comes in sheets.
+            let max = match crate::material::SHEETS
+                .contains(&p["material"].as_str().unwrap_or("Oak"))
+            {
+                true => {
+                    let sheet = |i: usize| p["_sheet"][i].as_f64().unwrap_or([2420.0, 1200.0][i]);
+                    [sheet(0), sheet(1)]
+                }
+                false => [size("stock_length", 3000.0)?, size("stock_depth", 610.0)?],
+            };
+            check(
+                max[0] > 0.0 && max[1] > 0.0,
+                "the worktop stock's length and depth must be more than 0",
+            )?;
+            whole = Some(found.piece.clone());
+            (
+                split(&found.piece, &found.edges, max, &openings)?,
+                found.top,
+            )
+        }
+        _ => plan(measure, cabinets, &joint, overhangs)?,
+    };
     let count = pieces.len();
     let names: Vec<String> = (0..count).map(|n| body(&name, n, count)).collect();
     for (piece, body) in pieces.iter().zip(&names) {
@@ -588,7 +923,7 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
                 "solid.box",
                 json!({
                     "length": mm(size[0]), "width": mm(size[1]), "height": mm(thickness),
-                    "corner": [at[0], at[1], top], "operation": "new",
+                    "corner": [mm(at[0]), mm(at[1]), mm(top)], "operation": "new",
                     "name": body, "body_name": body,
                 }),
             ));
@@ -597,11 +932,12 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
         let sketch = format!("{body} outline");
         kit.push((
             "sketch.create",
-            json!({"plane": {"origin": [0, 0, top], "x_dir": [1, 0, 0], "y_dir": [0, 1, 0]}, "name": sketch}),
+            json!({"plane": {"origin": [mm(0.0), mm(0.0), mm(top)], "x_dir": [1, 0, 0], "y_dir": [0, 1, 0]},
+                   "name": sketch}),
         ));
         kit.push((
             "sketch.line",
-            json!({"points": piece.outline(), "closed": true}),
+            json!({"points": piece.outline_with_units(), "closed": true}),
         ));
         kit.push(("sketch.finish", json!({})));
         kit.push((
@@ -612,8 +948,27 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
             }),
         ));
     }
-    // Dog holes and the cut-out go into the first piece, the longest.
-    let (first, target) = (&pieces[0], &names[0]);
+    // Dog holes, the cut-out, the tool and the wing go on the first piece, the longest; on an
+    // island on the whole top, measured from its front left corner, through every piece.
+    let island_top = whole.is_some();
+    let first = whole.as_ref().unwrap_or(&pieces[0]);
+    let (target, targets) = match island_top {
+        true => (&name, names.clone()),
+        false => (&names[0], vec![names[0].clone()]),
+    };
+    // the pieces dog holes go into, with where each lies on `first`
+    let holed: Vec<(&String, [f64; 4])> = match island_top {
+        true => (pieces.iter().zip(&names))
+            .map(|(piece, body)| {
+                let (x, y) = (
+                    piece.start() - first.start(),
+                    piece.wall - piece.depth - (first.wall - first.depth),
+                );
+                (body, [x, y, x + piece.length(), y + piece.depth])
+            })
+            .collect(),
+        false => vec![(&names[0], [0.0, 0.0, first.length(), first.depth])],
+    };
     let up = |v: V| json!([v[0], v[1], 0]);
     let mut holes = 0;
     let dogs = choice("dog_holes", "none", &["none", "all", "zone"])?;
@@ -639,33 +994,63 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
         let too_small = format!("there is no room for a dog hole on `{target}` ({EDGE} mm from its edges, in the zone if given)");
         let (nx, x0) = grid(area[0], area[2], margin).ok_or(&too_small)?;
         let (ny, y0) = grid(area[1], area[3], margin).ok_or(&too_small)?;
-        let hole = format!("{name} dog hole");
-        let at = first.world(x0, y0);
-        kit.push((
-            "solid.cylinder",
-            json!({
-                "diameter": mm(DOG), "height": mm(thickness), "base": [at[0], at[1], top],
-                "axis": "Z", "operation": "cut", "targets": [target], "name": hole,
-            }),
-        ));
-        // One cylinder and a pattern of it, so a big top stays within the command limit.
-        let rows: Vec<(V, usize)> = [(first.right, nx), (first.back, ny)]
-            .into_iter()
-            .filter(|row| row.1 > 1)
-            .collect();
-        if !rows.is_empty() {
-            let mut args = json!({
-                "features": [hole], "name": format!("{name} dog holes"),
-                "dir1": up(rows[0].0), "count1": rows[0].1, "spacing1": mm(GRID),
-            });
-            if let Some(&(dir, n)) = rows.get(1) {
-                args["dir2"] = up(dir);
-                args["count2"] = json!(n);
-                args["spacing2"] = json!(mm(GRID));
+        // One grid over the whole top; each piece gets the holes clear of its joints (a
+        // dog hole's margin from an edge that is not the top's), as one cylinder and a
+        // pattern of it, so a big top stays within the command limit.
+        let m = EDGE + DOG / 2.0;
+        let (lx, ly) = (first.length(), first.depth);
+        for &(body, r) in &holed {
+            let inner = |v: f64, end: f64| v > 1e-6 && v < end - 1e-6;
+            let range = |lo: f64, hi: f64, end: f64, start: f64, n: usize| {
+                let lo = if inner(lo, end) { lo + m } else { lo };
+                let hi = if inner(hi, end) { hi - m } else { hi };
+                let a = ((lo - start) / GRID - 1e-9).ceil().max(0.0) as usize;
+                let b = ((hi - start) / GRID + 1e-9).floor();
+                let b = if b < 0.0 {
+                    None
+                } else {
+                    Some((b as usize).min(n - 1))
+                };
+                b.filter(|&b| b >= a).map(|b| (a, b - a + 1))
+            };
+            let (Some((ix, cx)), Some((iy, cy))) =
+                (range(r[0], r[2], lx, x0, nx), range(r[1], r[3], ly, y0, ny))
+            else {
+                continue;
+            };
+            let label = match holed.len() {
+                1 => name.clone(),
+                _ => body.clone(),
+            };
+            let hole = format!("{label} dog hole");
+            let at = first.world(x0 + ix as f64 * GRID, y0 + iy as f64 * GRID);
+            kit.push((
+                "solid.cylinder",
+                json!({
+                    "diameter": mm(DOG), "height": mm(thickness),
+                    "base": [mm(at[0]), mm(at[1]), mm(top)],
+                    "axis": "Z", "operation": "cut", "targets": [body], "name": hole,
+                }),
+            ));
+            let rows: Vec<(V, usize)> = [(first.right, cx), (first.back, cy)]
+                .into_iter()
+                .filter(|row| row.1 > 1)
+                .collect();
+            if !rows.is_empty() {
+                let mut args = json!({
+                    "features": [hole], "name": format!("{label} dog holes"),
+                    "dir1": up(rows[0].0), "count1": rows[0].1, "spacing1": mm(GRID),
+                });
+                if let Some(&(dir, n)) = rows.get(1) {
+                    args["dir2"] = up(dir);
+                    args["count2"] = json!(n);
+                    args["spacing2"] = json!(mm(GRID));
+                }
+                kit.push(("solid.pattern.rectangular", args));
             }
-            kit.push(("solid.pattern.rectangular", args));
+            holes += cx * cy;
         }
-        holes = nx * ny;
+        check(holes > 0, &too_small)?;
     }
     let cutout = choice("cutout", "none", &["none", "plain", "rebated"])?;
     if cutout != "none" {
@@ -683,7 +1068,7 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
                 "solid.box",
                 json!({
                     "length": mm(size[0]), "width": mm(size[1]), "height": mm(height),
-                    "corner": [at[0], at[1], z], "operation": "cut", "targets": [target],
+                    "corner": [mm(at[0]), mm(at[1]), mm(z)], "operation": "cut", "targets": targets,
                     "name": format!("{name} {key}"),
                 }),
             ));
@@ -723,6 +1108,10 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
             "wing length must be at least 70 mm, so both legs stand under the wing",
         )?;
         check(long > 0.0, "wing length must be more than 0")?;
+        check(
+            !island_top || pieces.iter().all(|piece| (piece.depth - first.depth).abs() < 1e-6),
+            "a side wing needs an island top of one piece front to back: choose deeper stock or a sheet material",
+        )?;
         let square = match side.as_str() {
             "left" => (first.left.0 - first.left.1).abs() < 1e-6,
             _ => (first.right_end.0 - first.right_end.1).abs() < 1e-6,
@@ -751,7 +1140,8 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
         if fold {
             // The hinge line: along the end's lower edge, pointing so that opening turns the
             // wing down (towards the wall on the right end, away from it on the left).
-            // ponytail: numbers, as the whole worktop is; it is made again with it.
+            // The point is a plain mm number: a joint's point is the one place the app takes
+            // without a unit (the rule's exception); it is made again with the worktop.
             let (end, sign) = if side == "left" {
                 (0.0, -1.0)
             } else {
@@ -824,12 +1214,30 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
             first.fits(opening),
             &format!("the tool's opening does not fit on `{target}`"),
         )?;
-        let (cabinet, shelf, floor) = under(measure, cabinets, first, opening)?;
+        let below = under(measure, cabinets, first, opening)?;
+        let (cabinet, shelf, floor) = (below.name.clone(), below.shelf, below.floor);
         let surface = top + thickness;
         let shelf_top = surface - h;
         check(
             shelf_top <= top + 1e-6,
             "tool height: the tool is shorter than the worktop is thick, so the shelf would be above the worktop's underside",
+        )?;
+        // Under an island a lower cabinet may carry the tool on its own top (#295).
+        check(
+            shelf_top <= below.top + TOLERANCE,
+            &format!(
+                "tool height: the tool stands above `{cabinet}`'s top: make `{cabinet}` {} higher, or Tool height {}",
+                mm(shelf_top - below.top),
+                mm(surface - below.top)
+            ),
+        )?;
+        let on_top = below.top < top - TOLERANCE && shelf_top >= below.top - TOLERANCE;
+        // standing on the cabinet needs its top panel under it; rails leave the middle open
+        let has_top = (measure["bodies"].as_array().into_iter().flatten())
+            .any(|b| b["name"] == format!("{cabinet} Top").as_str());
+        check(
+            !on_top || has_top,
+            &format!("tool height: `{cabinet}` has no top panel to stand the tool on: make it with a full top, or choose a Tool height that puts the tool on a shelf"),
         )?;
         check(
             shelf_top - BOARD - BATTEN[1] >= floor - 1e-6,
@@ -854,39 +1262,44 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
             [at[0], at[1], shelf_top - BOARD - BATTEN[1]],
             [at[0] + size[0], at[1] + size[1], shelf_top],
         ];
-        crossing(measure, &cabinet, under, &[])?;
+        if !on_top {
+            crossing(measure, &cabinet, under, &[])?;
+        }
         let piece = |key: &str, r: [f64; 4], z: f64, height: f64, operation: &str| {
             let (at, size) = first.world_box(r);
             let body = format!("{name} {key}");
             let mut args = json!({
                 "length": mm(size[0]), "width": mm(size[1]), "height": mm(height),
-                "corner": [at[0], at[1], round(z)], "operation": operation, "name": body,
+                "corner": [mm(at[0]), mm(at[1]), mm(z)], "operation": operation, "name": body,
             });
             match operation {
-                "cut" => args["targets"] = json!([target]),
+                "cut" => args["targets"] = json!(targets),
                 _ => args["body_name"] = json!(body),
             }
             kit.push(("solid.box", args));
             body
         };
         piece("tool opening", opening, top, thickness, "cut");
-        let bodies = vec![
-            piece("Tool shelf", shelf, shelf_top - BOARD, BOARD, "new"),
-            piece(
-                "Tool batten L",
+        // the battens against the cabinet's sides, whichever way they stand on the piece
+        let (l, r) = match below.across {
+            false => (
                 [shelf[0], shelf[1], shelf[0] + BATTEN[0], shelf[3]],
-                shelf_top - BOARD - BATTEN[1],
-                BATTEN[1],
-                "new",
-            ),
-            piece(
-                "Tool batten R",
                 [shelf[2] - BATTEN[0], shelf[1], shelf[2], shelf[3]],
-                shelf_top - BOARD - BATTEN[1],
-                BATTEN[1],
-                "new",
             ),
-        ];
+            true => (
+                [shelf[0], shelf[1], shelf[2], shelf[1] + BATTEN[0]],
+                [shelf[0], shelf[3] - BATTEN[0], shelf[2], shelf[3]],
+            ),
+        };
+        let low = shelf_top - BOARD - BATTEN[1];
+        let bodies = match on_top {
+            true => vec![],
+            false => vec![
+                piece("Tool shelf", shelf, shelf_top - BOARD, BOARD, "new"),
+                piece("Tool batten L", l, low, BATTEN[1], "new"),
+                piece("Tool batten R", r, low, BATTEN[1], "new"),
+            ],
+        };
         // Bolt holes for the tool's feet (#172): a rectangle of them round the tool's middle,
         // `bolt_x` apart across and `bolt_y` front to back (0 and 0: none; one 0: a pair).
         let mut centres: Vec<(f64, f64)> = Vec::new();
@@ -899,6 +1312,10 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
                 }
             }
         }
+        check(
+            !on_top || centres.is_empty(),
+            &format!("bolt spacing: the tool stands on `{cabinet}`'s top, with no shelf to bolt it to: set both to 0"),
+        )?;
         let r = BOLT_D / 2.0;
         for (n, &(x, y)) in centres.iter().enumerate() {
             check(
@@ -932,11 +1349,19 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
             .collect::<Vec<_>>(),
         "thickness": thickness,
         "joint": joint,
+        "layout": layout,
         "dog_holes": holes,
         "cabinets": cabinets,
     });
     if !tool.is_null() {
         summary["tool"] = tool;
+    }
+    // An island bridges a lower cabinet and gaps: said, not refused.
+    if !lower.is_empty() {
+        summary["not_under_top"] = json!(lower);
+    }
+    if uncovered > 0.0 {
+        summary["uncovered"] = json!(uncovered);
     }
     Ok((commands, summary))
 }

@@ -91,15 +91,59 @@ fn an_edge_or_a_face_faces_away_from_the_wall() {
     let back = from_edge(&edges, &faces, 7).unwrap();
     assert_eq!(back.front, [0.0, 1.0]);
     // the face's bottom edge, at the floor, not its top one
-    let front = from_face(&edges, &faces, 3).unwrap();
+    let front = from_edge(&edges, &faces, face_bottom(&edges, &faces, 3).unwrap()).unwrap();
     assert_eq!(
         (front.a[2], front.b[2], front.front),
         (0.0, 0.0, [0.0, -1.0])
     );
     assert!(from_edge(&edges, &faces, 9).unwrap_err().contains("level"));
-    assert!(from_face(&edges, &faces, 0)
+    assert!(face_bottom(&edges, &faces, 0)
         .unwrap_err()
         .contains("upright"));
+}
+
+#[test]
+fn a_picked_edge_is_found_again_by_its_point_not_its_index() {
+    // picked as index 7 at (1000, 500, 0) before the wall was renumbered and lifted 198 mm:
+    // index 7 is now the back edge, the front bottom edge is 5 (the top one 1 is farther up)
+    let (mut edges, _) = wall();
+    for e in edges["edges"].as_array_mut().unwrap() {
+        for end in ["start", "end"] {
+            e[end][2] = json!(e[end][2].as_f64().unwrap() + 198.0);
+        }
+    }
+    let pick = json!({"type": "edge", "body": "Wall", "index": 7, "point": [1000.0, 500.0, 0.0]});
+    assert_eq!(edge_index(&edges, &pick, true), 5);
+    // no point remembered, or none through it: the index
+    assert_eq!(edge_index(&edges, &json!({"index": 7}), true), 7);
+    let away = json!({"index": 7, "point": [1000.0, 900.0, 0.0]});
+    assert_eq!(edge_index(&edges, &away, true), 7);
+    // picked by its end, under the upright edge 9: a floor line takes the level edge, a height
+    // line the upright one
+    let corner = json!({"index": 7, "point": [0.3, 500.0, 200.0]});
+    assert_eq!(edge_index(&edges, &corner, true), 5);
+    assert_eq!(edge_index(&edges, &corner, false), 9);
+}
+
+#[test]
+fn a_picked_edge_is_found_again_by_its_place_on_the_body() {
+    // the wall's front bottom edge (5): along X, on its -Y and -Z sides
+    let (edges, _) = wall();
+    let place = relative(&edges, 5).unwrap();
+    assert_eq!(place, json!({"axis": 0, "at": [0.5, 0.0, 0.0]}));
+    // the wall made 500 longer, moved 300 along Y and up 198, its edges numbered again: the
+    // front bottom edge is 2 now, the back one 5
+    let moved = json!({"edges": [
+        {"index": 2, "start": [2500.0, 800.0, 198.0], "end": [0.0, 800.0, 198.0]},
+        {"index": 5, "start": [0.0, 900.0, 198.0], "end": [2500.0, 900.0, 198.0]},
+        {"index": 7, "start": [0.0, 800.0, 2598.0], "end": [2500.0, 800.0, 2598.0]},
+        {"index": 9, "start": [0.0, 800.0, 198.0], "end": [0.0, 800.0, 2598.0]},
+    ]});
+    let pick = json!({"type": "edge", "index": 5, "point": [1000.0, 500.0, 0.0], "box": place});
+    assert_eq!(edge_index(&moved, &pick, true), 2);
+    // nothing there any more: none, so the cabinet stays where it stands
+    let gone = json!({"edges": [moved["edges"][1].clone(), moved["edges"][3].clone()]});
+    assert_eq!(edge_index(&gone, &pick, true), u64::MAX);
 }
 
 #[test]

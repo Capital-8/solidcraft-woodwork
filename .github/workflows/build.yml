@@ -15,7 +15,7 @@ permissions:
   contents: write # to attach the package to a release; pull requests from forks get read
 
 env:
-  SOLIDCRAFT: 0.51.2 # the app version the end-to-end tests run against
+  SOLIDCRAFT: 0.53.0 # the app version the end-to-end tests run against
 
 jobs:
   # A pull request that only changes files the build does not read (listed below) skips the
@@ -33,7 +33,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/${{ github.event.pull_request.number }}/files" --jq '.[] | .filename, (.previous_filename // empty)')
-          other=$(grep -Ev '^(PLAN\.md|CONTRIBUTING\.md|SECURITY\.md|solidcraft-workshop\.json|\.coderabbit\.yaml|\.github/(ISSUE_TEMPLATE/.*|PULL_REQUEST_TEMPLATE\.md|FUNDING\.yml|dependabot\.yml|workflows/pr-checks\.yml))$' <<<"$files" || true)
+          other=$(grep -Ev '^(PLAN\.md|CONTRIBUTING\.md|SECURITY\.md|solidcraft-workshop\.json|\.coderabbit\.yaml|\.github/(ISSUE_TEMPLATE/.*|pull_request_template\.md|FUNDING\.yml|dependabot\.yml|workflows/(pr-checks|claim)\.yml)|README\.md|CLAUDE\.md|AGENTS\.md|\.agents/.*|\.claude/.*)$' <<<"$files" || true)
           if [ -n "$other" ]; then echo "build=true" >> "$GITHUB_OUTPUT"; else echo "Nothing the build reads changed."; fi
 
   build:
@@ -55,6 +55,8 @@ jobs:
         run: cargo fmt --check
       - name: Clippy
         run: cargo clippy --all-targets -- -D warnings
+      - name: Claim bot tests
+        run: node --test scripts/claim/claim.test.js
 
       - name: Get the SolidCraft CLI
         env:
