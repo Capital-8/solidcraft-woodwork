@@ -3146,7 +3146,8 @@ fn torsion(more: Value) -> Value {
         "name": "Bench box", "width": 2420, "height": 120, "depth": 1200, "dividers": 12,
         "shelves": 0, "back": "frame", "back_thickness": 18, "joints": "dowels",
         "joints_inner": "dowels", "_front": true, "_skins": true,
-        "_divider_pitch": [201, 192], "_cross": [201, 192, 5],
+        "_divider_at": [201, 393, 585, 777, 969, 1161, 1353, 1545, 1737, 1929, 2121, 2313],
+        "_cross": [201, 192, 5],
     });
     for (k, v) in more.as_object().unwrap() {
         p[k] = v.clone();
@@ -3221,24 +3222,26 @@ fn skins_lie_over_the_sides() {
 }
 
 #[test]
-fn dividers_at_a_pitch_from_the_left() {
+fn dividers_placed_from_the_left() {
     let (commands, _) = build(&torsion(json!({}))).unwrap();
     let param = |n: &str| named(&commands, n)["expression"].clone();
-    assert_eq!(param("Bench_box_divider_start"), "201 mm");
-    assert_eq!(param("Bench_box_divider_pitch"), "192 mm");
-    // divider k's centre at start + (k - 1) * pitch
+    assert_eq!(param("Bench_box_divider_1"), "201 mm");
+    assert_eq!(param("Bench_box_divider_12"), "2313 mm");
+    // divider k's centre is its parameter
     let third = named(&commands, "Bench box Divider 3");
     assert_eq!(
         third["corner"][0],
-        "Bench_box_divider_start + Bench_box_divider_pitch*2 + Bench_box_thickness/2 - Bench_box_thickness - Bench_box_width/2"
+        "Bench_box_divider_3 + Bench_box_thickness/2 - Bench_box_thickness - Bench_box_width/2"
     );
     // more than the dialog's 10 dividers
     assert!(count(&commands, "solid.box") >= 12);
     let err = build(&json!({"dividers": 12})).unwrap_err();
     assert_eq!(err, "dividers must be 0 to 10");
-    // no doors or shelves with them
+    // no doors or shelves with them, and one centre a divider
     let err = build(&torsion(json!({"shelves": 1}))).unwrap_err();
     assert!(err.contains("take no doors, drawers or shelves"), "{err}");
+    let err = build(&torsion(json!({"dividers": 11}))).unwrap_err();
+    assert!(err.contains("each divider's centre"), "{err}");
 }
 
 #[test]
@@ -3252,7 +3255,7 @@ fn cross_dividers_run_between_the_dividers() {
     );
     assert_eq!(
         first["length"],
-        "(Bench_box_divider_start + Bench_box_divider_pitch*0 - Bench_box_thickness/2 - (Bench_box_thickness))"
+        "(Bench_box_divider_1 - Bench_box_thickness/2 - (Bench_box_thickness))"
     );
     assert_eq!(
         first["corner"][1],
@@ -3317,10 +3320,10 @@ fn slots_in_the_frame_one_per_wide_compartment() {
         let slot = named(&commands, &format!("Bench box {board} slot 1"));
         assert_eq!(slot["operation"], "cut");
         assert_eq!(slot["targets"], json!([format!("Bench box {board}")]));
-        // the clear height less 20 mm at the bottom and the top, round ends
+        // the clear height less the margin (20 mm by default) at the bottom and the top
         assert_eq!(
             slot["height"],
-            "((Bench_box_height - 0 mm - 2*Bench_box_thickness) - 40 mm)"
+            "((Bench_box_height - 0 mm - 2*Bench_box_thickness) - 2*Bench_box_opening_margin)"
         );
         let end = named(&commands, &format!("Bench box {board} slot 1 end R"));
         assert_eq!(end["diameter"], slot["height"]);
@@ -3338,7 +3341,7 @@ fn slots_in_the_frame_one_per_wide_compartment() {
         .all(|c| c.1["name"] != "Bench box Back slot 1"));
     // a compartment narrower than 120 mm inside gets none
     let (commands, _) = build(&torsion(
-        json!({"_openings": "front", "_divider_pitch": [201, 120]}),
+        json!({"_openings": "front", "_divider_at": (0..12).map(|k| 201 + 80 * k).collect::<Vec<_>>()}),
     ))
     .unwrap();
     assert!(commands
@@ -3346,7 +3349,7 @@ fn slots_in_the_frame_one_per_wide_compartment() {
         .all(|c| c.1["name"] != "Bench box Front slots 1"));
     // a wider last compartment gets its own
     let (commands, _) = build(&torsion(
-        json!({"_openings": "front", "_divider_pitch": [154, 192]}),
+        json!({"_openings": "front", "_divider_at": (0..12).map(|k| 154 + 192 * k).collect::<Vec<_>>()}),
     ))
     .unwrap();
     named(&commands, "Bench box Front slot 13");
@@ -3424,18 +3427,18 @@ fn a_frame_back_alone_is_a_board_of_the_carcass() {
 }
 
 #[test]
-fn a_divider_pitch_alone_spaces_the_dividers_from_the_left() {
-    let p = json!({"width": 1000, "shelves": 0, "dividers": 3, "_divider_pitch": [250, 200]});
+fn placed_dividers_alone_stand_where_given() {
+    let p = json!({"width": 1000, "shelves": 0, "dividers": 3, "_divider_at": [250, 450, 700]});
     let (commands, _) = build(&p).unwrap();
     assert_eq!(
-        named(&commands, "Cabinet_divider_start")["expression"],
-        "250 mm"
+        named(&commands, "Cabinet_divider_3")["expression"],
+        "700 mm"
     );
     assert_eq!(
         named(&commands, "Cabinet Divider 2")["corner"][0],
-        "Cabinet_divider_start + Cabinet_divider_pitch*1 + Cabinet_thickness/2 - Cabinet_thickness - Cabinet_width/2"
+        "Cabinet_divider_2 + Cabinet_thickness/2 - Cabinet_thickness - Cabinet_width/2"
     );
-    let err = build(&json!({"dividers": 2, "doors": 3, "_divider_pitch": [250, 200]})).unwrap_err();
+    let err = build(&json!({"dividers": 2, "doors": 3, "_divider_at": [250, 500]})).unwrap_err();
     assert!(err.contains("take no doors, drawers or shelves"), "{err}");
 }
 
@@ -3504,8 +3507,8 @@ fn the_dividers_depth_check_counts_the_front_board() {
 
 #[test]
 fn a_slot_as_long_as_it_is_high_is_none() {
-    // a 190 mm box: 114 mm high, as long as a 174 mm compartment's slot would be
-    let (commands, _) = build(&torsion(json!({"height": 190, "_openings": "front"}))).unwrap();
+    // a 214 mm box: 138 mm high, longer than a 174 mm compartment's slot (134) would be
+    let (commands, _) = build(&torsion(json!({"height": 214, "_openings": "front"}))).unwrap();
     assert!(commands
         .iter()
         .all(|c| c.1["name"] != "Bench box Front slot 1"));
@@ -3535,4 +3538,28 @@ fn cross_dividers_on_both_sides_of_a_divider_refuse_what_would_meet() {
         .unwrap_err()
         .starts_with("biscuits can't"));
     assert!(build(&torsion(json!({"joints_inner": "dado"}))).is_ok());
+}
+
+#[test]
+fn the_opening_margin_sets_the_slots_gap() {
+    let p = torsion(json!({"_openings": "front", "_opening_margin": 15}));
+    let (commands, _) = build(&p).unwrap();
+    assert_eq!(
+        named(&commands, "Bench_box_opening_margin")["expression"],
+        "15 mm"
+    );
+    let slot = named(&commands, "Bench box Front slot 1");
+    assert!(slot["corner"][2]
+        .as_str()
+        .unwrap()
+        .contains("+ Bench_box_opening_margin"));
+    // the last compartment, 80 mm: a 50 mm slot, shorter than its 54 mm height: none
+    assert!(commands
+        .iter()
+        .all(|c| c.1["name"] != "Bench box Front slot 13"));
+    // no slots, no parameter
+    let (commands, _) = build(&torsion(json!({}))).unwrap();
+    assert!(commands
+        .iter()
+        .all(|c| c.1["name"] != "Bench_box_opening_margin"));
 }

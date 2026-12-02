@@ -76,9 +76,9 @@ struct Inside {
     /// Rounded slots through the front board and the frame back, one per compartment
     /// (`_openings`: front, or both).
     slots: [bool; 2],
-    /// The dividers' centres from the left, the first and the pitch, as parameters
-    /// (`_divider_pitch`, mm), instead of evenly spaced.
-    pitch: Option<[String; 2]>,
+    /// The dividers' centres from the left, each a parameter `<Prefix>_divider_<k>`
+    /// (`_divider_at`, mm), instead of evenly spaced.
+    at: Option<Vec<String>>,
     /// Cross dividers, left to right in each compartment: the first one's centre from the
     /// front and the pitch, as parameters, and how many (`_cross`, mm).
     cross: Option<([String; 2], u32)>,
@@ -88,8 +88,11 @@ struct Inside {
     /// The clear height leaves no room for a row of fasteners (`joint_edge` at each end): the
     /// frame boards and cross dividers take one in the middle (`Joint::single`).
     short: bool,
-    /// `pitch` in mm, for which compartments are alike and wide enough for a slot.
-    pitch_mm: Option<[f64; 2]>,
+    /// `at` in mm, for which compartments are alike and wide enough for a slot.
+    at_mm: Option<Vec<f64>>,
+    /// The slots' gap from the dividers and from the inside top and bottom, the parameter
+    /// `<Prefix>_opening_margin` (`_opening_margin`, mm, 20 by default), and in mm.
+    margin: (String, f64),
 }
 
 impl Inside {
@@ -100,12 +103,19 @@ impl Inside {
         };
         let front = p["_front"] == true;
         let both = p["_openings"] == "both";
-        let pitch_mm = pair("_divider_pitch");
+        let at_mm: Option<Vec<f64>> =
+            (p["_divider_at"].as_array()).map(|all| all.iter().filter_map(Value::as_f64).collect());
         let cross = pair("_cross").zip(p["_cross"].get(2).and_then(Value::as_u64));
         check(
-            (pitch_mm.is_none() && cross.is_none())
+            at_mm
+                .as_ref()
+                .is_none_or(|at| at.len() == input.dividers as usize),
+            "`_divider_at` must give each divider's centre",
+        )?;
+        check(
+            (at_mm.is_none() && cross.is_none())
                 || (input.doors == 0.0 && input.drawers == 0.0 && input.shelves == 0.0),
-            "dividers at a pitch and cross dividers take no doors, drawers or shelves",
+            "dividers placed and cross dividers take no doors, drawers or shelves",
         )?;
         // A frame board's corner is where three boards meet (it, a side and the bottom or top):
         // finger joints, each pair's own, would interleave all three into one another.
@@ -134,11 +144,13 @@ impl Inside {
                 front && (both || p["_openings"] == "front"),
                 both && input.back == "frame",
             ],
-            pitch: pitch_mm.map(|[a, b]| {
-                [
-                    kit.parameter("divider_start", a, "first divider's centre from the left"),
-                    kit.parameter("divider_pitch", b, "between the dividers' centres"),
-                ]
+            at: at_mm.as_ref().map(|at| {
+                (at.iter().enumerate())
+                    .map(|(k, x)| {
+                        let key = format!("divider_{}", k + 1);
+                        kit.parameter(&key, *x, "a divider's centre from the left")
+                    })
+                    .collect()
             }),
             cross: cross.map(|([a, b], n)| {
                 let start = kit.parameter(
@@ -151,13 +163,19 @@ impl Inside {
             }),
             skins: p["_skins"] == true,
             short,
-            pitch_mm,
+            at_mm,
+            margin: {
+                let mm_value = kit.size(p, "_opening_margin", 20.0)?;
+                let made = (front && (both || p["_openings"] == "front")) || both;
+                let id = match made {
+                    true => kit.parameter("opening_margin", mm_value, "slots' gap all round"),
+                    false => mm(mm_value),
+                };
+                (id, mm_value)
+            },
         })
     }
 }
-
-const SLOT_SIDE: f64 = 30.0; // a slot's end from the compartment's side, mm
-const SLOT_EDGE: f64 = 20.0; // a slot's edge from the bottom and the top, mm
 
 /// Sizing by the drawers' inside (`sizing: drawer`): the width and depth that give the boxes
 /// `drawer_width` x `drawer_depth` inside, written into `p` as its outside size. `sizing`
@@ -1049,10 +1067,10 @@ impl Cabinet<'_> {
         let Cabinet {
             input, et, ecell, ..
         } = self;
-        if let Some([start, pitch]) = &self.inside.pitch {
+        if let Some(at) = &self.inside.at {
             return match cell {
                 0 => et.clone(),
-                _ => format!("{start} + {pitch}*{} + {et}/2", cell - 1),
+                _ => format!("{} + {et}/2", at[cell as usize - 1]),
             };
         }
         match input.double {
@@ -1061,8 +1079,7 @@ impl Cabinet<'_> {
         }
     }
 
-    /// The width of compartment `cell`: all alike, or with dividers at a pitch the first and
-    /// the last as they come.
+    /// The width of compartment `cell`: all alike, or with the dividers placed as they come.
     fn cell_w(&self, cell: u32) -> String {
         let Cabinet {
             input,
@@ -1071,12 +1088,12 @@ impl Cabinet<'_> {
             ecell,
             ..
         } = self;
-        let Some([start, pitch]) = &self.inside.pitch else {
+        let Some(at) = &self.inside.at else {
             return ecell.clone();
         };
         let right = match cell == input.dividers as u32 {
             true => format!("{ew} - {et}"),
-            false => format!("{start} + {pitch}*{cell} - {et}/2"),
+            false => format!("{} - {et}/2", at[cell as usize]),
         };
         format!("({right} - ({}))", self.cell_x(cell))
     }
@@ -1085,20 +1102,12 @@ impl Cabinet<'_> {
     fn cell_mm(&self) -> Vec<f64> {
         let Input { w, t, cell_w, .. } = self.input;
         let n = self.input.dividers as usize;
-        match self.inside.pitch_mm {
+        match &self.inside.at_mm {
             None => vec![cell_w; n + 1],
-            Some([start, pitch]) => (0..=n)
+            Some(at) => (0..=n)
                 .map(|k| {
-                    let left = if k == 0 {
-                        t
-                    } else {
-                        start + pitch * (k - 1) as f64 + t / 2.0
-                    };
-                    let right = if k == n {
-                        w - t
-                    } else {
-                        start + pitch * k as f64 - t / 2.0
-                    };
+                    let left = if k == 0 { t } else { at[k - 1] + t / 2.0 };
+                    let right = if k == n { w - t } else { at[k] - t / 2.0 };
                     right - left
                 })
                 .collect(),
@@ -1185,10 +1194,10 @@ impl Cabinet<'_> {
         }
     }
 
-    /// Rounded slots through a frame board at `y` (#380), one per compartment at least 120 mm
-    /// wide inside: the compartment less `SLOT_SIDE` each side, the clear height less
-    /// `SLOT_EDGE` at the bottom and the top, with fully round ends. A box and a cylinder at
-    /// each end, and a pattern of the three over the next compartments as wide.
+    /// Rounded slots through a frame board at `y` (#380), one per compartment: the compartment
+    /// less the margin each side, the clear height less it at the bottom and the top, with fully
+    /// round ends; none where it would be no longer than high. A box and a cylinder at each end,
+    /// and a pattern of the three over the next compartments as wide.
     fn slots(&self, part: &str, y: &str) {
         let Cabinet {
             kit,
@@ -1198,12 +1207,12 @@ impl Cabinet<'_> {
             ech,
             ..
         } = self;
-        let high = input.clear_h - 2.0 * SLOT_EDGE;
+        let (m, m_mm) = &self.inside.margin;
+        let high = input.clear_h - 2.0 * m_mm;
         let widths = self.cell_mm();
-        // and room for a slot at all: the lowest box leaves none between the edges
-        let fits = |w: f64| w >= 120.0 && high > 0.0 && w - 2.0 * SLOT_SIDE > high;
-        let h = format!("({ech} - {})", mm(2.0 * SLOT_EDGE));
-        let z = format!("{epl} + {et} + {}", mm(SLOT_EDGE));
+        let fits = |w: f64| high > 0.0 && w - 2.0 * m_mm > high;
+        let h = format!("({ech} - 2*{m})");
+        let z = format!("{epl} + {et} + {m}");
         let target = [format!("{} {part}", kit.name)];
         let mut k = 0;
         while k < widths.len() {
@@ -1217,8 +1226,8 @@ impl Cabinet<'_> {
             }
             let cell = k as u32;
             let (x, w) = (self.cell_x(cell), self.cell_w(cell));
-            let x0 = format!("{x} + {} + {h}/2", mm(SLOT_SIDE));
-            let long = format!("{w} - {} - {h}", mm(2.0 * SLOT_SIDE));
+            let x0 = format!("{x} + {m} + {h}/2");
+            let long = format!("{w} - 2*{m} - {h}");
             let slot = format!("{part} slot {}", k + 1);
             kit.panel(&slot, [&x0, y, &z], [&long, et, &h], Some(&target));
             let mut features = vec![format!("{} {slot}", kit.name)];

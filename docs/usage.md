@@ -1122,8 +1122,10 @@ the picked cabinets, whichever way each faces (back to back, one turned across t
 | **Corner joint** | Kitchen runs only. **Butt**: the longer run's piece goes through to the wall, the other stops against its front edge. **Mitre**: both go to the walls and are cut on the line from the inside corner to the outside one (45 degrees when both are equally deep). |
 | **Construction** | **Solid**: one board a piece, as always. **Torsion box**: skins over a grid of ribs, built as a cabinet a piece (see [Torsion box](#torsion-box)). |
 | **Box height** | Torsion box: from the bottom skin's underside to the top skin's top, 120 mm by default. It takes the place of Worktop thickness. |
-| **Rib spacing along**, **Rib spacing across** | Torsion box: between the ribs' centres, along the piece and front to back, 192 mm by default. |
+| **Compartments** | Torsion box: how many cells along the piece, the ribs between them spaced evenly, 6 by default (about 400 mm cells on a 2420 mm top). |
+| **Rib spacing across** | Torsion box: between the ribs' centres front to back, 384 mm by default, so the front cells are deep enough to store things in. |
 | **Openings** | Torsion box: **None**, or a rounded slot into each cell through the **Front** (or **Front and back**). |
+| **Opening margin** | With openings: the gap from each slot to the ribs either side and to the skins, 20 mm by default. |
 | **Thickness** | In Woodwork settings (Worktop thickness), 38 mm by default. |
 | **Front overhang** | Past the front of the deepest cabinet of the run (doors stand about 20 mm proud). |
 | **Back overhang** | Past the back of the cabinets, for a bench that stands free (0, flush with the wall, by default). In an L or a U every run's back edge moves out by it. |
@@ -1239,8 +1241,8 @@ whole Box height above the cabinets (120 mm, not a solid top's 38):
 
 - **Skins**: its `Top` and `Bottom`, the whole piece, over the frame.
 - **Frame**: its `Side L` and `Side R`, a `Front` board and a `Back` board, between the skins.
-- **Ribs**: front to back, its dividers (`Divider 1`, `Divider 2`, ...), their centres **Rib
-  spacing along** apart from the left side's; across, its cross dividers between them
+- **Ribs**: front to back, its dividers (`Divider 1`, `Divider 2`, ...), spaced evenly so the
+  piece has **Compartments** cells; across, its cross dividers between them
   (`Cross divider 2.1` is the first from the front in the second cell), **Rib spacing across**
   apart from the front board's.
 
@@ -1250,24 +1252,24 @@ inside's for the ribs. With Joinery Dado the ribs sit in grooves in both skins, 
 depth. The joints' fasteners are on the cut list's hardware, and the boards are laid out on the
 worktop material's sheets and priced with them; ribs of one length are counted together.
 
-**Dog holes** and the **cut-out** go through the top skin only. With dog holes, each rib spacing
-is rounded to a whole number of hole spacings (96, 192, 288 mm...) and every rib stands midway
-between two rows of holes, so each hole opens into a cell, 48 mm from the rib's centre (29 mm
-clear of its face with 18 mm boards, 26 mm with 24 mm boards). In a zone, the zone must be inside
-the frame, a board in from the edges. The
-run's message says when a spacing was rounded. A **tool**'s opening goes through the whole box, its
+**Dog holes** and the **cut-out** go through the top skin only. With dog holes every rib stands
+midway between two rows of holes, so each hole opens into a cell, 48 mm from the rib's centre
+(29 mm clear of its face with 18 mm boards, 26 mm with 24 mm boards): each rib front to back moves
+to the nearest such gap, so the cells can differ by up to one hole spacing (96 mm), and Rib
+spacing across is rounded to a whole number of hole spacings (96, 192, 288 mm...), which the
+run's message says. In a zone, the zone must be inside the frame, a board in from the edges. A **tool**'s opening goes through the whole box, its
 ribs cut back and a board round the opening between the skins (`Tool lining front`, `back`,
 `L`, `R`); it must be a board clear of the frame.
 
 **Openings** cut a slot with round ends through the front board (and the back) into each cell
-between two ribs: the cell's width less 30 mm each side, the height between the skins less
-20 mm at the top and the bottom. A cell narrower than 120 mm inside gets none, and so does one
-whose slot would be shorter than it is high, too short for its round ends: a 240 mm box of 18 mm
-boards leaves a 164 mm high slot, which a 174 mm cell (114 mm of slot) can't take. A higher box
-needs wider cells for its slots.
+between two ribs: the cell's width less **Opening margin** each side, the height between the
+skins less it at the top and the bottom. A cell whose slot would be no longer than it is high,
+too short for its round ends, gets none: a higher box needs wider cells for its slots. A margin
+that leaves a slot under 20 mm long or high is refused.
 
 Refused, with what to change: a Box height under twice Panel thickness and 40 mm (76 mm for 18 mm
-boards); a rib spacing under three times Panel thickness (54 mm); a piece bigger than the sheet
+boards); Compartments that leave a cell under three times Panel thickness (54 mm), or put two ribs
+in one gap between dog holes; a Rib spacing across under three times Panel thickness; a piece bigger than the sheet
 (Cut list and worktop settings, less its trim: 2420 x 1200 mm by default), as skins are not
 joined yet; Worktop material Oak (a torsion box is sheet material); a mitred corner (choose
 Corner joint Butt); a side wing; a name too long for the box's cabinet (40 characters with the piece's number and ` box`); Joinery Finger joints (three boards meet in each corner of the

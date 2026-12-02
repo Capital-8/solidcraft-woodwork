@@ -277,8 +277,8 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     };
     let gap = (clear_h - shelves * t) / (shelves + 1.0);
     check(
-        // a torsion box's ribs (#380, `_divider_pitch`) may be more
-        (0.0..=if p.get("_divider_pitch").is_some() {
+        // a torsion box's ribs (#380, `_divider_at`) may be more
+        (0.0..=if p.get("_divider_at").is_some() {
             40.0
         } else {
             10.0
