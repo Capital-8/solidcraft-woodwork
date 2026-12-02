@@ -1643,13 +1643,17 @@ fn every_openings_choice_builds_in_one_run() {
         let (commands, _) = build(&p, &names(&["A"]), &m).unwrap();
         // All round on the 2420 x 1200 example: 110 commands
         assert!(commands.len() <= 110, "{choice}: {}", commands.len());
-        let sent = commands.iter().find(|c| c.1["name"] == "Worktop_box_opening_margin");
+        let sent = commands
+            .iter()
+            .find(|c| c.1["name"] == "Worktop_box_opening_margin");
         assert_eq!(sent.is_some(), choice != "none", "{choice}");
     }
     // the cabinet takes the short names spelt out
     let (p, m) = torsion(json!({"openings": "fs"}));
     let (commands, _) = build(&p, &names(&["A"]), &m).unwrap();
-    assert!(commands.iter().any(|c| c.1["name"] == "Worktop box Side slot 1"));
+    assert!(commands
+        .iter()
+        .any(|c| c.1["name"] == "Worktop box Side slot 1"));
     // a margin that would cut the boards through, and side slots too short
     let (p, m) = torsion(json!({"openings": "all", "opening_margin": 3}));
     assert_eq!(
