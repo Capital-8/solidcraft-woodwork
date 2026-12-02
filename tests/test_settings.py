@@ -14,8 +14,9 @@ def without(step, *keys):
 
 
 def test_settings(approval):
+    # (no material: each part's dialog chooses it since #397)
     kept = ("material", "thickness")
-    results = cli([plugin(approval, "settings", {"material": "MDF", "thickness": 25, "plinth": 100,
+    results = cli([plugin(approval, "settings", {"thickness": 25, "plinth": 100,
                                                  "plinth_type": "legs"}),
                    plugin(approval, "settings", {"units": "in", "thickness": 1}),  # only this changes
                    without(plugin(approval, "cabinet", {"name": "A", "plinth": "yes"}), *kept),
@@ -25,11 +26,12 @@ def test_settings(approval):
                    MEASURE])
     stored = results[1].get("result", results[1])["settings"]
     # 100 is the default; Units is kept for the other sections
-    assert stored == {"material": "MDF", "thickness": 25.4, "plinth_type": "legs", "units": "in"}, stored
+    assert stored == {"thickness": 25.4, "plinth_type": "legs", "units": "in"}, stored
     box = boxes(results[5])
     material = {b["name"]: b["material"] for b in results[5]["bodies"]}
-    # A from the settings: MDF, 25.4 mm sides, on 100 mm legs (Plinth Yes).
-    assert material["A Side L"] == "MDF", material
+    # A from the settings: 25.4 mm sides, on 100 mm legs (Plinth Yes); its material its own
+    # dialog's default.
+    assert material["A Side L"] == "Birch plywood", material
     assert round(box["A Side L"][3] - box["A Side L"][0], 3) == 25.4 and box["A Side L"][2] == 100, box["A Side L"]
     assert "A Leg 1" in box, box
     # B's dialog in inches gets them in inches: the same boards.

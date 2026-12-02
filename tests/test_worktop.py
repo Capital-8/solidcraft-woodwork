@@ -110,9 +110,10 @@ def test_an_island_in_an_inch_design(approval):
                    MEASURE])
     box = boxes(results[-1])
     # the rectangle round them all, 40 past the back and 1.5 in (38.1 mm) past the front, in
-    # two pieces of 610 mm stock meeting on the back-to-back line
-    assert box["Worktop 1"] == [-300, -318.1, 720, 1460, 280, 758], box["Worktop 1"]
-    assert box["Worktop 2"] == [-300, 280, 720, 1460, 880, 758], box["Worktop 2"]
+    # two pieces of 24 in (609.6 mm) stock meeting on the back-to-back line, 1.5 in thick (the
+    # dialog's inch defaults, #397)
+    assert box["Worktop 1"] == [-300, -318.1, 720, 1460, 280, 758.1], box["Worktop 1"]
+    assert box["Worktop 2"] == [-300, 280, 720, 1460, 880, 758.1], box["Worktop 2"]
 
 
 def test_a_plywood_island_made_again_by_name_takes_the_trim_now(approval):
