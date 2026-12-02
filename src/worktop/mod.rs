@@ -12,8 +12,8 @@ use crate::Commands;
 use serde_json::{json, Value};
 
 const TOLERANCE: f64 = 0.5; // mm
-const DOG: f64 = 20.0; // dog hole diameter, mm
-const GRID: f64 = 96.0; // between dog holes, mm: the MFT pattern
+                            // The dog holes' diameter and spacing (`dog_d`, `dog_spacing`) default to 20 mm on the MFT
+                            // pattern's 96 mm grid, which a worktop made before has.
 const EDGE: f64 = 60.0; // least from a dog hole to the piece's edge, mm
 const CLEAR: f64 = 50.0; // least from a joint to a cut-out or a tool's opening, mm
 
@@ -714,14 +714,15 @@ pub fn local(world: [[f64; 3]; 2], placed: &Value) -> ([f64; 3], [f64; 3]) {
 }
 
 /// How many dog holes fit between `lo` and `hi`, their centres at least `margin` in, on the
-/// grid and centred, and where the first one's centre is. None when not even one fits.
-fn grid(lo: f64, hi: f64, margin: f64) -> Option<(usize, f64)> {
+/// grid (`spacing` apart) and centred, and where the first one's centre is. None when not even
+/// one fits.
+fn grid(lo: f64, hi: f64, margin: f64, spacing: f64) -> Option<(usize, f64)> {
     let room = hi - lo - 2.0 * margin;
     if room < -1e-9 {
         return None;
     }
-    let n = (room / GRID + 1e-9).floor() as usize + 1;
-    Some((n, (lo + hi) / 2.0 - (n - 1) as f64 * GRID / 2.0))
+    let n = (room / spacing + 1e-9).floor() as usize + 1;
+    Some((n, (lo + hi) / 2.0 - (n - 1) as f64 * spacing / 2.0))
 }
 
 /// The body name of piece `n` (from 0) of `count`: the name alone for one piece, else numbered.
@@ -886,16 +887,22 @@ fn in_box(on: [f64; 4], at: [f64; 2]) -> [f64; 2] {
 
 /// The centres of a torsion box's ribs one way (`what`: Compartments along or across) over
 /// `len` making `n` compartments: evenly spaced from the frame board's centre to the far one's;
-/// with dog holes from `holes` on the grid, each moved to the nearest line midway between two
-/// rows, so each hole is in an open cell. Refused when a cell is under three boards or two ribs
-/// share a gap.
-fn ribs(what: &str, len: f64, t: f64, n: u32, holes: Option<f64>) -> Result<Vec<f64>, String> {
+/// with dog holes, their first row `holes.0` and their spacing `holes.1`, each moved to the
+/// nearest line midway between two rows, so each hole is in an open cell. Refused when a cell
+/// is under three boards or two ribs share a gap.
+fn ribs(
+    what: &str,
+    len: f64,
+    t: f64,
+    n: u32,
+    holes: Option<(f64, f64)>,
+) -> Result<Vec<f64>, String> {
     let pitch = (len - t) / n as f64;
     let mut at: Vec<f64> = (1..n).map(|k| t / 2.0 + pitch * k as f64).collect();
-    if let Some(h) = holes {
-        let mid = h + GRID / 2.0;
+    if let Some((h, grid)) = holes {
+        let mid = h + grid / 2.0;
         for x in &mut at {
-            *x = mid + ((*x - mid) / GRID).round() * GRID;
+            *x = mid + ((*x - mid) / grid).round() * grid;
         }
     }
     check(
@@ -949,6 +956,8 @@ struct Torsion {
     dado: f64,
     /// the worktop's name's length, which a piece's box's cabinet adds to
     name_len: usize,
+    /// the dog holes' spacing (`dog_spacing`), which the ribs stand between
+    grid: f64,
 }
 
 impl Torsion {
@@ -1013,6 +1022,7 @@ impl Torsion {
             cabinet,
             params: p["_params"].clone(),
             name_len: kit.name.len(),
+            grid: kit.size(p, "dog_spacing", 96.0)?,
         })
     }
 
@@ -1048,8 +1058,20 @@ impl Torsion {
         // the cabinet's most dividers (`cabinet::input`): more would be past a run anyway
         check(n <= 41 && ny <= 41, "too many parts for one run")?;
         let layout = Layout {
-            along: ribs("Compartments along", l, t, n, rows.map(|r| r[0]))?,
-            across: ribs("Compartments across", d, t, ny, rows.map(|r| r[1]))?,
+            along: ribs(
+                "Compartments along",
+                l,
+                t,
+                n,
+                rows.map(|r| (r[0], self.grid)),
+            )?,
+            across: ribs(
+                "Compartments across",
+                d,
+                t,
+                ny,
+                rows.map(|r| (r[1], self.grid)),
+            )?,
         };
         // the slots, at least 20 mm each way
         if self.openings != "none" {
@@ -1439,13 +1461,32 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
     let up = |v: V| json!([v[0], v[1], 0]);
     let mut holes = 0;
     let dogs = choice("dog_holes", "none", &["none", "all", "zone"])?;
+    let (dog, spacing) = (size("dog_d", 20.0)?, size("dog_spacing", 96.0)?);
+    if dogs != "none" {
+        check(dog >= 5.0 - 1e-6, "Dog hole diameter: at least 5 mm")?;
+        check(
+            spacing >= dog + 10.0 - 1e-6,
+            &format!(
+                "Dog hole spacing: at least the diameter and 10 mm ({})",
+                mm(dog + 10.0)
+            ),
+        )?;
+        // a torsion box's ribs stand midway between rows, 5 mm clear of the holes each side
+        if let Some(b) = &boxed {
+            let least = dog + b.t + 10.0;
+            check(
+                spacing >= least - 1e-6,
+                &format!("Dog hole spacing: at least {} for a torsion box's ribs to stand clear between the rows", mm(least)),
+            )?;
+        }
+    }
     let too_small = format!("there is no room for a dog hole on `{target}` ({EDGE} mm from its edges, in the zone if given)");
     // the grid on `first`: how many along and the first's centre, the same across
     let mut grid_at = None;
     if dogs != "none" {
         let (x, y) = first.whole();
         let (area, margin) = match dogs.as_str() {
-            "all" => ([x, 0.0, y, first.depth], EDGE + DOG / 2.0),
+            "all" => ([x, 0.0, y, first.depth], EDGE + dog / 2.0),
             _ => {
                 let (zx, zy) = (size("zone_x", 100.0)?, size("zone_y", 100.0)?);
                 let zone = [
@@ -1464,11 +1505,11 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
                     zx >= t && zy >= t && zone[2] <= first.length() - t && zone[3] <= first.depth - t,
                     &format!("the dog hole zone must be inside the torsion box's frame, {} from the edges", mm(t)),
                 )?;
-                (zone, DOG / 2.0)
+                (zone, dog / 2.0)
             }
         };
-        let (nx, x0) = grid(area[0], area[2], margin).ok_or(&too_small)?;
-        let (ny, y0) = grid(area[1], area[3], margin).ok_or(&too_small)?;
+        let (nx, x0) = grid(area[0], area[2], margin, spacing).ok_or(&too_small)?;
+        let (ny, y0) = grid(area[1], area[3], margin, spacing).ok_or(&too_small)?;
         grid_at = Some((nx, x0, ny, y0));
     }
     // A torsion box a piece, its ribs between the dog holes' rows; the parts are its boards.
@@ -1540,15 +1581,15 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
         // One grid over the whole top; each piece gets the holes clear of its joints (a
         // dog hole's margin from an edge that is not the top's), as one cylinder and a
         // pattern of it, so a big top stays within the command limit.
-        let m = EDGE + DOG / 2.0;
+        let m = EDGE + dog / 2.0;
         let (lx, ly) = (first.length(), first.depth);
         for &(body, r) in &holed {
             let inner = |v: f64, end: f64| v > 1e-6 && v < end - 1e-6;
             let range = |lo: f64, hi: f64, end: f64, start: f64, n: usize| {
                 let lo = if inner(lo, end) { lo + m } else { lo };
                 let hi = if inner(hi, end) { hi - m } else { hi };
-                let a = ((lo - start) / GRID - 1e-9).ceil().max(0.0) as usize;
-                let b = ((hi - start) / GRID + 1e-9).floor();
+                let a = ((lo - start) / spacing - 1e-9).ceil().max(0.0) as usize;
+                let b = ((hi - start) / spacing + 1e-9).floor();
                 let b = if b < 0.0 {
                     None
                 } else {
@@ -1566,7 +1607,7 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
                 _ => body.clone(),
             };
             let hole = format!("{label} dog hole");
-            let (x, y) = (x0 + ix as f64 * GRID, y0 + iy as f64 * GRID);
+            let (x, y) = (x0 + ix as f64 * spacing, y0 + iy as f64 * spacing);
             // a torsion box's through its top skin, in its own component's frame
             let (base, height, hole_targets, dirs) = match &boxed {
                 Some(b) => {
@@ -1594,7 +1635,7 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
             kit.push((
                 "solid.cylinder",
                 json!({
-                    "diameter": mm(DOG), "height": mm(height), "base": base,
+                    "diameter": mm(dog), "height": mm(height), "base": base,
                     "axis": "Z", "operation": "cut", "targets": hole_targets, "name": hole,
                 }),
             ));
@@ -1605,12 +1646,12 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
             if !rows.is_empty() {
                 let mut args = json!({
                     "features": [hole], "name": format!("{label} dog holes"),
-                    "dir1": rows[0].0, "count1": rows[0].1, "spacing1": mm(GRID),
+                    "dir1": rows[0].0, "count1": rows[0].1, "spacing1": mm(spacing),
                 });
                 if let Some(&(dir, n)) = rows.get(1) {
                     args["dir2"] = dir.clone();
                     args["count2"] = json!(n);
-                    args["spacing2"] = json!(mm(GRID));
+                    args["spacing2"] = json!(mm(spacing));
                 }
                 kit.push(("solid.pattern.rectangular", args));
             }

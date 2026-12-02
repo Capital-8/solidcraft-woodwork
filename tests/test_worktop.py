@@ -567,3 +567,22 @@ def test_openings_tunnel_through_the_ribs(approval):
     full = 366 * 18 * 84
     cross = volume(results[3], "Bench box Cross divider 2.1")
     assert abs(full - slot * 18 - cross) < 0.01 * slot * 18, (cross, full - slot * 18)
+
+
+def test_dog_holes_of_another_size_and_spacing(approval):
+    # 3/4 in holes on a 4 in grid in an inch design: the holes measure 19.05 mm across, their
+    # centres 101.6 mm apart along and across
+    results = cli([{"command": "document.units", "params": {"units": "in"}},
+                   plugin(approval, "cabinet", {"name": "A", "width": 1200}), pick("A Top"),
+                   plugin(approval, "worktop", {"units": "in", "dog_holes": "all", "dog_d": 0.75, "dog_spacing": 4,
+                                                "front_overhang": 1.5, "thickness": 1.5, "stock_depth": 24,
+                                                "stock_length": 120}),
+                   faces("Worktop")])
+    made, found = results[3]["result"], results[4]["faces"]
+    holes = [f["cylinder"] for f in found if f.get("cylinder")]
+    assert holes and all(abs(h["radius"] - 9.525) < 1e-3 for h in holes), holes[:2]
+    xs = sorted({round(h["origin"][0], 3) for h in holes})
+    ys = sorted({round(h["origin"][1], 3) for h in holes})
+    assert all(abs(b - a - 101.6) < 1e-3 for a, b in zip(xs, xs[1:])), xs
+    assert all(abs(b - a - 101.6) < 1e-3 for a, b in zip(ys, ys[1:])), ys
+    assert made["dog_holes"] == len(xs) * len(ys), (made["dog_holes"], len(xs), len(ys))

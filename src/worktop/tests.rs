@@ -410,10 +410,10 @@ fn refusals() {
 #[test]
 fn dog_hole_grid() {
     // 1000 long: centres 70 in at least, 96 apart, centred
-    assert_eq!(grid(0.0, 1000.0, 70.0), Some((9, 116.0)));
-    assert_eq!(grid(0.0, 140.0, 70.0), Some((1, 70.0)));
-    assert_eq!(grid(0.0, 139.0, 70.0), None);
-    assert_eq!(grid(100.0, 300.0, 10.0), Some((2, 152.0)));
+    assert_eq!(grid(0.0, 1000.0, 70.0, 96.0), Some((9, 116.0)));
+    assert_eq!(grid(0.0, 140.0, 70.0, 96.0), Some((1, 70.0)));
+    assert_eq!(grid(0.0, 139.0, 70.0, 96.0), None);
+    assert_eq!(grid(100.0, 300.0, 10.0, 96.0), Some((2, 152.0)));
 }
 
 #[test]
@@ -1296,19 +1296,19 @@ fn rib_positions_from_the_frame_inward() {
         even,
         [409.333333, 809.666667, 1210.0, 1610.333333, 2010.666667]
     );
-    let dogs = along(6, Some(106.0)).unwrap();
+    let dogs = along(6, Some((106.0, 96.0))).unwrap();
     assert_eq!(dogs, [442.0, 826.0, 1210.0, 1594.0, 1978.0]);
     // across the same: 3 compartments on 1200, or with the hole rows from 72
     let across = |holes| ribs("Compartments across", 1200.0, 18.0, 3, holes);
     assert_eq!(across(None).unwrap(), [403.0, 797.0]);
-    assert_eq!(across(Some(72.0)).unwrap(), [408.0, 792.0]);
+    assert_eq!(across(Some((72.0, 96.0))).unwrap(), [408.0, 792.0]);
     // refused, naming the way: a cell under three boards, two ribs in one gap
     assert_eq!(
         along(40, None).unwrap_err(),
         "Compartments along: a cell would be under 54 mm; choose fewer than 40"
     );
     assert_eq!(
-        ribs("Compartments across", 1200.0, 18.0, 13, Some(72.0)).unwrap_err(),
+        ribs("Compartments across", 1200.0, 18.0, 13, Some((72.0, 96.0))).unwrap_err(),
         "Compartments across: two ribs would share a gap between dog holes; choose fewer than 13"
     );
     // every hole in an open cell, 29 mm clear of the ribs' faces
@@ -1677,4 +1677,57 @@ fn a_remembered_rib_spacing_across_gives_the_compartments_across() {
     p.as_object_mut().unwrap().remove("compartments_y");
     let (_, summary) = build(&p, &names(&["A"]), &m).unwrap();
     assert_eq!(summary["ribs"][0]["across"].as_array().unwrap().len(), 5);
+}
+
+#[test]
+fn dog_holes_of_another_size_and_spacing() {
+    // ribs between rows 128 mm apart: the nearest midway line on that grid, from 100
+    let along = ribs("Compartments along", 2420.0, 18.0, 6, Some((100.0, 128.0))).unwrap();
+    assert_eq!(along, [420.0, 804.0, 1188.0, 1572.0, 1956.0]);
+    for rib in &along {
+        assert_eq!((rib - 100.0 - 64.0) % 128.0, 0.0, "{rib}");
+    }
+    // a 3/4 in hole on a 4 in grid: the cuts and their pattern take them
+    let (p, m) = torsion(json!({"dog_holes": "all", "dog_d": 19.05, "dog_spacing": 101.6}));
+    let (commands, summary) = build(&p, &names(&["A"]), &m).unwrap();
+    let hole = named(&commands, "Worktop dog hole");
+    assert_eq!(hole["diameter"], "19.05 mm");
+    assert_eq!(
+        named(&commands, "Worktop dog holes")["spacing1"],
+        "101.6 mm"
+    );
+    // every rib midway between two columns of holes: the first column from the box's middle
+    let first = 1210.0
+        + hole["base"][0]
+            .as_str()
+            .unwrap()
+            .trim_end_matches(" mm")
+            .parse::<f64>()
+            .unwrap();
+    for rib in summary["ribs"][0]["along"].as_array().unwrap() {
+        let gaps = (rib.as_f64().unwrap() - first - 50.8) / 101.6;
+        assert!((gaps - gaps.round()).abs() < 1e-6, "{rib}");
+    }
+    // refused: a hole under 5 mm, a spacing under the hole and 10 mm, and one the ribs can't
+    // stand between
+    let (p, m) = torsion(json!({"dog_holes": "all", "dog_d": 4}));
+    assert_eq!(refused(p, &["A"], &m), "Dog hole diameter: at least 5 mm");
+    let (p, m) = torsion(json!({"dog_holes": "all", "dog_spacing": 25}));
+    assert_eq!(
+        refused(p, &["A"], &m),
+        "Dog hole spacing: at least the diameter and 10 mm (30 mm)"
+    );
+    let (p, m) = torsion(json!({"dog_holes": "all", "dog_spacing": 40}));
+    assert_eq!(
+        refused(p, &["A"], &m),
+        "Dog hole spacing: at least 48 mm for a torsion box's ribs to stand clear between the rows"
+    );
+    // a solid top takes a close grid, and one made before has 20 on 96
+    let mut solid = torsion(json!({"dog_holes": "all", "dog_spacing": 40})).0;
+    solid["construction"] = json!("solid");
+    solid["material"] = json!("Oak");
+    assert!(build(&solid, &names(&["A"]), &torsion(json!({})).1).is_ok());
+    let (p, m) = torsion(json!({"dog_holes": "all"}));
+    let (commands, _) = build(&p, &names(&["A"]), &m).unwrap();
+    assert_eq!(named(&commands, "Worktop dog hole")["diameter"], "20 mm");
 }

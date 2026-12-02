@@ -1139,7 +1139,7 @@ the picked cabinets, whichever way each faces (back to back, one turned across t
 | **Front overhang** | Past the front of the deepest cabinet of the run (doors stand about 20 mm proud). |
 | **Back overhang** | Past the back of the cabinets, for a bench that stands free (0, flush with the wall, by default). In an L or a U every run's back edge moves out by it. |
 | **Left end overhang**, **Right end overhang** | Past a free end of a run, left and right as seen from its front. In an L that is the left run's left end and the right run's right end. |
-| **Dog holes** | 20 mm holes through the first piece on a 96 mm grid, for bench dogs: **All over** (centred, at least 60 mm from the edges) or **In a zone** (Zone from left, Zone from front, Zone length, Zone width, measured from the piece's left end and front edge; the grid is centred in it). |
+| **Dog holes** | Holes through the first piece on a square grid, for bench dogs, **Dog hole diameter** across (20 mm, 3/4 in in inches) and **Dog hole spacing** apart (96 mm, the MFT grid, 3.75 in in inches; at least the diameter and 10 mm, and on a torsion box also a board and 10 mm more, so the ribs stand clear between the rows): **All over** (centred, at least 60 mm from the edges) or **In a zone** (Zone from left, Zone from front, Zone length, Zone width, measured from the piece's left end and front edge; the grid is centred in it). |
 | **Cut-out** | An opening through the first piece: **Plain**, or **Rebated** with a shallow ledge all round at the top (Ledge width and Ledge depth), so a router plate or a sink rim sits flush. Opening length and width, and its middle from the piece's left end and front edge. |
 | **Tool** | **Benchtop tool, flush**: an opening in the first piece for a table saw, mitre saw, planer or router table, which stands on a shelf inside the cabinet below so its table is flush with the top. Tool width (along the piece) and Tool depth are the tool's outline where it passes through the top (its table if that is wider than its base); Tool height is from where it stands to its table; Tool from left and Tool from front put its middle, as for the cut-out; Tool clearance is the gap all round in the opening (3 mm). |
 | **Material** | Oak by default, Birch plywood for a torsion box (the default follows Construction until you change it); a torsion box takes birch plywood, MDF or white melamine. A worktop made again keeps what it was made with; [Material](#material) changes it afterwards. |
@@ -1158,7 +1158,7 @@ a cut-out or a tool's opening.
 
 On an island, Dog holes, the cut-out and the tool are measured from the whole top's left end and
 front edge. The cut-out and the tool's opening go through whichever pieces they cover; dog holes
-go into every piece on one 96 mm grid, at least 70 mm from a joint. A side wing needs a top of
+go into every piece on one grid, at least 60 mm and half a hole from a joint. A side wing needs a top of
 one piece front to back.
 
 The worktop is a component of its own on the origin, grounded, with no parameters: it is measured
@@ -1264,9 +1264,10 @@ depth. The joints' fasteners are on the cut list's hardware, and the boards are 
 worktop material's sheets and priced with them; ribs of one length are counted together.
 
 **Dog holes** and the **cut-out** go through the top skin only. With dog holes every rib stands
-midway between two rows of holes, so each hole opens into a cell, 48 mm from the rib's centre
-(29 mm clear of its face with 18 mm boards, 26 mm with 24 mm boards): each rib moves to the
-nearest such gap, so the cells can differ by up to one hole spacing (96 mm). In a zone, the zone must be inside the frame, a board in from the edges. A **tool**'s opening goes through the whole box, its
+midway between two rows of holes, so each hole opens into a cell, half a hole spacing from the
+rib's centre (with the default 20 mm holes 96 apart, 29 mm clear of its face with 18 mm boards,
+26 mm with 24 mm boards): each rib moves to the
+nearest such gap, so the cells can differ by up to one hole spacing. In a zone, the zone must be inside the frame, a board in from the edges. A **tool**'s opening goes through the whole box, its
 ribs cut back and a board round the opening between the skins (`Tool lining front`, `back`,
 `L`, `R`); it must be a board clear of the frame.
 

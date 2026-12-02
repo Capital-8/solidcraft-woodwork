@@ -45,7 +45,10 @@ Worktop over selected cabinets, and boards bought to length.
   rectangles. Features on an island (#295) go on the whole piece (`first`, its front left
   corner): the cut-out and the tool's opening cut every piece (`targets`); dog holes one grid over
   the whole, per piece one cylinder and pattern (`<piece> dog hole(s)`, the names without a
-  piece when one) of the grid points `EDGE + DOG/2` clear of its inner edges; a side wing only
+  piece when one) of the grid points `EDGE` and half a hole clear of its inner edges (the holes `dog_d` across on a
+  `dog_spacing` grid, 20 and 96 mm by default, #380; refused under 5 mm, a spacing under the
+  hole and 10 mm, and on a torsion box under the hole, a board and 10 mm, which the ribs stand
+  between: `worktop::ribs` snaps to that grid); a side wing only
   when every piece is the whole depth. On runs, dog holes and the cut-out go into piece 1 only.
   Tool station (`tool: benchtop`, `worktop::under`): an opening in piece 1 and, in the one
   selected cabinet whose two sides (each square to the way the cabinet faces, by its own
