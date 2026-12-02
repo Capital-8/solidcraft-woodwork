@@ -96,6 +96,10 @@ Or find **Woodwork** in the SolidCraft Workshop and install it from there.
 
 The functions then appear under **Plugins > Woodwork**.
 
+However you installed it, SolidCraft then offers each new stable release on Woodwork's card in
+**Preferences > Plugins** (**Update to X.Y.Z**), from Woodwork 0.7.1. A pre-release is never
+offered: take it from the releases page.
+
 ## SolidCraft versions
 
 | SolidCraft | Plugin | Notes |

@@ -191,6 +191,8 @@ def test_workshop_listing_matches_the_plugin(approval):
     assert listed >= groups, sorted(groups - listed)
     for f in workshop["files"]:
         assert "asset" in f or (ROOT / f["path"]).is_file(), f
+    # SolidCraft offers the next release on the plugin's card, however it was installed
+    assert manifest["updates"] == {"github": "TomasDJo/solidcraft-woodwork"}, manifest.get("updates")
 
 
 def test_fuel_covers_apply_settings_on_a_bench(approval):

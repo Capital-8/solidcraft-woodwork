@@ -4,6 +4,7 @@
   "version": "0.7.0",
   "description": "Cabinets and furniture in sheet goods: carcass generator and cut list.",
   "capabilities": ["commands@0.2", "dialog@0.1", "storage@0.1"],
+  "updates": {"github": "TomasDJo/solidcraft-woodwork"},
   "runtime": {
     "module": "woodwork.wasm",
     "data_format": 1,
