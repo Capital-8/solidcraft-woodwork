@@ -37,9 +37,13 @@ jobs:
             fail=1
           fi
           files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$number/files" --jq '.[].filename')
-          if grep -Eq '^(plugin\.json|src/)' <<<"$files"; then
-            if ! grep -Eiq '!\[|<img|^no picture: .+' <<<"$body"; then
-              echo "::error::This PR changes plugin.json or src/: add a screenshot to the description, or a line 'No picture: <reason>'."
+          # A change to plugin.json or src/ shows itself: a picture before and one after (two or
+          # more), one picture and a line 'No before: <reason>' (nothing to compare with, say a
+          # new function), or a line 'No picture: <reason>' (nothing visible).
+          if grep -Eq '^(plugin\.json|src/)' <<<"$files" && ! grep -Eiq '^no picture: .+' <<<"$body"; then
+            pics=$(grep -Eio '!\[|<img' <<<"$body" | wc -l)
+            if [ "$pics" -lt 2 ] && ! { [ "$pics" -ge 1 ] && grep -Eiq '^no before: .+' <<<"$body"; }; then
+              echo "::error::This PR changes plugin.json or src/: show the change with a picture before and one after. With nothing to compare (a new function), one picture and a line 'No before: <reason>'; with nothing visible, a line 'No picture: <reason>'."
               fail=1
             fi
           fi

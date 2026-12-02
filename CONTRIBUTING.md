@@ -40,7 +40,8 @@ claims it by itself. `/unclaim` releases an issue you no longer work on.
 - Title: `Area: what the user now gets`, in plain words, without the issue number or `feat:`/`fix:`.
 - Update `docs/usage.md` in the same PR (and `README.md` when a function is added).
 - The description says what changes in plain words, what you ran to check it, and has a
-  screenshot for anything visible in a dialog or the model (or a line `No picture: <reason>`).
+  picture before and one after for anything visible in a dialog or the model, from the same view
+  (one picture and `No before: <reason>` for something new; `No picture: <reason>` when nothing is visible).
 - Link the issue with `Closes #N` (`Part of #N` when the PR is one step and the issue stays open), or write a line `No issue: <reason>`.
 
 The PR checks enforce the last two and the base branch. `main` is what was last released: at a release the maintainer merges `develop` into `main` (a pull request) and tags it, so the help links and the Workshop show only released work.

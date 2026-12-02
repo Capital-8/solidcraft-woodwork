@@ -6,9 +6,16 @@
 
 <!-- What you ran, with the results: `python build.py` (or the words you passed it), a test design, ... -->
 
-## Screenshots
+## Before and after
 
-<!-- Required for anything visible in a dialog or the model. Otherwise write a line `No picture: <reason>`. -->
+<!-- Show the change: a picture before and one after, from the same view (the dialog and/or the model).
+     Nothing to compare with (a new function)? One picture and a line `No before: <reason>`.
+     Nothing visible? A line `No picture: <reason>`.
+     `python scripts/pr_shots.py` renders and uploads them (.agents/skills/woodwork-screenshots). -->
+
+| Before | After |
+|---|---|
+|  |  |
 
 Closes #
 <!-- Or `Fixes #N`; `Part of #N` or `Refs #N` when the issue stays open; or a line `No issue: <reason>`. -->
