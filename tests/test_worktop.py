@@ -143,12 +143,14 @@ def test_an_island_in_the_cut_list(approval):
     assert oak["worktop_stock"] == [{"material": "Oak", "thickness_mm": 38, "length_mm": 3000, "count": 2}], oak["worktop_stock"]
 
 
-def test_worktop_stock_counts_a_wing_and_takes_the_setting(approval):
-    # 1800 + a 1300 wing do not fit one 3000 mm length; in 3600 mm stock they do
+def test_worktop_stock_counts_a_wing_and_takes_the_worktops(approval):
+    # 1800 + a 1300 wing do not fit one 3000 mm length; in 3600 mm stock (the worktop's own,
+    # #397) they do
+    wing = {"wing": "right", "wing_length": 1300}
     results = cli([plugin(approval, "cabinet", {"name": "A", "width": 1800}), pick("A Top"),
-                   plugin(approval, "worktop", {"wing": "right", "wing_length": 1300}),
-                   plugin(approval, "cutlist"),
-                   setting(approval, {"worktop_stock_length": 3600}), plugin(approval, "cutlist")])
+                   plugin(approval, "worktop", wing), plugin(approval, "cutlist"),
+                   pick("A Top"), plugin(approval, "worktop", {**wing, "stock_length": 3600}),
+                   plugin(approval, "cutlist")])
     assert results[3]["result"]["worktop_stock"][0]["count"] == 2, results[3]["result"]["worktop_stock"]
     longer = results[-1]["result"]["worktop_stock"][0]
     assert (longer["length_mm"], longer["count"]) == (3600, 1), longer
@@ -426,9 +428,9 @@ def test_two_worktops_may_not_share_their_saved_values(approval):
     assert done.returncode and "would share its saved values with `Bench top`" in done.stderr, done.stderr
 
 
-# A 2420 x 1200 island over one 1200 wide cabinet, as a torsion box (#380): Worktop material
-# left at Oak, so its boards are the cabinets' material, 18 mm birch plywood.
-TORSION = {"name": "Bench", "layout": "island", "left_overhang": 610, "right_overhang": 610,
+# A 2420 x 1200 island over one 1200 wide cabinet, as a torsion box (#380) of 18 mm birch
+# plywood, the Worktop dialog's Material (#397).
+TORSION = {"name": "Bench", "material": "Birch plywood", "layout": "island", "left_overhang": 610, "right_overhang": 610,
            "front_overhang": 320, "back_overhang": 320, "construction": "torsion"}
 
 
@@ -501,3 +503,36 @@ def test_a_torsion_box_made_again_from_a_rib(approval):
     assert len(dividers) == 3, dividers
     names = [c["name"] for c in results[6]["components"]]
     assert names.count("Bench") == 1 and names.count("Bench box") == 1, names
+
+
+def materials(measure, prefix):
+    """The material of each body whose name starts with `prefix`."""
+    return {b["name"]: b["material"] for b in measure["bodies"] if b["name"].startswith(prefix)}
+
+
+def test_material_on_a_torsion_box_kept_by_apply_settings(approval):
+    # Oak, the Worktop dialog's default, is refused for a torsion box (#397)
+    oak = refused([plugin(approval, "cabinet", {"name": "A", "width": 1200}), pick("A Top"),
+                   plugin(approval, "worktop", {**TORSION, "material": "Oak"})])
+    assert "choose Birch plywood, MDF or White melamine as Material" in oak, oak
+    # Material, All of it, from one rib: every board of the box; then one board alone; Apply
+    # settings makes the worktop again and keeps both
+    results = cli([plugin(approval, "cabinet", {"name": "A", "width": 1200}), pick("A Top"),
+                   plugin(approval, "worktop", TORSION),
+                   pick("Bench box Divider 3"), plugin(approval, "material", {"material": "MDF", "scope": "cabinet"}),
+                   pick("Bench box Front"), plugin(approval, "material", {"material": "White melamine", "scope": "parts"}),
+                   MEASURE, plugin(approval, "rebuild", {"with": "settings"}), MEASURE])
+    first, made, after = materials(results[7], "Bench box "), results[8]["result"], materials(results[9], "Bench box ")
+    assert first["Bench box Front"] == "White melamine" and first["Bench box Top"] == "MDF", first
+    assert set(first.values()) == {"MDF", "White melamine"}, first
+    assert "Bench" in made["applied"], made
+    assert after == first, after
+
+
+def test_material_on_a_solid_worktop_kept_when_made_again(approval):
+    results = cli([plugin(approval, "cabinet", {"name": "A"}), pick("A Top"), plugin(approval, "worktop"),
+                   pick("Worktop"), plugin(approval, "material", {"material": "MDF", "scope": "cabinet"}),
+                   MEASURE, pick("Worktop"), reopen(approval, "Worktop"), MEASURE])
+    assert materials(results[5], "Worktop")["Worktop"] == "MDF", materials(results[5], "Worktop")
+    # run again from its piece: the dialog starts at MDF, which it now remembers
+    assert materials(results[8], "Worktop")["Worktop"] == "MDF", materials(results[8], "Worktop")

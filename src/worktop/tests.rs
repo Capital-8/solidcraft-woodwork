@@ -1261,7 +1261,12 @@ fn a_worktops_file_keeps_the_dialogs_fields_and_hints_the_name() {
     let params = json!({"name": "Bench top", "left_overhang": 25, "selection": [1], "material": "Oak",
         "thickness": 38, "stock_length": 3000, "stock_depth": 610, "_sheet": [1, 2]});
     let kept = kept(&params);
-    assert_eq!(kept, json!({"name": "Bench top", "left_overhang": 25}));
+    // the material, thickness and stock are its dialog's since #397
+    assert_eq!(
+        kept,
+        json!({"name": "Bench top", "left_overhang": 25, "material": "Oak", "thickness": 38,
+               "stock_length": 3000, "stock_depth": 610})
+    );
     let reply = fields(&kept);
     assert_eq!(reply["left_overhang"]["default"], 25);
     assert_eq!(reply["name"]["default"], "Bench top");
@@ -1478,7 +1483,7 @@ fn a_torsion_box_refuses() {
     let (p, m) = torsion(json!({"material": "Oak"}));
     assert_eq!(
         refused(p, &["A"], &m),
-        "a torsion box is made of sheet: pick birch plywood, MDF or white melamine as Material (or Worktop material)"
+        "a torsion box is made of sheet: choose Birch plywood, MDF or White melamine as Material"
     );
     let (p, m) = torsion(json!({"right_overhang": 100}));
     assert_eq!(
@@ -1599,15 +1604,26 @@ fn a_remembered_rib_spacing_along_gives_the_compartments() {
 }
 
 #[test]
-fn a_torsion_box_takes_the_cabinets_material_unless_the_worktops_is_a_sheet() {
-    // Worktop material Oak (its default): the cabinets' boards
-    assert_eq!(box_material(Some("Oak"), "Birch plywood"), "Birch plywood");
-    assert_eq!(box_material(None, "MDF"), "MDF");
-    // a sheet as Worktop material wins
+fn a_worktops_stock_and_its_boards_own_materials() {
+    // the stock it was made with, in mm (#397); none saved before
     assert_eq!(
-        box_material(Some("White melamine"), "Birch plywood"),
-        "White melamine"
+        stock(&json!({"stock_length": 3600, "stock_depth": 650})),
+        Some([3600.0, 650.0])
     );
-    // neither a sheet: left to the refusal
-    assert_eq!(box_material(Some("Oak"), "Oak"), "Oak");
+    assert_eq!(
+        stock(&json!({"units": "in", "stock_length": 120, "stock_depth": 24})),
+        Some([3048.0, 609.6])
+    );
+    assert_eq!(stock(&json!({"name": "Old"})), None);
+    // the boards given another material than most of them: kept when it is made again
+    let measure = json!({"bodies": [
+        {"name": "W box Top", "material": "Birch plywood"},
+        {"name": "W box Bottom", "material": "Birch plywood"},
+        {"name": "W box Front", "material": "MDF"},
+        {"name": "W box Back", "material": "Default"},
+    ]});
+    assert_eq!(
+        own_materials(&measure),
+        vec![("MDF".to_string(), vec!["W box Front".to_string()])]
+    );
 }

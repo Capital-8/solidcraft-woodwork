@@ -5,7 +5,7 @@ use serde_json::{json, Value};
 
 /// Name, density in g/cm3, and look: an appearance from the app's library, or a colour.
 /// Oak is the app's own material. The manifest lists the same names.
-const BOARDS: [(&str, f64, (&str, &str)); 4] = [
+pub const BOARDS: [(&str, f64, (&str, &str)); 4] = [
     (
         "Birch plywood",
         0.68,

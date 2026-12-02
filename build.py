@@ -96,8 +96,6 @@ MOVED = {
                  "door_handles": ("door_handles", "none")},
     "cutlist": {"banding": ("banding", "1"), "size": ("cut_sizes", "finished"), "sheet": ("sheet", "2440x1220"),
                 "kerf": ("kerf", 4), "trim": ("trim", 10)},
-    "worktop": {"material": ("worktop_material", "Oak"), "thickness": ("worktop_thickness", 38),
-                "stock_depth": ("worktop_stock_depth", 610), "stock_length": ("worktop_stock_length", 3000)},
 }
 
 # Fields Edit had that are design-wide now (Woodwork settings), with the setting's default.

@@ -6,8 +6,9 @@ Worktop over selected cabinets, and boards bought to length.
   `Worktop` (`cutlist::worktop`) and its material is not one of `material::SHEETS` (#295: a
   plywood, MDF or melamine worktop is laid out and priced like a board); `worktop_stock` counts
   the stock lengths (`cutlist::stock_count`, first fit decreasing with the kerf, wings too, each piece
-  `along_stock` of `_stock_depth`; `_stock_length`/`_stock_depth` from the settings, which `lib.rs`
-  passes; not in the PDF), at its world box (`cutlist::turned` leaves it out, so a
+  `along_stock` of `_stock_depth`; `_stock_length`/`_stock_depth`, which `lib.rs` passes: the
+  first worktop's (by name) saved `stock_length`/`stock_depth` (`worktop::stock`, #397), else
+  the old settings', else 3000 x 610; not in the PDF), at its world box (`cutlist::turned` leaves it out, so a
   mitred or cut-out piece is not measured by mesh). A worktop named otherwise is a board, and
   so is a name with ` Tool ` in it (the tool station's shelf and battens).
 - A worktop (`worktop`) is numeric: measured from the cabinets' Side L, Side R, Back and Back
@@ -35,8 +36,8 @@ Worktop over selected cabinets, and boards bought to length.
   cabinet's first foot, at the highest top; lower cabinets allowed (summary `not_under_top`), the
   share of the rectangle outside the cabinets' own boxes as `uncovered`, refused under half covered;
   `joint` hidden. The runs path is unchanged; its three refusals say "or choose Layout: Island or bench". Split (#295, `worktop::split`, `joints`): the island
-  piece into pieces at most `[length, depth]`: `stock_length`/`stock_depth` (Woodwork settings
-  `worktop_stock_length` 3000, `worktop_stock_depth` 610, `To::Worktop`) for worktop stock, or
+  piece into pieces at most `[length, depth]`: `stock_length`/`stock_depth` (Worktop's fields,
+  3000 and 610, shown with Material Oak, #397) for worktop stock, or
   for a `material::SHEETS` top `_sheet` (the cut list's sheet less twice its trim, set by `lib.rs`
   each run after any remembered values); joints on `Island::edges` (the cabinets' boxes) from half
   the stock on, else at the stock's reach, clear of forbidden stretches (`CLEAR` 50 mm); strips
@@ -101,6 +102,11 @@ Worktop over selected cabinets, and boards bought to length.
   run checks a picked body for a worktop's piece before a cabinet's (its boards have a `Side L`);
   `cutlist::turned` leaves them out (`box_board`). Apply settings makes a box's worktop again
   (`_remake`) after the cabinets, with the settings. `_cabinet` and `_params` are not remembered.
-  Its boards' material (`worktop::box_material`, set by `lib.rs` as `material`): Worktop
-  material when it is in `material::SHEETS`, else the cabinets' (`settings.material`, the
-  Material dialog's); neither a sheet is refused.
+  Its boards' material is Worktop's `material` (#397), refused unless in `material::SHEETS`.
+- Materials (#397): Worktop's `material`, `thickness`, `stock_depth`, `stock_length` are its
+  dialog's (saved in its file); the hook starts them at the old settings' (`worktop_fields`)
+  under a picked worktop's saved values. Material's All of it (`lib.rs` `whole`): a worktop's
+  pieces (`piece_of`, not the tool's shelf and battens or `fittings::is_leg`), a base's boards
+  (`base::owner`, not `is_foot`; a timber frame's ` Kick ` boards only), else the cabinet's
+  parts; a worktop or base gets `material` in its metadata and file. Made again, a worktop's
+  boards that had another material than most of them get it back (`worktop::own_materials`).

@@ -106,7 +106,7 @@ def test_choices_have_titles(approval):
             assert field["default"] in values, at
             for o in options:
                 assert set(o) <= {"const", "title", "description"} and isinstance(o["const"], str) and o.get("title", o["const"]), at
-    assert choices == 81, choices
+    assert choices == 80, choices
     # SolidCraft 0.45 refuses a manifest over 64 KiB; the package carries it without white space.
     packed = (PKG / "plugin.json").read_bytes()
     # The one difference: General's About shows the version, filled by build.py (#336).
@@ -123,7 +123,7 @@ def test_choices_have_titles(approval):
     assert sections == [f"settings-{s}" for s in ("general", "fronts", "doors", "drawers", "plinth", "joinery", "cutlist", "display")]
     assert manifest["runtime"]["ribbon_groups"] == [
         {"label": "Woodwork settings", "icon": "icons/settings.svg", "entries": sections}], manifest["runtime"]["ribbon_groups"]
-    titles = ["General", "Fronts", "Doors", "Drawer", "Plinth and wall mount", "Joinery", "Cut list and worktop", "Display"]
+    titles = ["General", "Fronts", "Doors", "Drawer", "Plinth and wall mount", "Joinery", "Cut list", "Display"]
     slots = {e["name"]: e.get("slots") for e in manifest["runtime"]["entries"] if e["name"].startswith("settings")}
     assert slots == {s: [{"kind": "menu", "name": f"{t} settings"}] for s, t in zip(sections, titles)}, slots
     # Settings only store values, so their dialogs have no Preview box: a job has none. Display

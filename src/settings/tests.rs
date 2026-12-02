@@ -510,9 +510,17 @@ fn a_section_dialog_gets_only_its_fields() {
         );
     }
     assert!(fronts.get("reveal").is_some() && doors.get("reveal").is_none());
-    // every setting is in one section
+    // every setting is in one section, but those the dialogs took over (#397), which an older
+    // design may have stored
     let mut keys: Vec<&str> = SECTIONS.iter().flat_map(|s| s.1.iter().copied()).collect();
-    let mut wanted = kept();
+    let moved = [
+        "material",
+        "worktop_material",
+        "worktop_thickness",
+        "worktop_stock_depth",
+        "worktop_stock_length",
+    ];
+    let mut wanted: Vec<&str> = kept().into_iter().filter(|k| !moved.contains(k)).collect();
     keys.sort();
     wanted.sort();
     assert_eq!(keys, wanted);
@@ -657,5 +665,27 @@ fn the_settings_inch_bounds_fit_their_dialog_fields() {
             highest >= max - 1e-9,
             "{key}: maximum {highest} under {max} mm"
         );
+    }
+}
+
+#[test]
+fn the_worktop_dialog_starts_at_what_the_settings_stored() {
+    // nothing stored: the defaults
+    let none = worktop_fields(&json!({}), &json!({}));
+    assert_eq!(none["material"]["default"], "Oak");
+    assert_eq!(none["thickness"]["default"], 38.0);
+    assert_eq!(none["stock_length"]["default"], 3000.0);
+    // stored by the old Cut list and worktop settings (#397): carried over, in the dialog's unit
+    let stored = json!({"document": {"settings": {"worktop_material": "MDF",
+        "worktop_thickness": 30.0, "worktop_stock_depth": 650.0, "worktop_stock_length": 3600.0}}});
+    let mm = worktop_fields(&json!({"units": "mm"}), &stored);
+    assert_eq!(mm["material"]["default"], "MDF");
+    assert_eq!(mm["thickness"]["default"], 30.0);
+    assert_eq!(mm["stock_depth"]["default"], 650.0);
+    let inch = worktop_fields(&json!({"units": "in"}), &stored);
+    assert_eq!(inch["stock_length"]["default"], 141.732283);
+    // no settings section shows them any more, nor the cabinets' material
+    for key in ["material", "worktop_material", "worktop_thickness"] {
+        assert!(SECTIONS.iter().all(|s| !s.1.contains(&key)), "{key}");
     }
 }

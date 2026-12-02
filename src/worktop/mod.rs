@@ -788,24 +788,45 @@ pub fn file_owner<'a>(body: &str, files: &[&'a str]) -> Option<&'a str> {
         .copied()
 }
 
-/// What a worktop's file keeps of its `params`: the dialog's fields (not the pick, the settings'
-/// material, thickness and stock, or the `_` values the run adds).
+/// What a worktop's file keeps of its `params`: the dialog's fields (not the pick, or the `_`
+/// values the run adds).
 pub fn kept(params: &Value) -> Value {
     let mut kept = params.clone();
     if let Some(all) = kept.as_object_mut() {
-        all.retain(|k, _| {
-            !k.starts_with('_')
-                && ![
-                    "selection",
-                    "material",
-                    "thickness",
-                    "stock_length",
-                    "stock_depth",
-                ]
-                .contains(&k.as_str())
-        });
+        // the material, thickness and stock are the dialog's since #397
+        all.retain(|k, _| !k.starts_with('_') && k != "selection");
     }
     kept
+}
+
+/// The boards of a worktop with a material of their own (#397): `measure` (`inspect.measure` of
+/// its bodies) grouped by material, but the one most of them have, and one not ours.
+pub fn own_materials(measure: &Value) -> Vec<(String, Vec<String>)> {
+    let mut by: Vec<(String, Vec<String>)> = Vec::new();
+    for b in measure["bodies"].as_array().into_iter().flatten() {
+        let (Some(name), Some(look)) = (b["name"].as_str(), b["material"].as_str()) else {
+            continue;
+        };
+        match by.iter_mut().find(|g| g.0 == look) {
+            Some(g) => g.1.push(name.to_string()),
+            None => by.push((look.to_string(), vec![name.to_string()])),
+        }
+    }
+    let most = by.iter().map(|g| g.1.len()).max().unwrap_or(0);
+    let main = by.iter().position(|g| g.1.len() == most);
+    let ours = |look: &str| crate::material::BOARDS.iter().any(|m| m.0 == look);
+    (by.into_iter().enumerate())
+        .filter(|(i, g)| Some(*i) != main && ours(&g.0))
+        .map(|(_, g)| g)
+        .collect()
+}
+
+/// The stock length and depth a worktop's saved values `kept` give, in mm (#397): none for one
+/// saved before they were its dialog's.
+pub fn stock(kept: &Value) -> Option<[f64; 2]> {
+    let scale = if kept["units"] == "in" { 25.4 } else { 1.0 };
+    let size = |key: &str| kept[key].as_f64().map(|v| round(v * scale));
+    Some([size("stock_length")?, size("stock_depth")?])
 }
 
 /// The Worktop dialog's values for an existing worktop, from its file `kept`: each field's
@@ -954,7 +975,7 @@ impl Torsion {
         let material = p["material"].as_str().unwrap_or("Oak");
         check(
             crate::material::SHEETS.contains(&material),
-            "a torsion box is made of sheet: pick birch plywood, MDF or white melamine as Material (or Worktop material)",
+            "a torsion box is made of sheet: choose Birch plywood, MDF or White melamine as Material",
         )?;
         let cabinet = p["_cabinet"].clone();
         let t = cabinet["thickness"].as_f64().unwrap_or(18.0);
@@ -1262,18 +1283,6 @@ fn box_part(rest: &str, sep: char) -> bool {
         _ => rest,
     };
     rest.strip_prefix(&word("box ")).is_some_and(part)
-}
-
-/// A torsion box's board material (#380): the worktop material when it is a sheet, else the
-/// cabinets' (`cabinets`, the Material dialog's); neither a sheet: the worktop's, which
-/// `Torsion::read` refuses.
-pub fn box_material<'a>(worktop: Option<&'a str>, cabinets: &'a str) -> &'a str {
-    let sheet = |m: &str| crate::material::SHEETS.contains(&m);
-    match worktop {
-        Some(m) if sheet(m) => m,
-        _ if sheet(cabinets) => cabinets,
-        other => other.unwrap_or("Oak"),
-    }
 }
 
 /// Whether `body` is a board of a worktop's torsion box (#380), whatever the worktop's name:

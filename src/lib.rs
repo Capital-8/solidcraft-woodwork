@@ -28,6 +28,86 @@ use serde_json::{json, Map, Value};
 /// App commands with their arguments, in the order they run.
 pub type Commands = Vec<(&'static str, Value)>;
 
+/// Material's All of it (#397) for the part `body` belongs to: a worktop's pieces (its torsion
+/// box's boards too; not its tool's shelf and battens or a wing's legs), a base's boards (not its
+/// feet; a timber frame's kick boards only), or a cabinet's parts. A worktop or base remembers
+/// `board` as its material (its metadata and saved dialog values), so Base, Apply settings and
+/// Worktop run again keep it. The bodies to give it.
+fn whole(body: &str, board: &str, run: Run) -> Result<Vec<String>, String> {
+    let names = body_names(run)?;
+    let all: Vec<String> = (names["bodies"].as_array().into_iter().flatten())
+        .filter_map(|b| b["name"].as_str().map(String::from))
+        .collect();
+    let tree = run("component.list", json!({}))?;
+    let components: Vec<&str> = (tree["components"].as_array().into_iter().flatten())
+        .filter_map(|c| c["name"].as_str())
+        .collect();
+    let stored = run("storage.get", json!({}))?;
+    let bases: Vec<String> = (stored["blobs"].as_array().into_iter().flatten())
+        .filter_map(|b| b["name"].as_str())
+        .filter(|n| n.starts_with("base/"))
+        .map(String::from)
+        .collect();
+    let mut remembers = |component: &str, file: String, kind: &str| -> Result<bool, String> {
+        let about = run("component.metadata", json!({"component": component}))?;
+        let mut ours = about["metadata"][edit::KEY].clone();
+        if ours["entry"] != kind {
+            return Ok(false);
+        }
+        // a timber frame stays timber: what it remembers is its boards' material
+        if !(kind == "base" && ours["params"]["frame_material"] == "timber") {
+            ours["params"]["material"] = json!(board);
+            let values = json!({ edit::KEY: ours });
+            run(
+                "component.metadata.set",
+                json!({"component": component, "values": values}),
+            )?;
+            if let Ok(mut kept) = run("_get_blob", json!({"name": file})) {
+                if kept.is_object() {
+                    kept["material"] = json!(board);
+                    run("_put_blob", json!({"name": file, "data": kept}))?;
+                }
+            }
+        }
+        Ok(true)
+    };
+    for top in worktop::owners(body, &components) {
+        if remembers(top, worktop::file(top), "worktop")? {
+            let tool = [" Tool shelf", " Tool batten L", " Tool batten R"];
+            return Ok((all.iter())
+                .filter(|b| worktop::piece_of(b, top) && !fittings::is_leg(b))
+                .filter(|b| !tool.iter().any(|t| b.ends_with(t)))
+                .cloned()
+                .collect());
+        }
+    }
+    let files: Vec<&str> = bases.iter().map(String::as_str).collect();
+    // `base::owner` gives the base's prefix, its file `base/<prefix>.json`
+    if let Some(prefix) = base::owner(body, &files) {
+        let file = format!("base/{prefix}.json");
+        let name = (components.iter())
+            .find(|c| base::file(c) == file)
+            .map(|c| c.to_string());
+        let is_base = match &name {
+            Some(n) => remembers(n, file.clone(), "base")?,
+            None => false,
+        };
+        if let Some(name) = name.filter(|_| is_base) {
+            let about = run("component.metadata", json!({"component": name}))?;
+            let timber = about["metadata"][edit::KEY]["params"]["frame_material"] == "timber";
+            return Ok((all.iter())
+                .filter(|b| base::owner(b, &[file.as_str()]).is_some() && !fittings::is_foot(b))
+                .filter(|b| !timber || b.contains(" Kick "))
+                .cloned()
+                .collect());
+        }
+    }
+    Ok(select::parts(
+        &names,
+        &select::piece(&[body.to_string()], &names)?,
+    ))
+}
+
 /// Runs one app command and returns its result.
 pub type Run<'a> = &'a mut dyn FnMut(&str, Value) -> Result<Value, String>;
 
@@ -1631,12 +1711,15 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 json!({"bodies": false, "timeline": false}),
             )?;
             let picked = select::picked(params, &design);
+            let board = params["material"].as_str().unwrap_or("Birch plywood");
             let bodies = match params["scope"].as_str().unwrap_or("cabinet") {
                 "parts" => picked,
-                "cabinet" => {
-                    let names = body_names(run)?;
-                    select::parts(&names, &select::piece(&picked, &names)?)
-                }
+                // All of it: a worktop (a torsion box's too) or a base, which also remember
+                // it for the next time they are made (#397), or a cabinet
+                "cabinet" => match picked.first() {
+                    Some(first) => whole(first, board, run)?,
+                    None => Vec::new(),
+                },
                 _ => return Err("scope must be cabinet or parts".into()),
             };
             // a glass door's pane stays glass
@@ -1645,9 +1728,10 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 .filter(|b| !fittings::is_glass(b))
                 .collect();
             if bodies.is_empty() {
-                return Err("select a cabinet or some of its parts first".into());
+                return Err(
+                    "select a cabinet, worktop or base, or some of its parts, first".into(),
+                );
             }
-            let board = params["material"].as_str().unwrap_or("Birch plywood");
             material::assign(run, board, &bodies)?;
             Ok(json!({"material": board, "bodies": bodies}))
         }
@@ -2155,13 +2239,6 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 settings::design("cabinet", &mut cabinet, stored);
                 params["_cabinet"] = cabinet;
                 params["_params"] = design["params"].clone();
-                // its boards: the worktop material when that is a sheet, else the cabinets'
-                // (the Material dialog's, Birch plywood by default)
-                let boards = stored["document"]["settings"]["material"].as_str();
-                params["material"] = json!(worktop::box_material(
-                    params["material"].as_str(),
-                    boards.unwrap_or("Birch plywood"),
-                ));
             }
             // Only the cabinets under it are measured. A cabinet deleted since a worktop
             // remembered it is left out.
@@ -2183,6 +2260,21 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             }
             old.sort();
             old.dedup();
+            // A board given its own material (Material, Selected parts) keeps it (#397): the
+            // old worktop's boards with another than most of them have.
+            let theirs: Vec<String> = (measure["bodies"].as_array().into_iter().flatten())
+                .filter_map(|b| b["name"].as_str())
+                .filter(|b| old.iter().any(|w| worktop::piece_of(b, w)))
+                .map(String::from)
+                .collect();
+            let looks = match theirs.is_empty() {
+                true => Value::Null,
+                false => run(
+                    "inspect.measure",
+                    json!({"bodies": theirs, "names_only": false}),
+                )?,
+            };
+            let own = worktop::own_materials(&looks);
             for component in &old {
                 run("component.delete", json!({"component": component}))?;
             }
@@ -2200,6 +2292,17 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                     .map(String::from)
                     .collect();
                 material::assign(run, "Birch plywood", &parts)?;
+            }
+            let new: Vec<&str> = (summary["bodies"].as_array().into_iter().flatten())
+                .filter_map(Value::as_str)
+                .collect();
+            for (look, bodies) in own {
+                let bodies: Vec<String> = (bodies.into_iter())
+                    .filter(|b| new.contains(&b.as_str()))
+                    .collect();
+                if !bodies.is_empty() {
+                    material::assign(run, &look, &bodies)?;
+                }
             }
             // The cabinet's top (or its rails) gets the opening too, in its own
             // component, so the tool drops through.
@@ -2271,11 +2374,29 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             }
             let mut params = params.clone();
             settings::design(entry, &mut params, stored);
-            // the worktop stock's size, which is a worktop's setting
-            let stock = &stored["document"]["settings"];
-            params["_stock_length"] =
-                json!(stock["worktop_stock_length"].as_f64().unwrap_or(3000.0));
-            params["_stock_depth"] = json!(stock["worktop_stock_depth"].as_f64().unwrap_or(610.0));
+            // The worktop stock's size: the first worktop's (by name) that keeps one (#397), else
+            // what Woodwork settings stored before, else 3000 x 610.
+            // ponytail: one stock size for the whole cut list, not one per worktop
+            let blobs: Vec<&str> = (stored["blobs"].as_array().into_iter().flatten())
+                .filter_map(|b| b["name"].as_str())
+                .collect();
+            let tree = run("component.list", json!({"compact": true}))?;
+            let mut tops: Vec<&str> = (tree["components"].as_array().into_iter().flatten())
+                .filter_map(|c| c["name"].as_str())
+                .filter(|c| blobs.contains(&worktop::file(c).as_str()))
+                .collect();
+            tops.sort();
+            let kept = match tops.first() {
+                Some(top) => run("_get_blob", json!({"name": worktop::file(top)}))?,
+                None => Value::Null,
+            };
+            let old = &stored["document"]["settings"];
+            let [length, depth] = worktop::stock(&kept).unwrap_or([
+                old["worktop_stock_length"].as_f64().unwrap_or(3000.0),
+                old["worktop_stock_depth"].as_f64().unwrap_or(610.0),
+            ]);
+            params["_stock_length"] = json!(length);
+            params["_stock_depth"] = json!(depth);
             params["_notched"] = json!(cutlist::notched(&design));
             params["_grooved"] = json!(cutlist::grooved(&design));
             params["_fingered"] = json!(cutlist::fingered(&design));
@@ -2684,8 +2805,10 @@ pub fn dialog(entry: &str, values: &Value, run: Run) -> Result<Value, String> {
             .filter_map(|b| b["name"].as_str())
             .filter(|n| n.starts_with("worktop/"))
             .collect();
+        // the material, thickness and stock as Woodwork settings stored them before #397
+        let mut reply = settings::worktop_fields(values, &stored);
         let Some(file) = picked.iter().find_map(|b| worktop::file_owner(b, &files)) else {
-            return Ok(json!({}));
+            return Ok(reply);
         };
         // only a worktop that is still in the design (a deleted or renamed one leaves its
         // file): its body, or its first piece, is there, or their torsion box's top (#380)
@@ -2708,10 +2831,13 @@ pub fn dialog(entry: &str, values: &Value, run: Run) -> Result<Value, String> {
                     .any(|piece| there(format!("{piece} box Top")) || there(piece))
         };
         let kept = run("_get_blob", json!({"name": file}));
-        return Ok(match kept {
-            Ok(k) if k["name"].as_str().is_some_and(live) => worktop::fields(&k),
-            _ => json!({}),
-        });
+        // a worktop saved before #397 has none of those: the stored ones stand for them
+        if let Some(k) = kept.ok().filter(|k| k["name"].as_str().is_some_and(live)) {
+            for (key, field) in worktop::fields(&k).as_object().into_iter().flatten() {
+                reply[key] = field.clone();
+            }
+        }
+        return Ok(reply);
     }
     let stored = run("storage.get", json!({"plugin": "woodwork"}))?;
     // Apply settings: which cabinets the picked parts are, from our files' names (`storage.get`,

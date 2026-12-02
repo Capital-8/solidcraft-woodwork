@@ -96,6 +96,9 @@ fn table() -> Vec<(&'static str, &'static str, Def, To)> {
         ("trim", "", Mm(10.0, 0.0, 50.0), Cutlist),
         // free text, `name = price; ...` (`cost::prices`): a choice of no fixed values
         ("prices", "", Choice(""), Cutlist),
+        // No section's since #397 (General's material, the cut list's worktop fields): what an
+        // older design stored still starts the Cabinet and Worktop dialogs (`worktop_fields`)
+        // and fills a script's worktop.
         ("worktop_material", "material", Choice("Oak"), Worktop),
         (
             "worktop_thickness",
@@ -676,19 +679,25 @@ pub fn fields(entry: &str, values: &Value, stored: &Value) -> Value {
     Value::Object(reply)
 }
 
+/// The Worktop dialog's material, thickness and stock sizes (#397): what Woodwork settings stored
+/// before they moved into it, else their defaults, in the dialog's `units`, as the hook's
+/// defaults.
+pub fn worktop_fields(values: &Value, stored: &Value) -> Value {
+    let mut filled = json!({"units": values["units"].as_str().unwrap_or("mm")});
+    design("worktop", &mut filled, stored);
+    let mut reply = Map::new();
+    for key in ["material", "thickness", "stock_depth", "stock_length"] {
+        reply.insert(key.into(), json!({"default": filled[key]}));
+    }
+    Value::Object(reply)
+}
+
 /// Settings' sections, an entry each (`settings-<section>`, the same fields in the manifest).
 /// The entry `settings` (no dialog, for scripts) takes them all, and Apply to.
 pub const SECTIONS: [(&str, &[&str]); 8] = [
     (
         "general",
-        &[
-            "units",
-            "material",
-            "thickness",
-            "back",
-            "back_thickness",
-            "labels",
-        ],
+        &["units", "thickness", "back", "back_thickness", "labels"],
     ),
     (
         "fronts",
@@ -754,18 +763,7 @@ pub const SECTIONS: [(&str, &[&str]); 8] = [
     ),
     (
         "cutlist",
-        &[
-            "banding",
-            "cut_sizes",
-            "sheet",
-            "kerf",
-            "trim",
-            "prices",
-            "worktop_material",
-            "worktop_thickness",
-            "worktop_stock_depth",
-            "worktop_stock_length",
-        ],
+        &["banding", "cut_sizes", "sheet", "kerf", "trim", "prices"],
     ),
     (
         "display",

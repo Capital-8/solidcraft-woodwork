@@ -76,9 +76,9 @@
           "type": "object", "x-solidcraft-icon": "icons/material.svg",
           "required": ["selection", "material", "scope"],
           "properties": {
-            "selection": { "type": "array", "title": "Selected", "description": "A board of the cabinet, or the parts to change." },
+            "selection": { "type": "array", "title": "Selected", "description": "One board, or the parts to change." },
             "material": { "type": "string", "title": "Material", "description": "What the boards are made of; the cut list groups by it.", "default": "Birch plywood", "oneOf": [{"const": "Birch plywood"}, {"const": "MDF"}, {"const": "White melamine"}, {"const": "Oak"}] },
-            "scope": { "type": "string", "title": "Apply to", "description": "What gets the material.", "default": "cabinet", "oneOf": [{"const": "cabinet", "title": "Whole cabinet"}, {"const": "parts", "title": "Selected parts"}] }
+            "scope": { "type": "string", "title": "Apply to", "description": "What gets the material.", "default": "cabinet", "oneOf": [{"const": "cabinet", "title": "All of it", "description": "A cabinet, worktop or base."}, {"const": "parts", "title": "Selected parts"}] }
           }
         }
       },
@@ -145,7 +145,7 @@
         "slots": [{ "kind": "menu", "name": "Worktop" }, { "kind": "ribbon", "name": "Worktop" }],
         "input_schema": {
           "type": "object", "x-solidcraft-icon": "icons/worktop.svg",
-          "required": ["selection", "units", "layout", "joint", "construction", "box_height", "compartments", "rib_spacing_y", "openings", "opening_margin", "front_overhang", "back_overhang", "left_overhang", "right_overhang", "dog_holes", "zone_x", "zone_y", "zone_length", "zone_width", "cutout", "cutout_length", "cutout_width", "cutout_x", "cutout_y", "rebate_width", "rebate_depth", "tool", "tool_width", "tool_depth", "tool_height", "tool_x", "tool_y", "tool_clearance", "bolt_x", "bolt_y", "wing", "wing_length", "wing_support", "name"],
+          "required": ["selection", "units", "layout", "joint", "construction", "box_height", "compartments", "rib_spacing_y", "openings", "opening_margin", "front_overhang", "back_overhang", "left_overhang", "right_overhang", "dog_holes", "zone_x", "zone_y", "zone_length", "zone_width", "cutout", "cutout_length", "cutout_width", "cutout_x", "cutout_y", "rebate_width", "rebate_depth", "tool", "tool_width", "tool_depth", "tool_height", "tool_x", "tool_y", "tool_clearance", "bolt_x", "bolt_y", "wing", "wing_length", "wing_support", "material", "thickness", "stock_depth", "stock_length", "name"],
           "properties": {
             "selection": { "type": "array", "title": "Selected cabinets", "description": "A board of each cabinet under it, or a worktop to redo." },
             "units": { "type": "string", "title": "Units", "description": "Inches fills unchanged fields with inch sizes.", "default": "mm", "oneOf": [{"const": "mm", "title": "Millimetres"}, {"const": "in", "title": "Inches"}] },
@@ -185,6 +185,10 @@
             "wing": {"type": "string", "title": "Side wing", "description": "The worktop carried past an end of the run on two legs, for long stock.", "default": "none", "oneOf": [{"const": "none", "title": "None"}, {"const": "left", "title": "Left end"}, {"const": "right", "title": "Right end"}]},
             "wing_length": {"type": "number", "title": "Wing length", "description": "How far the wing reaches past the end.", "default": 600, "minimum": 4, "maximum": 3000, "x-solidcraft-visible-when": {"field": "wing", "in": ["left", "right"]}, "x-solidcraft-defaults": [{"when": {"field": "units", "eq": "in"}, "value": 24}]},
             "wing_support": {"type": "string", "title": "Wing support", "description": "What holds the wing up: two legs, or hinges so it folds down.", "default": "legs", "oneOf": [{"const": "legs", "title": "Two legs"}, {"const": "fold", "title": "Fold-down", "description": "Folds down on hinges; hold it up with folding brackets (not drawn)."}], "x-solidcraft-visible-when": {"field": "wing", "in": ["left", "right"]}},
+            "material": {"type": "string", "title": "Material", "description": "Sheet for a torsion box.", "default": "Oak", "oneOf": [{"const": "Birch plywood"}, {"const": "MDF"}, {"const": "White melamine"}, {"const": "Oak"}, {"const": "none", "title": "None"}]},
+            "thickness": {"type": "number", "title": "Thickness", "description": "38 mm is usual.", "default": 38, "minimum": 0.125, "maximum": 200, "x-solidcraft-visible-when": {"field": "construction", "eq": "solid"}},
+            "stock_depth": {"type": "number", "title": "Stock depth", "description": "Worktop you buy; an island is split to fit.", "default": 610, "minimum": 3.93, "maximum": 3000, "x-solidcraft-visible-when": {"field": "material", "eq": "Oak"}},
+            "stock_length": {"type": "number", "title": "Stock length", "description": "Worktop you buy.", "default": 3000, "minimum": 11.81, "maximum": 10000, "x-solidcraft-visible-when": {"field": "material", "eq": "Oak"}},
             "name": { "type": "string", "title": "Name", "description": "Running again with it replaces that worktop.", "default": "Worktop", "minLength": 1, "maxLength": 40 }
           }
         }
@@ -233,10 +237,9 @@
         "slots": [{ "kind": "menu", "name": "General settings" }],
         "input_schema": {
           "type": "object", "x-solidcraft-icon": "icons/settings.svg",
-          "required": ["units", "material", "thickness", "back", "back_thickness", "labels", "about"],
+          "required": ["units", "thickness", "back", "back_thickness", "labels", "about"],
           "properties": {
             "units": { "type": "string", "title": "Units", "description": "Unit of the sizes below; kept in mm.", "default": "mm", "oneOf": [{"const": "mm", "title": "Millimetres"}, {"const": "in", "title": "Inches"}] },
-            "material": { "type": "string", "title": "Material", "description": "New cabinets' material; Keep leaves it.", "default": "keep", "oneOf": [{"const": "keep", "title": "Keep"}, {"const": "Birch plywood"}, {"const": "MDF"}, {"const": "White melamine"}, {"const": "Oak"}, {"const": "none", "title": "None"}] },
             "thickness": { "type": "number", "title": "Panel thickness", "description": "New cabinets' board thickness.", "minimum": 0.125, "maximum": 50, "default": 18 },
             "back": { "type": "string", "title": "Back", "description": "New cabinets' back board: in a groove, overlaid or none.", "default": "keep", "oneOf": [{"const": "keep", "title": "Keep"}, {"const": "groove", "title": "In a groove", "description": "In a slot in the sides, top and bottom."}, {"const": "rabbet", "title": "In a rabbet", "description": "In a step along the rear edges of the sides, top and bottom."}, {"const": "overlay", "title": "Overlaid", "description": "Screwed onto the rear edges."}, {"const": "none", "title": "None"}] },
             "back_thickness": { "type": "number", "title": "Back thickness", "description": "Usually thinner than the rest, such as 6 mm.", "default": 6, "minimum": 0.125, "maximum": 50, "x-solidcraft-visible-when": {"field": "back", "in": ["groove", "rabbet", "overlay"]} },
@@ -353,20 +356,16 @@
         "name": "settings-cutlist",
         "effect": "edit", "job": true,
         "dialog_hook": true,
-        "slots": [{ "kind": "menu", "name": "Cut list and worktop settings" }],
+        "slots": [{ "kind": "menu", "name": "Cut list settings" }],
         "input_schema": {
           "type": "object", "x-solidcraft-icon": "icons/settings.svg",
-          "required": ["banding", "cut_sizes", "sheet", "kerf", "trim", "worktop_material", "worktop_thickness", "worktop_stock_depth", "worktop_stock_length"],
+          "required": ["banding", "cut_sizes", "sheet", "kerf", "trim"],
           "properties": {
             "banding": { "type": "string", "title": "Edge banding", "description": "The cut list's edge strip: fronts all round, other boards at the front.", "oneOf": [{"const": "keep", "title": "Keep"}, {"const": "none", "title": "None"}, {"const": "0.4", "title": "0.4 mm"}, {"const": "1", "title": "1 mm"}, {"const": "2", "title": "2 mm"}], "default": "keep" },
             "cut_sizes": { "type": "string", "title": "Cut list sizes", "description": "The size the cut list gives a banded part.", "oneOf": [{"const": "keep", "title": "Keep"}, {"const": "finished", "title": "Finished"}, {"const": "cut", "title": "Cut", "description": "Less the banding."}], "default": "keep", "x-solidcraft-visible-when": {"not": {"field": "banding", "eq": "none"}} },
             "sheet": { "type": "string", "title": "Sheet size", "description": "The sheets you buy, for the cutting layouts.", "oneOf": [{"const": "keep", "title": "Keep"}, {"const": "2440x1220", "title": "2440 x 1220"}, {"const": "2500x1250", "title": "2500 x 1250"}, {"const": "2800x2070", "title": "2800 x 2070"}, {"const": "3050x1530", "title": "3050 x 1530"}], "default": "keep" },
             "kerf": { "type": "number", "title": "Saw kerf (mm)", "description": "The saw blade's width.", "default": 4, "minimum": 0, "maximum": 10 },
             "trim": { "type": "number", "title": "Edge trim (mm)", "description": "Cut off each sheet edge first.", "default": 10, "minimum": 0, "maximum": 50 },
-            "worktop_material": { "type": "string", "title": "Worktop material", "description": "What a new worktop is made of.", "default": "keep", "oneOf": [{"const": "keep", "title": "Keep"}, {"const": "Birch plywood"}, {"const": "MDF"}, {"const": "White melamine"}, {"const": "Oak"}, {"const": "none", "title": "None"}] },
-            "worktop_thickness": { "type": "number", "title": "Worktop thickness", "description": "A new worktop's thickness; 38 mm is usual in a kitchen.", "default": 38, "minimum": 0.125, "maximum": 200 },
-            "worktop_stock_depth": { "type": "number", "title": "Worktop stock depth", "description": "How deep the worktop you buy is; an island top is split to fit.", "default": 610, "minimum": 3.93, "maximum": 3000 },
-            "worktop_stock_length": { "type": "number", "title": "Worktop stock length", "description": "How long the worktop you buy is.", "default": 3000, "minimum": 11.81, "maximum": 10000 },
             "prices": { "type": "string", "title": "Prices", "description": "Optional, for a cost estimate in the cut list: name = price, separated by ; such as White melamine 18 = 42. Sheets by material and thickness, banding a metre, hardware a piece.", "default": "", "maxLength": 2000 }
           }
         }

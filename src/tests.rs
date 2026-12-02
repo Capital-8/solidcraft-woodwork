@@ -1620,12 +1620,75 @@ fn the_worktop_hook_starts_at_the_picked_worktops_values() {
         worktop_hook(&files, &["Bench top Tool shelf"])["name"]["default"],
         "Bench top"
     );
-    assert_eq!(worktop_hook(&files, &["A Side L"]), json!({}));
-    // a file whose worktop is gone supplies nothing
+    // any other body, or none, or a file whose worktop is gone: only the material, thickness
+    // and stock, as Woodwork settings stored them before #397 (here none: the defaults)
+    let defaults = json!({"material": {"default": "Oak"}, "thickness": {"default": 38.0},
+        "stock_depth": {"default": 610.0}, "stock_length": {"default": 3000.0}});
+    assert_eq!(worktop_hook(&files, &["A Side L"]), defaults);
     let gone = [(
         "worktop/Gone.json",
         json!({"name": "Gone", "left_overhang": 5}),
     )];
-    assert_eq!(worktop_hook(&gone, &["Gone 1"]), json!({}));
-    assert_eq!(worktop_hook(&files, &[]), json!({}));
+    assert_eq!(worktop_hook(&gone, &["Gone 1"]), defaults);
+    assert_eq!(worktop_hook(&files, &[]), defaults);
+    // saved before #397, it has no material: the stored settings' stands for it; saved since,
+    // its own
+    assert_eq!(reply["material"]["default"], "Oak");
+    let mdf = [(
+        "worktop/Bench.json",
+        json!({"name": "Bench", "material": "MDF"}),
+    )];
+    assert_eq!(
+        worktop_hook(&mdf, &["Bench 1"])["material"]["default"],
+        "MDF"
+    );
+}
+
+/// Material's All of it (#397) on `body` in a design with a cabinet A, a torsion box worktop
+/// Bench and a base B: the bodies it gives `MDF`, and the metadata it writes.
+fn all_of_it(body: &str) -> (Vec<String>, Vec<Value>) {
+    let names = [
+        "A Side L", "A Side R", "A Top", "Bench box Top", "Bench box Side L",
+        "Bench box Divider 1", "Bench Tool shelf", "B Frame front", "B Kick front", "B Caster 1",
+    ];
+    let mut written = Vec::new();
+    let mut run = |command: &str, args: Value| match command {
+        "inspect.measure" => Ok(json!({"bodies": names.map(|n| json!({"name": n}))})),
+        "component.list" => Ok(json!({"components": [{"name": "A"}, {"name": "Bench"},
+            {"name": "Bench box"}, {"name": "B"}]})),
+        "storage.get" => Ok(json!({"blobs": [{"name": "base/B.json"}, {"name": "worktop/Bench.json"}]})),
+        "component.metadata" => {
+            let entry = match args["component"].as_str() {
+                Some("Bench") => "worktop",
+                Some("B") => "base",
+                _ => "cabinet",
+            };
+            Ok(json!({"metadata": {edit::KEY: {"entry": entry, "params": {"material": "Oak"}}}}))
+        }
+        "component.metadata.set" | "_put_blob" => {
+            written.push(args);
+            Ok(json!({}))
+        }
+        "_get_blob" => Ok(json!({"name": "x", "material": "Oak"})),
+        _ => Ok(json!({})),
+    };
+    let bodies = whole(body, "MDF", &mut run).unwrap();
+    (bodies, written)
+}
+
+#[test]
+fn material_all_of_it_takes_a_worktop_a_base_or_a_cabinet() {
+    // one board of a torsion box: all of the worktop's but its tool's shelf, remembered
+    let (bodies, written) = all_of_it("Bench box Divider 1");
+    assert_eq!(bodies, ["Bench box Top", "Bench box Side L", "Bench box Divider 1"]);
+    assert_eq!(written[0]["values"][edit::KEY]["params"]["material"], "MDF");
+    assert_eq!(written[1]["data"]["material"], "MDF");
+    // a base board: its boards, not its casters
+    let (bodies, written) = all_of_it("B Kick front");
+    assert_eq!(bodies, ["B Frame front", "B Kick front"]);
+    assert_eq!(written[0]["component"], "B");
+    // a cabinet's: its parts, nothing remembered
+    let (bodies, written) = all_of_it("A Top");
+    assert_eq!(bodies, ["A Side L", "A Side R", "A Top"]);
+    assert!(written.is_empty());
 }
