@@ -1454,6 +1454,10 @@ fn a_torsion_box_refuses() {
         refused(p, &["K", "A", "C"], &kitchen()),
         "a torsion box needs square ends: choose Corner joint Butt"
     );
+    let mut p = torsion(json!({})).0;
+    p["_cabinet"]["joints"] = json!("finger");
+    assert!(refused(p, &["A"], &torsion(json!({})).1)
+        .starts_with("a torsion box takes no finger joints yet"));
     // so many ribs that the box is past one run: the spacing that fits named
     let (p, m) = torsion(json!({"rib_spacing_x": 54, "rib_spacing_y": 54}));
     let err = refused(p, &["A"], &m);

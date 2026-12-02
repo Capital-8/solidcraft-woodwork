@@ -107,6 +107,13 @@ impl Inside {
                 || (input.doors == 0.0 && input.drawers == 0.0 && input.shelves == 0.0),
             "dividers at a pitch and cross dividers take no doors, drawers or shelves",
         )?;
+        // A frame board's corner is where three boards meet (it, a side and the bottom or top):
+        // finger joints, each pair's own, would interleave all three into one another.
+        // ponytail: refused until a corner has a joint of its own.
+        check(
+            !(front || input.back == "frame") || p["joints"] != "finger",
+            "finger joints can't join a front board or a frame back yet, where three boards meet in a corner: choose another carcass joint",
+        )?;
         let edge = kit.size(p, "joint_edge", 50.0)?;
         Ok(Inside {
             front,

@@ -1264,7 +1264,8 @@ Refused, with what to change: a Box height under twice Panel thickness and 40 mm
 boards); a rib spacing under three times Panel thickness (54 mm); a piece bigger than the sheet
 (Cut list and worktop settings, less its trim: 2420 x 1200 mm by default), as skins are not
 joined yet; Worktop material Oak (a torsion box is sheet material); a mitred corner (choose
-Corner joint Butt); a side wing; and ribs so close that the box would need more than one run
+Corner joint Butt); a side wing; Joinery Finger joints (three boards meet in each corner of the
+frame: choose another joint); and ribs so close that the box would need more than one run
 can do, which names the spacings that fit.
 
 Picking any board of the box and opening Worktop starts the dialog at its values, as for a

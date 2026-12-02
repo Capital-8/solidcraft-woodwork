@@ -934,6 +934,10 @@ impl Torsion {
             p["wing"].as_str().is_none_or(|w| w == "none"),
             "a torsion box takes no side wing yet: choose Side wing None, or Solid",
         )?;
+        check(
+            cabinet["joints"] != "finger",
+            "a torsion box takes no finger joints yet, where three boards meet in its frame's corners: choose another Joinery in Woodwork settings, or Solid",
+        )?;
         let sheet = |i: usize| p["_sheet"][i].as_f64().unwrap_or([2420.0, 1200.0][i]);
         Ok(Torsion {
             t,

@@ -3464,3 +3464,20 @@ fn cross_dividers_alone_make_a_pigeonhole_grid() {
         "Cabinet joint Divider 1 Cross divider 2.1 dowels",
     );
 }
+
+#[test]
+fn finger_joints_are_refused_where_three_boards_meet() {
+    for p in [
+        torsion(json!({"joints": "finger"})),
+        json!({"shelves": 0, "joints": "finger", "_front": true}),
+        json!({"shelves": 0, "joints": "finger", "back": "frame", "back_thickness": 18}),
+    ] {
+        let err = build(&p).unwrap_err();
+        assert!(
+            err.starts_with("finger joints can't join a front board"),
+            "{err}"
+        );
+    }
+    // skins alone, or ribs: two boards a corner, as in any cabinet
+    assert!(build(&json!({"shelves": 0, "joints": "finger", "_skins": true})).is_ok());
+}

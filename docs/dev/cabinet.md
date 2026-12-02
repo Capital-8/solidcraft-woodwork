@@ -129,7 +129,9 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   method as fixed shelves, `Joinery::stack_along` one cut and a pattern front to back, dados
   and single fasteners too). Joints whose run (the clear height) has no room for a row
   (`2*joint_edge + 10`) take one fastener in the middle (`Joint::single`); one right of a
-  board with one on its left goes a quarter along (`between`). A count's parameter past the
+  board with one on its left goes a quarter along (`between`). Finger joints are refused with a
+  front board or a frame back: their corners are three boards (it, a side, the bottom or top),
+  which each pair's fingers would interleave (`worktop::Torsion::read` says it for a torsion box). A count's parameter past the
   app's 4096 characters counts alike rows once (`joint::summed`).
 - **Joinery at build** (`src/joint/`): the cabinet's `joints` (a Woodwork setting, filled in by
   `settings::design`; carcass: sides to bottom and top, a `top: rails` cabinet's rails one fastener each,
