@@ -101,3 +101,6 @@ Worktop over selected cabinets, and boards bought to length.
   run checks a picked body for a worktop's piece before a cabinet's (its boards have a `Side L`);
   `cutlist::turned` leaves them out (`box_board`). Apply settings makes a box's worktop again
   (`_remake`) after the cabinets, with the settings. `_cabinet` and `_params` are not remembered.
+  Its boards' material (`worktop::box_material`, set by `lib.rs` as `material`): Worktop
+  material when it is in `material::SHEETS`, else the cabinets' (`settings.material`, the
+  Material dialog's); neither a sheet is refused.

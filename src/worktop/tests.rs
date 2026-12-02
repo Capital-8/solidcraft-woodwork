@@ -1478,7 +1478,7 @@ fn a_torsion_box_refuses() {
     let (p, m) = torsion(json!({"material": "Oak"}));
     assert_eq!(
         refused(p, &["A"], &m),
-        "a torsion box is made of sheet: pick birch plywood, MDF or white melamine as Worktop material"
+        "a torsion box is made of sheet: pick birch plywood, MDF or white melamine as Material (or Worktop material)"
     );
     let (p, m) = torsion(json!({"right_overhang": 100}));
     assert_eq!(
@@ -1596,4 +1596,18 @@ fn a_remembered_rib_spacing_along_gives_the_compartments() {
     p.as_object_mut().unwrap().remove("compartments");
     let (_, summary) = build(&p, &names(&["A"]), &m).unwrap();
     assert_eq!(summary["ribs"][0]["along"].as_array().unwrap().len(), 11);
+}
+
+#[test]
+fn a_torsion_box_takes_the_cabinets_material_unless_the_worktops_is_a_sheet() {
+    // Worktop material Oak (its default): the cabinets' boards
+    assert_eq!(box_material(Some("Oak"), "Birch plywood"), "Birch plywood");
+    assert_eq!(box_material(None, "MDF"), "MDF");
+    // a sheet as Worktop material wins
+    assert_eq!(
+        box_material(Some("White melamine"), "Birch plywood"),
+        "White melamine"
+    );
+    // neither a sheet: left to the refusal
+    assert_eq!(box_material(Some("Oak"), "Oak"), "Oak");
 }

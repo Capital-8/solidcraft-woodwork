@@ -1246,7 +1246,9 @@ whole Box height above the cabinets (120 mm, not a solid top's 38):
   (`Cross divider 2.1` is the first from the front in the second cell), **Rib spacing across**
   apart from the front board's.
 
-Every board is Panel thickness (Woodwork settings, 18 mm by default), and the joints are the
+Every board is Panel thickness (Woodwork settings, 18 mm by default) and of the cabinets'
+material (Material, birch plywood by default), unless Worktop material is a sheet material (birch
+plywood, MDF, white melamine): then that. The joints are the
 design's joinery, as for any cabinet: the carcass's method for the frame and the skins, the
 inside's for the ribs. With Joinery Dado the ribs sit in grooves in both skins, as deep as Dado
 depth. The joints' fasteners are on the cut list's hardware, and the boards are laid out on the
@@ -1271,7 +1273,7 @@ Refused, with what to change: a Box height under twice Panel thickness and 40 mm
 boards); Compartments that leave a cell under three times Panel thickness (54 mm), or put two ribs
 in one gap between dog holes; a Rib spacing across under three times Panel thickness; a piece bigger than the sheet
 (Cut list and worktop settings, less its trim: 2420 x 1200 mm by default), as skins are not
-joined yet; Worktop material Oak (a torsion box is sheet material); a mitred corner (choose
+joined yet; neither Material nor Worktop material a sheet material; a mitred corner (choose
 Corner joint Butt); a side wing; a name too long for the box's cabinet (40 characters with the piece's number and ` box`); Joinery Finger joints (three boards meet in each corner of the
 frame: choose another joint); and ribs so close that the box would need more than one run
 can do, which names the spacings that fit.

@@ -426,8 +426,9 @@ def test_two_worktops_may_not_share_their_saved_values(approval):
     assert done.returncode and "would share its saved values with `Bench top`" in done.stderr, done.stderr
 
 
-# A 2420 x 1200 island over one 1200 wide cabinet, as a torsion box of 18 mm plywood (#380).
-TORSION = {"name": "Bench", "material": "Birch plywood", "layout": "island", "left_overhang": 610, "right_overhang": 610,
+# A 2420 x 1200 island over one 1200 wide cabinet, as a torsion box (#380): Worktop material
+# left at Oak, so its boards are the cabinets' material, 18 mm birch plywood.
+TORSION = {"name": "Bench", "layout": "island", "left_overhang": 610, "right_overhang": 610,
            "front_overhang": 320, "back_overhang": 320, "construction": "torsion"}
 
 
@@ -482,6 +483,7 @@ def test_a_torsion_box_bench_top(approval):
     laid = [p["part"] for layout in listed["layouts"] for p in layout["parts"]]
     assert "Bench box Top" in laid and "Bench box Cross divider 3.2" in laid and listed["worktops"] == [], laid
     assert {layout["material"] for layout in listed["layouts"]} == {"Birch plywood"}, listed["layouts"]
+    assert {b["name"]: b["material"] for b in measure["bodies"]}["Bench box Top"] == "Birch plywood"
 
 
 def test_a_torsion_box_made_again_from_a_rib(approval):

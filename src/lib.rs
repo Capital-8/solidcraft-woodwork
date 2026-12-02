@@ -2155,6 +2155,13 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 settings::design("cabinet", &mut cabinet, stored);
                 params["_cabinet"] = cabinet;
                 params["_params"] = design["params"].clone();
+                // its boards: the worktop material when that is a sheet, else the cabinets'
+                // (the Material dialog's, Birch plywood by default)
+                let boards = stored["document"]["settings"]["material"].as_str();
+                params["material"] = json!(worktop::box_material(
+                    params["material"].as_str(),
+                    boards.unwrap_or("Birch plywood"),
+                ));
             }
             // Only the cabinets under it are measured. A cabinet deleted since a worktop
             // remembered it is left out.

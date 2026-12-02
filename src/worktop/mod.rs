@@ -954,7 +954,7 @@ impl Torsion {
         let material = p["material"].as_str().unwrap_or("Oak");
         check(
             crate::material::SHEETS.contains(&material),
-            "a torsion box is made of sheet: pick birch plywood, MDF or white melamine as Worktop material",
+            "a torsion box is made of sheet: pick birch plywood, MDF or white melamine as Material (or Worktop material)",
         )?;
         let cabinet = p["_cabinet"].clone();
         let t = cabinet["thickness"].as_f64().unwrap_or(18.0);
@@ -1262,6 +1262,18 @@ fn box_part(rest: &str, sep: char) -> bool {
         _ => rest,
     };
     rest.strip_prefix(&word("box ")).is_some_and(part)
+}
+
+/// A torsion box's board material (#380): the worktop material when it is a sheet, else the
+/// cabinets' (`cabinets`, the Material dialog's); neither a sheet: the worktop's, which
+/// `Torsion::read` refuses.
+pub fn box_material<'a>(worktop: Option<&'a str>, cabinets: &'a str) -> &'a str {
+    let sheet = |m: &str| crate::material::SHEETS.contains(&m);
+    match worktop {
+        Some(m) if sheet(m) => m,
+        _ if sheet(cabinets) => cabinets,
+        other => other.unwrap_or("Oak"),
+    }
 }
 
 /// Whether `body` is a board of a worktop's torsion box (#380), whatever the worktop's name:
