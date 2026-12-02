@@ -112,7 +112,10 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
     its members in the run, and the base lowers them as it lowers any other
     (`Run_A_height - 208 mm`), so they keep following what they followed (#354).
 - **Torsion box options** (#380, `Inside` in `cabinet/mod.rs`): internal keys a worktop's torsion
-  box passes, not dialog fields, off by default (a cabinet without them builds as before):
+  box passes, not dialog fields, off by default (a cabinet without them builds as before). They
+  are internal for now and meant to become Cabinet fields once the dialog has icon and row
+  choices (and the manifest has room), so each works on any cabinet on its own and has its own
+  unit tests (`..._alone_...` in `cabinet/tests.rs`):
   `_skins` (top and bottom the whole width over the sides, the sides between them, their ends
   joined into the skins by the carcass's and bottom's method: `Cabinet::between`), `_front` (a
   `Front` board a panel thick between the sides and skins, as `back: frame`'s `Back`:

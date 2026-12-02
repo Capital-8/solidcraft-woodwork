@@ -3369,3 +3369,98 @@ fn a_cabinet_without_them_is_as_before() {
         .iter()
         .all(|n| !n.contains("Front") && !n.contains("Cross") && !n.contains("_divider_")));
 }
+
+// Each internal option on its own, on a dialog's cabinet (#380): meant to become Cabinet fields.
+
+#[test]
+fn skins_alone_put_the_top_and_bottom_over_the_sides() {
+    let (commands, _) = build(&json!({"shelves": 0, "joints": "dowels", "_skins": true})).unwrap();
+    assert_eq!(named(&commands, "Cabinet Top")["length"], "Cabinet_width");
+    assert_eq!(
+        named(&commands, "Cabinet Bottom")["length"],
+        "Cabinet_width"
+    );
+    let side = named(&commands, "Cabinet Side L");
+    assert_eq!(
+        side["height"],
+        "(Cabinet_height - 0 mm - 2*Cabinet_thickness)"
+    );
+    named(&commands, "Cabinet joint Bottom Side L dowels");
+}
+
+#[test]
+fn a_front_board_alone_closes_the_front() {
+    // a low box (a plinth box, say), with a slot into it
+    let p = json!({"height": 150, "shelves": 0, "_front": true, "_openings": "front"});
+    let (commands, summary) = build(&p).unwrap();
+    assert!(summary["bodies"]
+        .as_array()
+        .unwrap()
+        .contains(&json!("Cabinet Front")));
+    let front = named(&commands, "Cabinet Front");
+    assert_eq!(front["length"], "(Cabinet_width - 2*Cabinet_thickness)");
+    // its slot: the one compartment, 564 mm wide inside
+    named(&commands, "Cabinet Front slot 1");
+    // the shelves' depth starts behind it
+    let (commands, _) = build(&json!({"_front": true})).unwrap();
+    assert_eq!(
+        named(&commands, "Cabinet Shelf 1")["corner"][1],
+        "Cabinet_thickness - Cabinet_depth/2"
+    );
+}
+
+#[test]
+fn a_frame_back_alone_is_a_board_of_the_carcass() {
+    let (commands, _) =
+        build(&json!({"shelves": 0, "joints": "dowels", "back": "frame", "back_thickness": 18}))
+            .unwrap();
+    let back = named(&commands, "Cabinet Back");
+    assert_eq!(back["width"], "Cabinet_thickness");
+    assert_eq!(
+        back["corner"][1],
+        "Cabinet_depth - Cabinet_thickness - Cabinet_depth/2"
+    );
+    named(&commands, "Cabinet joint Side R Back dowels");
+}
+
+#[test]
+fn a_divider_pitch_alone_spaces_the_dividers_from_the_left() {
+    let p = json!({"width": 1000, "shelves": 0, "dividers": 3, "_divider_pitch": [250, 200]});
+    let (commands, _) = build(&p).unwrap();
+    assert_eq!(
+        named(&commands, "Cabinet_divider_start")["expression"],
+        "250 mm"
+    );
+    assert_eq!(
+        named(&commands, "Cabinet Divider 2")["corner"][0],
+        "Cabinet_divider_start + Cabinet_divider_pitch*1 + Cabinet_thickness/2 - Cabinet_thickness - Cabinet_width/2"
+    );
+    let err = build(&json!({"dividers": 2, "doors": 3, "_divider_pitch": [250, 200]})).unwrap_err();
+    assert!(err.contains("take no doors, drawers or shelves"), "{err}");
+}
+
+#[test]
+fn cross_dividers_alone_make_a_pigeonhole_grid() {
+    let p = json!({"shelves": 0, "dividers": 1, "joints_inner": "dowels", "_cross": [150, 150, 2]});
+    let (commands, summary) = build(&p).unwrap();
+    let bodies = summary["bodies"].as_array().unwrap();
+    for part in [
+        "Cross divider 1.1",
+        "Cross divider 1.2",
+        "Cross divider 2.1",
+        "Cross divider 2.2",
+    ] {
+        assert!(bodies.contains(&json!(format!("Cabinet {part}"))), "{part}");
+    }
+    // between the left side and the divider, the even compartments' width
+    let cross = named(&commands, "Cabinet Cross divider 1.1");
+    assert_eq!(
+        cross["length"],
+        "(((Cabinet_width - 2*Cabinet_thickness) - 1*Cabinet_thickness) / 2)"
+    );
+    // one cut a compartment's end, a pattern of it front to back
+    named(
+        &commands,
+        "Cabinet joint Divider 1 Cross divider 2.1 dowels",
+    );
+}
