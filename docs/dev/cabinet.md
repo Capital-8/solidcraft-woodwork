@@ -149,6 +149,10 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   within each, `joint_edge` in from a long run's ends, none in a stretch under a millimetre:
   the slots' ranges (`columns_mm`, `rows_mm`) and the crossings (`crossings`) are blocked; a
   joint with nothing blocked, outside an egg-crate, is as before (`Joint::fixed` None).
+  An egg-crate's evenly spaced ribs join the skins (and the cross dividers the sides) at once
+  (`Cabinet::stacked`, `Joinery::stack_solid`): one cut a stretch, a pattern along it and up the
+  stack. A skin fastener skips the crossings only on the notched side (the bottom of a divider,
+  the top of a cross divider).
 - **Joinery at build** (`src/joint/`): the cabinet's `joints` (a Woodwork setting, filled in by
   `settings::design`; carcass: sides to bottom and top, a `top: rails` cabinet's rails one fastener each,
   `Joint::single`) is `none`, `dowels` (the default), `confirmat` or `screws` (4 x 50 mm, a thinner confirmat: `SCREW`), `cam` (thread hole in the face board, cam housing and shank in the end board from the face
