@@ -1,0 +1,49 @@
+{
+  "entry": "worktop",
+  "description": "A worktop over the two cabinets in the fixture design.",
+  "design": "cabinets.sc",
+  "params": {
+    "units": "mm",
+    "layout": "runs",
+    "joint": "butt",
+    "front_overhang": 40,
+    "back_overhang": 0,
+    "left_overhang": 0,
+    "right_overhang": 0,
+    "dog_holes": "none",
+    "zone_x": 100,
+    "zone_y": 100,
+    "zone_length": 800,
+    "zone_width": 400,
+    "cutout": "none",
+    "cutout_length": 500,
+    "cutout_width": 400,
+    "cutout_x": 600,
+    "cutout_y": 300,
+    "rebate_width": 10,
+    "rebate_depth": 10,
+    "tool": "none",
+    "tool_width": 640,
+    "tool_depth": 540,
+    "tool_height": 300,
+    "tool_x": 600,
+    "tool_y": 300,
+    "tool_clearance": 3,
+    "bolt_x": 0,
+    "bolt_y": 0,
+    "wing": "none",
+    "wing_length": 600,
+    "wing_support": "legs",
+    "name": "Worktop",
+    "selection": [{ "type": "body", "name": "Cabinet Side R" }, { "type": "body", "name": "Cabinet 2 Side L" }]
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "name": "Worktop",
+        "thickness": 38,
+        "pieces": [{ "name": "Worktop", "length": 1200, "depth": 600 }]
+      }
+    }
+  }
+}

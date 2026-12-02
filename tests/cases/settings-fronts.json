@@ -1,0 +1,23 @@
+{
+  "entry": "settings-fronts",
+  "description": "The settings of this section with their defaults: nothing changes.",
+  "params": {
+    "fronts": "keep",
+    "reveal": 2,
+    "handle_position": "keep",
+    "grip_gap": 20,
+    "front_style": "keep",
+    "groove_shape": "keep",
+    "groove_spacing": 50,
+    "groove_depth": 3,
+    "frame_width": 60,
+    "panel_thickness": 6
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "settings": {}
+      }
+    }
+  }
+}

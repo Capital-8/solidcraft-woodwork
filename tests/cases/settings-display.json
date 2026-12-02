@@ -1,0 +1,17 @@
+{
+  "entry": "settings-display",
+  "description": "The settings of this section with their defaults: nothing changes.",
+  "params": {
+    "hardware_models": "keep",
+    "fastener_models": "keep",
+    "see_through": "keep",
+    "camera": "keep"
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "settings": {}
+      }
+    }
+  }
+}

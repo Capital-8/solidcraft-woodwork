@@ -18,6 +18,11 @@ Each night `.github/workflows/nightly.yml` runs the same build on `develop`, whe
 publishes the package as the pre-release `nightly` (version `<version>-nightly.<date>`, set by
 `WOODWORK_VERSION_SUFFIX`).
 
+Every entry in the manifest needs a case in `tests/cases/`: CI runs SolidCraft's own plugin test
+on the built package (`solidcraft-cli plugin test dist/woodwork --require-cases`), and an entry
+no case covers fails the build. An entry that works on an existing design needs one of the
+designs in `tests/fixtures/`.
+
 ## Claim an issue first
 
 Only an issue labelled `accepted` can be claimed. CodeRabbit accepts a clear bug in what Woodwork

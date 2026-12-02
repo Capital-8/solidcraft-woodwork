@@ -1,0 +1,26 @@
+{
+  "entry": "settings-drawers",
+  "description": "The settings of this section with their defaults: nothing changes.",
+  "params": {
+    "handles": "keep",
+    "drawer_thickness": 12,
+    "drawer_bottom": 6,
+    "drawer_side_height": 0,
+    "drawer_back_height": 0,
+    "tab_width": 120,
+    "drawer_joints": "keep",
+    "drawer_front": "keep",
+    "slide_type": "keep",
+    "slide_position": "keep",
+    "strip_thickness": 12,
+    "strip_height": 18,
+    "false_back": 120
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "settings": {}
+      }
+    }
+  }
+}

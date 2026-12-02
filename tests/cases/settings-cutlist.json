@@ -1,0 +1,22 @@
+{
+  "entry": "settings-cutlist",
+  "description": "The settings of this section with their defaults: nothing changes.",
+  "params": {
+    "banding": "keep",
+    "cut_sizes": "keep",
+    "sheet": "keep",
+    "kerf": 4,
+    "trim": 10,
+    "worktop_material": "keep",
+    "worktop_thickness": 38,
+    "worktop_stock_depth": 610,
+    "worktop_stock_length": 3000
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "settings": {}
+      }
+    }
+  }
+}

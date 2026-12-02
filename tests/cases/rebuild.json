@@ -1,0 +1,17 @@
+{
+  "entry": "rebuild",
+  "description": "The two cabinets in the fixture design built again as they were made.",
+  "design": "cabinets.sc",
+  "params": {
+    "with": "made",
+    "selection": []
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "applied": ["Cabinet", "Cabinet 2"],
+        "skipped": []
+      }
+    }
+  }
+}

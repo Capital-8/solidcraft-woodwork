@@ -1,0 +1,38 @@
+{
+  "entry": "base",
+  "description": "A base on casters under the cabinet in the fixture design.",
+  "design": "cabinets.sc",
+  "params": {
+    "under": "casters",
+    "caster_height": 100,
+    "keep_height": "yes",
+    "setback": 0,
+    "setback_left": 0,
+    "setback_right": 0,
+    "kick": "no",
+    "kick_thickness": 6,
+    "frame_material": "board",
+    "timber_thickness": 48,
+    "timber_width": 98,
+    "frame_height": 70,
+    "thickness": 18,
+    "material": "Birch plywood",
+    "stiffener_spacing": 600,
+    "name": "Base",
+    "selection": [{ "type": "body", "name": "Cabinet Side L" }]
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "name": "Base",
+        "casters": 4,
+        "screws": 4,
+        "size": {
+          "width": 600,
+          "height": 170,
+          "depth": 560
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "entry": "settings-plinth",
+  "description": "The settings of this section with their defaults: nothing changes.",
+  "params": {
+    "plinth": 100,
+    "plinth_type": "keep",
+    "plinth_setback": 50,
+    "cleat_height": 90,
+    "cleat_thickness": 18
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "settings": {}
+      }
+    }
+  }
+}

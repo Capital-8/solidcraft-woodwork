@@ -284,6 +284,15 @@ def build():
                                      encoding="utf-8", newline=chr(10))
     shutil.copy(ROOT / "LICENSE", PKG)
     shutil.copytree(ROOT / "icons", PKG / "icons", dirs_exist_ok=True)
+    # SolidCraft's own plugin test reads the cases, and the design they run on, from the
+    # package's tests folder (tests/cases/*.json and tests/fixtures/*.sc). They stay out of the
+    # zip: users get the plugin, not its tests. An old case must not linger in the folder.
+    shutil.rmtree(PKG / "tests", ignore_errors=True)
+    (PKG / "tests").mkdir(parents=True, exist_ok=True)
+    for path in sorted((ROOT / "tests" / "cases").glob("*.json")):
+        shutil.copy(path, PKG / "tests")
+    for path in sorted((ROOT / "tests" / "fixtures").glob("*.sc")):
+        shutil.copy(path, PKG / "tests")
     version = manifest["version"]
     workshop()
     archive = ROOT / "dist" / f"woodwork-{version}.zip"

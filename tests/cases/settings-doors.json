@@ -1,0 +1,16 @@
+{
+  "entry": "settings-doors",
+  "description": "The settings of this section with their defaults: nothing changes.",
+  "params": {
+    "door_handles": "keep",
+    "hinge_angle": "keep",
+    "double_dividers": "keep"
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "settings": {}
+      }
+    }
+  }
+}

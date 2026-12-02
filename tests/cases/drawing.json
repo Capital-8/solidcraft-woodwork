@@ -1,0 +1,19 @@
+{
+  "entry": "drawing",
+  "description": "A shop drawing of the cabinet in the fixture design.",
+  "design": "cabinets.sc",
+  "params": {
+    "scope": "selected",
+    "selection": [{ "type": "body", "name": "Cabinet Side L" }]
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "drawing": "Woodwork",
+        "sheets": [
+          "Cabinet"
+        ]
+      }
+    }
+  }
+}
