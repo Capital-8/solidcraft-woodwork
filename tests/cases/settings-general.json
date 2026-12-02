@@ -3,7 +3,6 @@
   "description": "The settings of this section with their defaults: nothing changes.",
   "params": {
     "units": "mm",
-    "material": "keep",
     "thickness": 18,
     "back": "keep",
     "back_thickness": 6,
