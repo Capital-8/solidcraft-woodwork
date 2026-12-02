@@ -862,29 +862,6 @@ const MARGIN: f64 = 5.0;
 /// The boards round a tool's opening through a torsion box (#380).
 const LININGS: [&str; 4] = ["front", "back", "L", "R"];
 
-/// A torsion box's ribs one way (#380): the first one's centre from the frame board's outside
-/// face, the pitch, and how many. From the frame board's centre inward, `spacing` apart, up to
-/// half a pitch before the far frame board's centre. With dog holes, their rows' first centre
-/// `holes`: the pitch a whole number of hole spacings and every rib midway between two rows,
-/// so each hole is in an open cell.
-fn ribs(len: f64, t: f64, spacing: f64, holes: Option<f64>) -> (f64, f64, u32) {
-    let pitch = match holes {
-        Some(_) => (spacing / GRID).round().max(1.0) * GRID,
-        None => spacing,
-    };
-    let mut first = t / 2.0 + pitch;
-    if let Some(h) = holes {
-        let mid = h + GRID / 2.0;
-        first = mid + ((first - mid) / GRID).round() * GRID;
-    }
-    let last = len - t / 2.0 - pitch / 2.0;
-    let n = match first > last + 1e-9 {
-        true => 0,
-        false => ((last - first) / pitch + 1e-9).floor() as u32 + 1,
-    };
-    (round(first), round(pitch), n)
-}
-
 /// Whether two rectangles x0, y0, x1, y1 overlap.
 fn overlaps(a: [f64; 4], b: [f64; 4]) -> bool {
     a[0] < b[2] - 1e-6 && b[0] < a[2] - 1e-6 && a[1] < b[3] - 1e-6 && b[1] < a[3] - 1e-6
@@ -907,11 +884,12 @@ fn in_box(on: [f64; 4], at: [f64; 2]) -> [f64; 2] {
     ]
 }
 
-/// The centres of a torsion box's ribs along a piece `len` long making `n` compartments: evenly
-/// spaced from the side's centre to the other side's; with dog holes from `holes` on the grid,
-/// each moved to the nearest line midway between two rows, so each hole is in an open cell.
-/// Refused when a cell is under three boards or two ribs share a gap.
-fn along(len: f64, t: f64, n: u32, holes: Option<f64>) -> Result<Vec<f64>, String> {
+/// The centres of a torsion box's ribs one way (`what`: Compartments along or across) over
+/// `len` making `n` compartments: evenly spaced from the frame board's centre to the far one's;
+/// with dog holes from `holes` on the grid, each moved to the nearest line midway between two
+/// rows, so each hole is in an open cell. Refused when a cell is under three boards or two ribs
+/// share a gap.
+fn ribs(what: &str, len: f64, t: f64, n: u32, holes: Option<f64>) -> Result<Vec<f64>, String> {
     let pitch = (len - t) / n as f64;
     let mut at: Vec<f64> = (1..n).map(|k| t / 2.0 + pitch * k as f64).collect();
     if let Some(h) = holes {
@@ -922,9 +900,7 @@ fn along(len: f64, t: f64, n: u32, holes: Option<f64>) -> Result<Vec<f64>, Strin
     }
     check(
         at.windows(2).all(|w| w[1] - w[0] > 1e-6),
-        &format!(
-            "Compartments: two ribs would share a gap between dog holes; choose fewer than {n}"
-        ),
+        &format!("{what}: two ribs would share a gap between dog holes; choose fewer than {n}"),
     )?;
     let edges: Vec<f64> = [
         vec![t],
@@ -935,19 +911,19 @@ fn along(len: f64, t: f64, n: u32, holes: Option<f64>) -> Result<Vec<f64>, Strin
     check(
         edges.chunks(2).all(|c| c[1] - c[0] >= 3.0 * t - 1e-6),
         &format!(
-            "Compartments: a cell would be under {}; choose fewer than {n}",
+            "{what}: a cell would be under {}; choose fewer than {n}",
             mm(3.0 * t)
         ),
     )?;
     Ok(at.into_iter().map(round).collect())
 }
 
-/// A torsion box's ribs: the centres along (`along`), and across the first, the pitch and how
-/// many (`ribs`).
+/// A torsion box's ribs' centres (`ribs`): along the piece from its left end, and across it
+/// from its front edge.
 #[derive(Clone)]
 struct Layout {
     along: Vec<f64>,
-    across: (f64, f64, u32),
+    across: Vec<f64>,
 }
 
 /// A torsion box (#380): each piece a cabinet (`cabinet::build`) `height` high of boards `t`
@@ -956,10 +932,10 @@ struct Layout {
 struct Torsion {
     t: f64,
     height: f64,
-    /// how many compartments along; absent, a remembered Rib spacing along gives them per piece
-    compartments: Option<u32>,
-    spacing_along: f64,
-    across: f64,
+    /// how many compartments along and across; absent, a remembered Rib spacing along or
+    /// across gives them per piece
+    compartments: [Option<u32>; 2],
+    spacing: [f64; 2],
     openings: String,
     /// the slots' gap from the dividers and the inside top and bottom (`opening_margin`)
     margin: f64,
@@ -990,20 +966,23 @@ impl Torsion {
             height >= least - 1e-6,
             &format!("Box height: at least {} for {} boards", mm(least), mm(t)),
         )?;
-        let compartments = match p.get("compartments") {
-            None | Some(Value::Null) => None,
-            Some(v) => {
-                let n = v.as_f64().filter(|n| *n >= 1.0 && n.fract() == 0.0);
-                Some(n.ok_or("compartments must be a whole number, 1 or more")? as u32)
+        let count = |key: &str| -> Result<Option<u32>, String> {
+            match p.get(key) {
+                None | Some(Value::Null) => Ok(None),
+                Some(v) => {
+                    let n = v.as_f64().filter(|n| *n >= 1.0 && n.fract() == 0.0);
+                    Ok(Some(
+                        n.ok_or(format!("{key} must be a whole number, 1 or more"))? as u32,
+                    ))
+                }
             }
         };
-        // a top made with Rib spacing along (before Compartments): its count from it
-        let spacing_along = round(kit.size(p, "rib_spacing_x", 384.0)?);
-        let across = round(kit.size(p, "rib_spacing_y", 384.0)?);
-        check(
-            across >= 3.0 * t - 1e-6 && spacing_along >= 3.0 * t - 1e-6,
-            &format!("Rib spacing across: at least {}", mm(3.0 * t)),
-        )?;
+        let compartments = [count("compartments")?, count("compartments_y")?];
+        // a top made with Rib spacing along or across (before Compartments): counts from them
+        let spacing = [
+            round(kit.size(p, "rib_spacing_x", 384.0)?).max(1.0),
+            round(kit.size(p, "rib_spacing_y", 384.0)?).max(1.0),
+        ];
         let margin = round(kit.size(p, "opening_margin", 20.0)?);
         let openings = p["openings"].as_str().unwrap_or("none");
         check(
@@ -1023,8 +1002,7 @@ impl Torsion {
             t,
             height,
             compartments,
-            spacing_along,
-            across,
+            spacing,
             openings: openings.to_string(),
             margin,
             sheet: [sheet(0), sheet(1)],
@@ -1038,22 +1016,25 @@ impl Torsion {
         })
     }
 
-    /// How many compartments the piece `len` long has: the field, else from a remembered Rib
-    /// spacing along.
-    fn count(&self, len: f64) -> u32 {
-        let from = ((len - self.t) / self.spacing_along).round().max(1.0) as u32;
-        self.compartments.unwrap_or(from)
+    /// How many compartments the piece `length` x `depth` has along and across: the fields,
+    /// else from a remembered Rib spacing along or across.
+    fn counts(&self, length: f64, depth: f64) -> [u32; 2] {
+        [0, 1].map(|i| {
+            let from = (([length, depth][i] - self.t) / self.spacing[i])
+                .round()
+                .max(1.0) as u32;
+            self.compartments[i].unwrap_or(from)
+        })
     }
 
-    /// The cabinet of the piece named `body`, with `n` compartments and the ribs across
-    /// `across` apart (dog-hole rows from `rows`, along and across, on the piece): its
-    /// commands, its boards and its ribs.
+    /// The cabinet of the piece named `body`, with `n` compartments along and across (dog-hole
+    /// rows from `rows`, along and across, on the piece): its commands, its boards and its ribs.
     fn cabinet(
         &self,
         piece: &Piece,
         body: &str,
         rows: Option<[f64; 2]>,
-        (n, across): (u32, f64),
+        [n, ny]: [u32; 2],
     ) -> Result<(Commands, Vec<String>, Layout), String> {
         let (l, d, t, [w, h]) = (piece.length(), piece.depth, self.t, self.sheet);
         check(
@@ -1065,12 +1046,11 @@ impl Torsion {
             ),
         )?;
         // the cabinet's most dividers (`cabinet::input`): more would be past a run anyway
-        check(n <= 41, "too many parts for one run")?;
+        check(n <= 41 && ny <= 41, "too many parts for one run")?;
         let layout = Layout {
-            along: along(l, t, n, rows.map(|r| r[0]))?,
-            across: ribs(d, t, across, rows.map(|r| r[1])),
+            along: ribs("Compartments along", l, t, n, rows.map(|r| r[0]))?,
+            across: ribs("Compartments across", d, t, ny, rows.map(|r| r[1]))?,
         };
-        let (fy, py, ny) = layout.across;
         // the slots, at least 20 mm each way
         if self.openings != "none" {
             check(
@@ -1094,17 +1074,16 @@ impl Torsion {
                     .chunks(2)
                     .all(|c| c[1] - c[0] - 2.0 * self.margin >= 20.0 - 1e-6)
             };
-            let (fy, py, ny) = layout.across;
-            let rows: Vec<f64> = (0..ny).map(|j| fy + py * j as f64).collect();
+            let rows = &layout.across;
             let along = self.openings != "sides";
             let across = ["sides", "fs", "bs", "all"].contains(&self.openings.as_str());
             check(
                 !along || cells(l, &layout.along),
-                "Opening margin: the slots would be under 20 mm long; make it smaller or Compartments fewer",
+                "Opening margin: the slots would be under 20 mm long; make it smaller or Compartments along fewer",
             )?;
             check(
-                !across || cells(d, &rows),
-                "Opening margin: the side slots would be under 20 mm long; make it smaller or Rib spacing across wider",
+                !across || cells(d, rows),
+                "Opening margin: the side slots would be under 20 mm long; make it smaller or Compartments across fewer",
             )?;
         }
         let name = format!("{body} box");
@@ -1137,7 +1116,7 @@ impl Torsion {
                 "bs" => "back_sides",
                 other => other,
             },
-            "_divider_at": layout.along, "_cross": [fy, py, ny], "_existing": existing,
+            "_divider_at": layout.along, "_cross_at": layout.across, "_existing": existing,
             "_opening_margin": self.margin,
         });
         for (key, value) in fields.as_object().into_iter().flatten() {
@@ -1150,9 +1129,8 @@ impl Torsion {
         Ok((commands, bodies, layout))
     }
 
-    /// Too many commands for one run: the fewest changes, a compartment fewer and the ribs across
-    /// a step wider at a time (a hole spacing with dog holes), whose boxes take at most
-    /// `budget`, as the refusal.
+    /// Too many commands for one run: the fewest compartments taken off, a compartment fewer
+    /// each way at a time, whose boxes take at most `budget`, as the refusal.
     fn too_many(
         &self,
         pieces: &[Piece],
@@ -1160,26 +1138,21 @@ impl Torsion {
         rows: &[Option<[f64; 2]>],
         budget: usize,
     ) -> String {
-        let step = if rows.iter().any(Option::is_some) {
-            GRID
-        } else {
-            16.0
-        };
-        for k in 1..=100u32 {
-            let across = self.across + step * k as f64;
-            let count = |piece: &Piece| self.count(piece.length()).saturating_sub(k).max(1);
+        for k in 1..=40u32 {
+            let counts = |piece: &Piece| {
+                (self.counts(piece.length(), piece.depth)).map(|n| n.saturating_sub(k).max(1))
+            };
             let cost: Option<usize> = (pieces.iter().zip(names).enumerate())
                 .map(|(i, (piece, body))| {
                     let at = rows.get(i).copied().flatten();
-                    let built = self.cabinet(piece, body, at, (count(piece), across)).ok()?;
+                    let built = self.cabinet(piece, body, at, counts(piece)).ok()?;
                     Some(built.0.len() + 3)
                 })
                 .sum();
             if cost.is_some_and(|c| c <= budget) {
+                let [a, b] = counts(&pieces[0]);
                 return format!(
-                    "too many ribs for one run: Compartments {} and Rib spacing across {} fit",
-                    count(&pieces[0]),
-                    mm(across)
+                    "too many ribs for one run: Compartments along {a} and across {b} fit"
                 );
             }
         }
@@ -1225,9 +1198,8 @@ impl Torsion {
         };
         let skins = vec![format!("{body} Top"), format!("{body} Bottom")];
         cut("tool opening", o, 0.0, high, skins);
-        // the ribs it crosses: dividers k at their centres, cross dividers j at fy + j py in
-        // each compartment
-        let (fy, py, ny) = layout.across;
+        // the ribs it crosses: dividers k and cross dividers j (in each compartment) at their
+        // centres
         let nx = layout.along.len() as u32;
         let centre = |k: u32| layout.along[k as usize - 1];
         let mut ribs = Vec::new();
@@ -1244,8 +1216,7 @@ impl Torsion {
             } else {
                 centre(cell + 1) - t / 2.0
             } + self.dado;
-            for j in 0..ny {
-                let y = fy + py * j as f64;
+            for (j, y) in layout.across.iter().enumerate() {
                 if overlaps(outer, [x0, y - t / 2.0, x1, y + t / 2.0]) {
                     ribs.push(format!("{body} Cross divider {}.{}", cell + 1, j + 1));
                 }
@@ -1502,7 +1473,6 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
     }
     // A torsion box a piece, its ribs between the dog holes' rows; the parts are its boards.
     let mut parts = names.clone();
-    let mut message = Vec::new();
     // each box's rib layout, and where each piece's dog-hole rows start (`Torsion::cabinet`)
     let (mut layouts, mut rows) = (Vec::new(), Vec::new());
     let mut box_cost = 0;
@@ -1523,7 +1493,7 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
             };
             let at = (grid_at.zip(offset)).map(|((_, x0, _, y0), [dx, dy])| [x0 - dx, y0 - dy]);
             rows.push(at);
-            let asked = (boxed.count(piece.length()), boxed.across);
+            let asked = boxed.counts(piece.length(), piece.depth);
             let (commands, bodies, layout) = match boxed.cabinet(piece, body, at, asked) {
                 Ok(b) => b,
                 Err(e) if e.starts_with("too many parts") => {
@@ -1531,15 +1501,6 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
                 }
                 Err(e) => return Err(e),
             };
-            let made = layout.across.1;
-            let note = format!(
-                "Rib spacing across {} rounded to {} to clear the dog holes",
-                mm(boxed.across),
-                mm(made)
-            );
-            if (boxed.across - made).abs() > 1e-6 && !message.contains(&note) {
-                message.push(note);
-            }
             box_cost += commands.len() + 3;
             layouts.push((body.clone(), layout));
             built.push((commands, bodies));
@@ -2012,9 +1973,6 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
         summary["ribs"] = (layouts.iter())
             .map(|(body, l)| json!({"box": body, "along": l.along, "across": l.across}))
             .collect();
-    }
-    if !message.is_empty() {
-        summary["message"] = json!(message.join("; "));
     }
     // An island bridges a lower cabinet and gaps: said, not refused.
     if !lower.is_empty() {

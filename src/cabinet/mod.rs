@@ -79,14 +79,14 @@ struct Inside {
     /// back_sides, all): whether the front, the back and the sides are open. A closed outer
     /// board keeps none.
     openings: [bool; 3],
-    /// `cross` in mm: the first centre, the pitch and how many.
-    cross_mm: Option<[f64; 3]>,
+    /// `cross` in mm.
+    cross_mm: Option<Vec<f64>>,
     /// The dividers' centres from the left, each a parameter `<Prefix>_divider_<k>`
     /// (`_divider_at`, mm), instead of evenly spaced.
     at: Option<Vec<String>>,
-    /// Cross dividers, left to right in each compartment: the first one's centre from the
-    /// front and the pitch, as parameters, and how many (`_cross`, mm).
-    cross: Option<([String; 2], u32)>,
+    /// Cross dividers, left to right in each compartment: their centres from the front, each a
+    /// parameter `<Prefix>_cross_<j>` (`_cross_at`, mm).
+    cross: Option<Vec<String>>,
     /// The top and bottom over the sides (a torsion box's skins), the sides between them
     /// (`_skins`).
     skins: bool,
@@ -102,10 +102,6 @@ struct Inside {
 
 impl Inside {
     fn read(kit: &Kit, p: &Value, input: &Input) -> Result<Inside, String> {
-        let pair = |key: &str| -> Option<[f64; 2]> {
-            let v = p.get(key)?.as_array()?;
-            Some([v.first()?.as_f64()?, v.get(1)?.as_f64()?])
-        };
         let front = p["_front"] == true;
         let openings = match p["_openings"].as_str().unwrap_or("none") {
             "none" => [false; 3],
@@ -120,7 +116,8 @@ impl Inside {
         };
         let at_mm: Option<Vec<f64>> =
             (p["_divider_at"].as_array()).map(|all| all.iter().filter_map(Value::as_f64).collect());
-        let cross = pair("_cross").zip(p["_cross"].get(2).and_then(Value::as_u64));
+        let cross: Option<Vec<f64>> =
+            (p["_cross_at"].as_array()).map(|all| all.iter().filter_map(Value::as_f64).collect());
         check(
             at_mm
                 .as_ref()
@@ -143,7 +140,7 @@ impl Inside {
         let short = input.clear_h <= 2.0 * edge + 10.0;
         // cross dividers meet a divider from both sides at the same place: two dados there
         // must leave 3 mm, and two single biscuits there would meet
-        let opposed = cross.is_some_and(|(_, n)| n > 0) && input.dividers > 0.0;
+        let opposed = cross.as_ref().is_some_and(|c| !c.is_empty()) && input.dividers > 0.0;
         let inside = p["joints_inner"].as_str().unwrap_or("none");
         check(
             !opposed || inside != "dado" || 2.0 * kit.size(p, "dado_depth", 6.0)? <= input.t - 3.0,
@@ -156,7 +153,7 @@ impl Inside {
         Ok(Inside {
             front,
             openings,
-            cross_mm: cross.map(|([a, b], n)| [a, b, n as f64]),
+            cross_mm: cross.clone(),
             at: at_mm.as_ref().map(|at| {
                 (at.iter().enumerate())
                     .map(|(k, x)| {
@@ -165,14 +162,13 @@ impl Inside {
                     })
                     .collect()
             }),
-            cross: cross.map(|([a, b], n)| {
-                let start = kit.parameter(
-                    "cross_start",
-                    a,
-                    "first cross divider's centre from the front",
-                );
-                let pitch = kit.parameter("cross_pitch", b, "between the cross dividers' centres");
-                ([start, pitch], n as u32)
+            cross: cross.map(|at| {
+                (at.iter().enumerate())
+                    .map(|(j, y)| {
+                        let key = format!("cross_{}", j + 1);
+                        kit.parameter(&key, *y, "a cross divider's centre from the front")
+                    })
+                    .collect()
             }),
             skins: p["_skins"] == true,
             short,
@@ -288,7 +284,7 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
     // Dividers, the rail between drawers and doors and fixed shelves take the second method.
     let inner = input.dividers > 0.0 || input.mixed || (input.fixed && input.shelves > 0.0);
     // cross dividers (#380) are joined by the inside's method too, with no divider
-    let crossed = p["_cross"].get(2).and_then(Value::as_u64).unwrap_or(0) > 0;
+    let crossed = p["_cross_at"].as_array().is_some_and(|c| !c.is_empty());
     let inner = inner || crossed;
     // The sides reach the floor below a raised bottom (not on legs or casters).
     let closed = input.plinth > 0.0 && !matches!(input.plinth_type, "legs" | "casters");
@@ -1229,9 +1225,9 @@ impl Cabinet<'_> {
                 targets.push(board("Back"));
             }
             if !targets.is_empty() {
-                if let Some((_, count)) = &self.inside.cross {
+                if let Some(cross) = &self.inside.cross {
                     for cell in 0..=n {
-                        for j in 0..*count {
+                        for j in 0..cross.len() {
                             targets.push(board(&format!("Cross divider {}.{}", cell + 1, j + 1)));
                         }
                     }
@@ -1252,25 +1248,26 @@ impl Cabinet<'_> {
             let behind = self.inside.front || input.inset;
             let lo = if behind { t } else { 0.0 };
             let depth = input.shelf_d - if self.inside.front { t } else { 0.0 };
-            let [first, pitch, count] = self.inside.cross_mm.unwrap_or([0.0; 3]);
-            let count = count as u32;
-            let cross = self.inside.cross.as_ref().map(|c| &c.0);
+            let (no, no_mm) = (Vec::new(), Vec::new());
+            let cross = self.inside.cross.as_ref().unwrap_or(&no);
+            let cross_mm = self.inside.cross_mm.as_ref().unwrap_or(&no_mm);
+            let count = cross.len() as u32;
             let edge = |r: u32| -> (String, f64) {
-                match (cross, r) {
-                    (Some([start, step]), r) if r > 0 => (
-                        format!("{start} + {step}*{} + {et}/2", r - 1),
-                        first + pitch * (r - 1) as f64 + t / 2.0,
+                match r {
+                    0 => (ein.clone(), lo),
+                    r => (
+                        format!("{} + {et}/2", cross[r as usize - 1]),
+                        cross_mm[r as usize - 1] + t / 2.0,
                     ),
-                    _ => (ein.clone(), lo),
                 }
             };
             let end = |r: u32| -> (String, f64) {
-                match (cross, r < count) {
-                    (Some([start, step]), true) => (
-                        format!("{start} + {step}*{r} - {et}/2"),
-                        first + pitch * r as f64 - t / 2.0,
+                match r < count {
+                    true => (
+                        format!("{} - {et}/2", cross[r as usize]),
+                        cross_mm[r as usize] - t / 2.0,
                     ),
-                    _ => (format!("{ein} + {eshelf_d}"), lo + depth),
+                    false => (format!("{ein} + {eshelf_d}"), lo + depth),
                 }
             };
             let rows = (0..=count)
@@ -1367,13 +1364,18 @@ impl Cabinet<'_> {
     }
 
     /// Cross dividers (#380): in each compartment boards from side to side, a panel thick,
-    /// between the bottom and the top, their centres `pitch` apart from `start` (from the
-    /// front); each end joined to the side or divider by the inside's method, as fixed shelves,
-    /// one cut and a pattern for a compartment's every board at that end.
+    /// between the bottom and the top, at their centres (from the front); each end joined to the
+    /// side or divider by the inside's method, as fixed shelves: evenly spaced, one cut and a
+    /// pattern for a compartment's every board at that end.
     fn cross(&self) {
-        let Some(([start, pitch], count)) = &self.inside.cross else {
+        let (Some(cross), Some(cross_mm)) = (&self.inside.cross, &self.inside.cross_mm) else {
             return;
         };
+        // evenly spaced: the rise, from the first to the second
+        let even = cross_mm
+            .windows(2)
+            .all(|w| (w[1] - w[0] - (cross_mm[1] - cross_mm[0])).abs() < 1e-6);
+        let rise = (even && cross.len() > 1).then(|| format!("({} - {})", cross[1], cross[0]));
         let Cabinet {
             kit,
             input,
@@ -1397,9 +1399,9 @@ impl Cabinet<'_> {
             };
             let right = format!("{x} + {w}");
             let mut ends: [Vec<Joint>; 2] = Default::default();
-            for j in 0..*count {
+            for (j, mid) in cross.iter().enumerate() {
                 let part = format!("Cross divider {}.{}", cell + 1, j + 1);
-                let mid = format!("{start} + {pitch}*{j}");
+                let mid = mid.clone();
                 let y = format!("{mid} - {et}/2");
                 kit.panel(&part, [&x0, &y, &bottom_top], [&wide, et, ech], None);
                 for (k, (face, plane, into)) in [(face(cell), &x, 1), (face(cell + 1), &right, -1)]
@@ -1421,7 +1423,10 @@ impl Cabinet<'_> {
                 }
             }
             for stack in &ends {
-                self.joinery.stack_along(INNER, stack, pitch, [0, 1, 0]);
+                match &rise {
+                    Some(rise) => self.joinery.stack_along(INNER, stack, rise, [0, 1, 0]),
+                    None => stack.iter().for_each(|j| self.joinery.joint(INNER, j)),
+                }
             }
         }
     }

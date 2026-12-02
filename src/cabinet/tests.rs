@@ -3147,7 +3147,7 @@ fn torsion(more: Value) -> Value {
         "shelves": 0, "back": "frame", "back_thickness": 18, "joints": "dowels",
         "joints_inner": "dowels", "_front": true, "_skins": true,
         "_divider_at": [201, 393, 585, 777, 969, 1161, 1353, 1545, 1737, 1929, 2121, 2313],
-        "_cross": [201, 192, 5],
+        "_cross_at": [201, 393, 585, 777, 969],
     });
     for (k, v) in more.as_object().unwrap() {
         p[k] = v.clone();
@@ -3259,7 +3259,7 @@ fn cross_dividers_run_between_the_dividers() {
     );
     assert_eq!(
         first["corner"][1],
-        "Bench_box_cross_start + Bench_box_cross_pitch*1 - Bench_box_thickness/2 - Bench_box_depth/2"
+        "Bench_box_cross_2 - Bench_box_thickness/2 - Bench_box_depth/2"
     );
     // the last, to the right side
     let last = named(&commands, "Bench box Cross divider 13.5");
@@ -3284,7 +3284,7 @@ fn cross_dividers_run_between_the_dividers() {
         })
         .unwrap();
     assert_eq!(row.1["dir1"], json!([0, 1, 0]));
-    assert_eq!(row.1["spacing1"], "Bench_box_cross_pitch");
+    assert_eq!(row.1["spacing1"], "(Bench_box_cross_2 - Bench_box_cross_1)");
     assert_eq!(row.1["count1"], "5");
     // the two ends' dowels in a divider do not meet: the one from its right a quarter along
     let left = named(
@@ -3485,7 +3485,7 @@ fn placed_dividers_alone_stand_where_given() {
 
 #[test]
 fn cross_dividers_alone_make_a_pigeonhole_grid() {
-    let p = json!({"shelves": 0, "dividers": 1, "joints_inner": "dowels", "_cross": [150, 150, 2]});
+    let p = json!({"shelves": 0, "dividers": 1, "joints_inner": "dowels", "_cross_at": [150, 300]});
     let (commands, summary) = build(&p).unwrap();
     let bodies = summary["bodies"].as_array().unwrap();
     for part in [
@@ -3528,7 +3528,7 @@ fn finger_joints_are_refused_where_three_boards_meet() {
 
 #[test]
 fn cross_dividers_with_no_divider_take_the_inside_joint() {
-    let p = json!({"shelves": 0, "joints_inner": "dowels", "_cross": [150, 150, 2]});
+    let p = json!({"shelves": 0, "joints_inner": "dowels", "_cross_at": [150, 300]});
     let (commands, _) = build(&p).unwrap();
     named(&commands, "Cabinet joint Side L Cross divider 1.1 dowels");
     assert!(commands.iter().any(|c| c.1["name"] == "Cabinet_dowels"));

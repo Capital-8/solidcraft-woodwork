@@ -1132,8 +1132,7 @@ the picked cabinets, whichever way each faces (back to back, one turned across t
 | **Corner joint** | Kitchen runs only. **Butt**: the longer run's piece goes through to the wall, the other stops against its front edge. **Mitre**: both go to the walls and are cut on the line from the inside corner to the outside one (45 degrees when both are equally deep). |
 | **Construction** | **Solid**: one board a piece, as always. **Torsion box**: skins over a grid of ribs, built as a cabinet a piece (see [Torsion box](#torsion-box)). |
 | **Box height** | Torsion box: from the bottom skin's underside to the top skin's top, 120 mm by default. It takes the place of Worktop thickness. |
-| **Compartments** | Torsion box: how many cells along the piece, the ribs between them spaced evenly, 6 by default (about 400 mm cells on a 2420 mm top). |
-| **Rib spacing across** | Torsion box: between the ribs' centres front to back, 384 mm by default, so the front cells are deep enough to store things in. |
+| **Compartments along**, **Compartments across** | Torsion box: how many cells along the piece and front to back, the ribs between them spaced evenly: 6 and 3 by default (about 400 mm cells on a 2420 x 1200 top, deep enough at the front to store things). |
 | **Openings** | Torsion box: rounded slots that run through the box as tunnels, from **Front**, **Back**, **Sides**, **Front and back**, **Front and sides**, **Back and sides** or **All round**; **None** by default. |
 | **Opening margin** | Torsion box: the gap from each slot to the ribs either side and to the skins, 20 mm by default, at least 5 mm. |
 | **Thickness** | Solid: 38 mm by default. |
@@ -1253,9 +1252,9 @@ whole Box height above the cabinets (120 mm, not a solid top's 38):
 - **Skins**: its `Top` and `Bottom`, the whole piece, over the frame.
 - **Frame**: its `Side L` and `Side R`, a `Front` board and a `Back` board, between the skins.
 - **Ribs**: front to back, its dividers (`Divider 1`, `Divider 2`, ...), spaced evenly so the
-  piece has **Compartments** cells; across, its cross dividers between them
-  (`Cross divider 2.1` is the first from the front in the second cell), **Rib spacing across**
-  apart from the front board's.
+  piece has **Compartments along** cells; across, its cross dividers between them
+  (`Cross divider 2.1` is the first from the front in the second cell), spaced evenly so it has
+  **Compartments across** rows.
 
 Every board is Panel thickness (Woodwork settings, 18 mm by default) and of the cabinets'
 material (the dialog's Material: birch plywood, MDF or white melamine). The joints are the
@@ -1266,10 +1265,8 @@ worktop material's sheets and priced with them; ribs of one length are counted t
 
 **Dog holes** and the **cut-out** go through the top skin only. With dog holes every rib stands
 midway between two rows of holes, so each hole opens into a cell, 48 mm from the rib's centre
-(29 mm clear of its face with 18 mm boards, 26 mm with 24 mm boards): each rib front to back moves
-to the nearest such gap, so the cells can differ by up to one hole spacing (96 mm), and Rib
-spacing across is rounded to a whole number of hole spacings (96, 192, 288 mm...), which the
-run's message says. In a zone, the zone must be inside the frame, a board in from the edges. A **tool**'s opening goes through the whole box, its
+(29 mm clear of its face with 18 mm boards, 26 mm with 24 mm boards): each rib moves to the
+nearest such gap, so the cells can differ by up to one hole spacing (96 mm). In a zone, the zone must be inside the frame, a board in from the edges. A **tool**'s opening goes through the whole box, its
 ribs cut back and a board round the opening between the skins (`Tool lining front`, `back`,
 `L`, `R`); it must be a board clear of the frame.
 
@@ -1286,8 +1283,8 @@ wider cells for its slots. Refused: a margin under 5 mm (a slot would cut its bo
 their edges), and one that leaves a slot under 20 mm long or high, naming what to change.
 
 Refused, with what to change: a Box height under twice Panel thickness and 40 mm (76 mm for 18 mm
-boards); Compartments that leave a cell under three times Panel thickness (54 mm), or put two ribs
-in one gap between dog holes; a Rib spacing across under three times Panel thickness; a piece bigger than the sheet
+boards); Compartments along or across that leave a cell under three times Panel thickness
+(54 mm), or put two ribs in one gap between dog holes; a piece bigger than the sheet
 (Cut list settings, less its trim: 2420 x 1200 mm by default), as skins are not
 joined yet; Material Oak or None; a mitred corner (choose
 Corner joint Butt); a side wing; a name too long for the box's cabinet (40 characters with the piece's number and ` box`); Joinery Finger joints (three boards meet in each corner of the

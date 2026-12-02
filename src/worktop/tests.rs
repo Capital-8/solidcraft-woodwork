@@ -1278,7 +1278,7 @@ fn a_worktops_file_keeps_the_dialogs_fields_and_hints_the_name() {
 fn torsion(more: Value) -> (Value, Value) {
     let mut p = json!({
         "construction": "torsion", "material": "Birch plywood", "front_overhang": 640,
-        "compartments": 6,
+        "compartments": 6, "compartments_y": 3,
         "_cabinet": {"units": "mm", "thickness": 18, "joints": "dowels", "joints_inner": "dowels"},
     });
     for (k, v) in more.as_object().unwrap() {
@@ -1289,22 +1289,28 @@ fn torsion(more: Value) -> (Value, Value) {
 
 #[test]
 fn rib_positions_from_the_frame_inward() {
-    // 192 apart from the left side's centre, up to half a pitch before the right side's
     // along: 6 compartments evenly, or with dog holes each rib midway between two rows
-    let even = along(2420.0, 18.0, 6, None).unwrap();
+    let along = |n, holes| ribs("Compartments along", 2420.0, 18.0, n, holes);
+    let even = along(6, None).unwrap();
     assert_eq!(
         even,
         [409.333333, 809.666667, 1210.0, 1610.333333, 2010.666667]
     );
-    let dogs = along(2420.0, 18.0, 6, Some(106.0)).unwrap();
+    let dogs = along(6, Some(106.0)).unwrap();
     assert_eq!(dogs, [442.0, 826.0, 1210.0, 1594.0, 1978.0]);
-    // across: from the front board, the spacing apart
-    assert_eq!(ribs(2420.0, 18.0, 192.0, None), (201.0, 192.0, 12));
-    assert_eq!(ribs(1200.0, 18.0, 192.0, None), (201.0, 192.0, 5));
-    // with dog holes from 106 on the 96 mm grid: midway between rows, rounded to the grid
-    assert_eq!(ribs(2420.0, 18.0, 192.0, Some(106.0)), (154.0, 192.0, 12));
-    assert_eq!(ribs(2420.0, 18.0, 200.0, Some(106.0)), (154.0, 192.0, 12));
-    assert_eq!(ribs(2420.0, 18.0, 260.0, Some(106.0)), (250.0, 288.0, 8));
+    // across the same: 3 compartments on 1200, or with the hole rows from 72
+    let across = |holes| ribs("Compartments across", 1200.0, 18.0, 3, holes);
+    assert_eq!(across(None).unwrap(), [403.0, 797.0]);
+    assert_eq!(across(Some(72.0)).unwrap(), [408.0, 792.0]);
+    // refused, naming the way: a cell under three boards, two ribs in one gap
+    assert_eq!(
+        along(40, None).unwrap_err(),
+        "Compartments along: a cell would be under 54 mm; choose fewer than 40"
+    );
+    assert_eq!(
+        ribs("Compartments across", 1200.0, 18.0, 13, Some(72.0)).unwrap_err(),
+        "Compartments across: two ribs would share a gap between dog holes; choose fewer than 13"
+    );
     // every hole in an open cell, 29 mm clear of the ribs' faces
     for hole in (0..24).map(|i| 106.0 + 96.0 * i as f64) {
         for &rib in &dogs {
@@ -1335,7 +1341,7 @@ fn a_torsion_box_is_a_cabinet_where_the_top_would_be() {
         summary["ribs"][0]["along"],
         json!([409.333333, 809.666667, 1210.0, 1610.333333, 2010.666667])
     );
-    assert_eq!(summary["ribs"][0]["across"], json!([393.0, 384.0, 2]));
+    assert_eq!(summary["ribs"][0]["across"], json!([403.0, 797.0]));
     // moved last, made with its holes: centred on the piece, its underside on the cabinets
     let moved = &commands
         .iter()
@@ -1365,7 +1371,7 @@ fn a_torsion_box_is_a_cabinet_where_the_top_would_be() {
 
 #[test]
 fn dog_holes_go_through_the_top_skin_between_the_ribs() {
-    let (p, m) = torsion(json!({"dog_holes": "all", "rib_spacing_y": 400}));
+    let (p, m) = torsion(json!({"dog_holes": "all"}));
     let (commands, summary) = build(&p, &names(&["A"]), &m).unwrap();
     let hole = named(&commands, "Worktop dog hole");
     assert_eq!(hole["targets"], json!(["Worktop box Top"]));
@@ -1377,11 +1383,7 @@ fn dog_holes_go_through_the_top_skin_between_the_ribs() {
         summary["ribs"][0]["along"],
         json!([442.0, 826.0, 1210.0, 1594.0, 1978.0])
     );
-    assert_eq!(summary["ribs"][0]["across"], json!([408.0, 384.0, 2]));
-    assert_eq!(
-        summary["message"],
-        "Rib spacing across 400 mm rounded to 384 mm to clear the dog holes"
-    );
+    assert_eq!(summary["ribs"][0]["across"], json!([408.0, 792.0]));
     // cut in the box's component, before it is moved
     let at = |c: &str, n: &str| {
         commands
@@ -1461,12 +1463,12 @@ fn a_torsion_box_refuses() {
     let (p, m) = torsion(json!({"compartments": 40}));
     assert_eq!(
         refused(p, &["A"], &m),
-        "Compartments: a cell would be under 54 mm; choose fewer than 40"
+        "Compartments along: a cell would be under 54 mm; choose fewer than 40"
     );
     let (p, m) = torsion(json!({"compartments": 30, "dog_holes": "all"}));
     assert_eq!(
         refused(p, &["A"], &m),
-        "Compartments: two ribs would share a gap between dog holes; choose fewer than 30"
+        "Compartments along: two ribs would share a gap between dog holes; choose fewer than 30"
     );
     let (p, m) = torsion(json!({"openings": "front", "opening_margin": 40}));
     assert_eq!(
@@ -1476,10 +1478,13 @@ fn a_torsion_box_refuses() {
     let (p, m) = torsion(json!({"openings": "front", "box_height": 600, "opening_margin": 185}));
     assert_eq!(
         refused(p, &["A"], &m),
-        "Opening margin: the slots would be under 20 mm long; make it smaller or Compartments fewer"
+        "Opening margin: the slots would be under 20 mm long; make it smaller or Compartments along fewer"
     );
-    let (p, m) = torsion(json!({"rib_spacing_y": 50}));
-    assert_eq!(refused(p, &["A"], &m), "Rib spacing across: at least 54 mm");
+    let (p, m) = torsion(json!({"compartments_y": 30}));
+    assert_eq!(
+        refused(p, &["A"], &m),
+        "Compartments across: a cell would be under 54 mm; choose fewer than 30"
+    );
     let (p, m) = torsion(json!({"material": "Oak"}));
     assert_eq!(
         refused(p, &["A"], &m),
@@ -1513,19 +1518,19 @@ fn a_torsion_box_refuses() {
     assert!(refused(p, &["A"], &m)
         .starts_with("the dog hole zone must be inside the torsion box's frame"));
     // so many ribs that the box is past one run: the spacing that fits named
-    let (p, m) = torsion(json!({"compartments": 20, "rib_spacing_y": 54}));
+    let (p, m) = torsion(json!({"compartments": 20, "compartments_y": 16}));
     let err = refused(p, &["A"], &m);
     assert!(
-        err.starts_with("too many ribs for one run: Compartments "),
+        err.starts_with("too many ribs for one run: Compartments along "),
         "{err}"
     );
     // too many joints for one run: the spacing that fits named
-    let mut p = torsion(json!({"compartments": 13, "rib_spacing_y": 192})).0;
+    let mut p = torsion(json!({"compartments": 13, "compartments_y": 6})).0;
     p["_cabinet"]["joints"] = json!("cam");
     p["_cabinet"]["joints_inner"] = json!("cam");
     let err = refused(p, &["A"], &torsion(json!({})).1);
     assert!(
-        err.starts_with("too many ribs for one run: Compartments "),
+        err.starts_with("too many ribs for one run: Compartments along "),
         "{err}"
     );
 }
@@ -1580,14 +1585,12 @@ fn a_torsion_box_board_is_a_piece_of_its_worktop() {
 #[test]
 fn a_torsion_box_in_inches() {
     // the dialog's inch defaults: 4.75 in high, ribs 7.5 in apart; the box's sizes in mm
-    let (mut p, m) = torsion(
-        json!({"units": "in", "box_height": 4.75, "rib_spacing_y": 15,
-                                    "front_overhang": 25.196850393700785}),
-    );
+    let (mut p, m) = torsion(json!({"units": "in", "box_height": 4.75,
+                                    "front_overhang": 25.196850393700785}));
     p["thickness"] = json!(1.5);
     let (commands, summary) = build(&p, &names(&["A"]), &m).unwrap();
     assert_eq!(summary["thickness"], 120.65);
-    assert_eq!(summary["ribs"][0]["across"], json!([390.0, 381.0, 2]));
+    assert_eq!(summary["ribs"][0]["across"], json!([403.0, 797.0]));
     assert_eq!(
         named(&commands, "Worktop_box_height")["expression"],
         "120.65 mm"
@@ -1660,9 +1663,18 @@ fn every_openings_choice_builds_in_one_run() {
         refused(p, &["A"], &m),
         "Opening margin: at least 5 mm, or a slot would cut its boards through to their edges"
     );
-    let (p, m) = torsion(json!({"openings": "sides", "rib_spacing_y": 60}));
+    let (p, m) = torsion(json!({"openings": "sides", "compartments_y": 16}));
     assert_eq!(
         refused(p, &["A"], &m),
-        "Opening margin: the side slots would be under 20 mm long; make it smaller or Rib spacing across wider"
+        "Opening margin: the side slots would be under 20 mm long; make it smaller or Compartments across fewer"
     );
+}
+
+#[test]
+fn a_remembered_rib_spacing_across_gives_the_compartments_across() {
+    // a top made before Compartments across: 200 mm apart over 1200 is 6 compartments
+    let (mut p, m) = torsion(json!({"rib_spacing_y": 200}));
+    p.as_object_mut().unwrap().remove("compartments_y");
+    let (_, summary) = build(&p, &names(&["A"]), &m).unwrap();
+    assert_eq!(summary["ribs"][0]["across"].as_array().unwrap().len(), 5);
 }

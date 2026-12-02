@@ -128,10 +128,10 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   parameter `<Prefix>_opening_margin` while there are slots) from the compartment's sides and
   the inside top and bottom, a pattern over the next compartments as wide), `_divider_at`
   (each divider's centre from the left, mm: the parameters `<Prefix>_divider_<k>`; `cell_x` and
-  `cell_w` follow; up to 40 dividers then) and `_cross` (`[start, pitch, count]`: `Cross divider <cell>.<n>` in each compartment,
-  `<Prefix>_cross_start`, `_cross_pitch`, each end into the side or divider by the inside's
-  method as fixed shelves, `Joinery::stack_along` one cut and a pattern front to back, dados
-  and single fasteners too). Joints whose run (the clear height) has no room for a row
+  `cell_w` follow; up to 40 dividers then) and `_cross_at` (each cross divider's centre from the front, mm: `Cross divider <cell>.<n>` in
+  each compartment, the parameters `<Prefix>_cross_<n>`, each end into the side or divider by
+  the inside's method as fixed shelves; evenly spaced, `Joinery::stack_along` one cut and a
+  pattern front to back, dados and single fasteners too, else a joint each). Joints whose run (the clear height) has no room for a row
   (`2*joint_edge + 10`) take one fastener in the middle (`Joint::single`); one right of a
   board with one on its left goes a quarter along (`between`). Finger joints are refused with a
   front board or a frame back: their corners are three boards (it, a side, the bottom or top),
