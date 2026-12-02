@@ -441,6 +441,30 @@ impl<'a> Joinery<'a> {
         }
     }
 
+    /// `joint_solid` for alike joints each `rise` further along `dir` (an egg-crate's evenly
+    /// spaced ribs, #380), the same stretches blocked on each: one cut a stretch and a pattern
+    /// up the stack too, as `stack_along` does for a row.
+    pub fn stack_solid(
+        &self,
+        scope: usize,
+        joints: &[Joint],
+        (rise, dir): (&str, [i32; 3]),
+        run_mm: f64,
+        blocked: &[[f64; 2]],
+    ) {
+        let Some(first) = joints.first() else { return };
+        if joints.len() == 1 || !SPACED.contains(&self.method(scope)) {
+            joints
+                .iter()
+                .for_each(|j| self.joint_solid(scope, j, run_mm, blocked));
+            return;
+        }
+        let ends = joints.iter().map(|j| self.board(&j.end)).collect();
+        *self.stacked.borrow_mut() = Some((ends, rise.to_string(), dir));
+        self.joint_solid(scope, first, run_mm, blocked);
+        *self.stacked.borrow_mut() = None;
+    }
+
     /// The cuts of one joint by `method`.
     pub fn joint_by(&self, method: &str, j: &Joint) {
         let method = method.to_string();

@@ -1515,14 +1515,14 @@ fn a_torsion_box_refuses() {
     assert!(refused(p, &["A"], &m)
         .starts_with("the dog hole zone must be inside the torsion box's frame"));
     // so many ribs that the box is past one run: the spacing that fits named
-    let (p, m) = torsion(json!({"compartments": 20, "compartments_y": 16}));
+    let (p, m) = torsion(json!({"compartments": 33, "compartments_y": 16}));
     let err = refused(p, &["A"], &m);
     assert!(
         err.starts_with("too many ribs for one run: Compartments along "),
         "{err}"
     );
     // too many joints for one run: the spacing that fits named
-    let mut p = torsion(json!({"compartments": 13, "compartments_y": 6})).0;
+    let mut p = torsion(json!({"compartments": 20, "compartments_y": 16})).0;
     p["_cabinet"]["joints"] = json!("cam");
     p["_cabinet"]["joints_inner"] = json!("cam");
     let err = refused(p, &["A"], &torsion(json!({})).1);
@@ -2003,6 +2003,29 @@ fn fasteners_stay_on_the_ribs_and_clear_of_the_holes_and_slots() {
                 (dx * dx + dy * dy).sqrt() > 10.0 + r,
                 "{name} meets a dog hole at {p:?}"
             );
+        }
+    }
+}
+
+#[test]
+fn every_joinery_fits_the_example_in_one_run() {
+    // the default 2420 x 1200 top with dog holes, every Openings choice, every method: the
+    // egg-crate's alike rib joints are one cut a stretch and patterns (screws: 191 at most)
+    for method in [
+        "dowels",
+        "screws",
+        "confirmat",
+        "pocket",
+        "cam",
+        "biscuit",
+        "dado",
+    ] {
+        for choice in OPENINGS {
+            let (mut p, m) = torsion(json!({"dog_holes": "all", "openings": choice}));
+            p["_cabinet"]["joints"] = json!(method);
+            p["_cabinet"]["joints_inner"] = json!(method);
+            let built = build(&p, &names(&["A"]), &m);
+            assert!(built.is_ok(), "{method} {choice}: {:?}", built.err());
         }
     }
 }
