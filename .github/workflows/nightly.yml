@@ -1,0 +1,83 @@
+name: Nightly
+
+# Every night, when develop changed since the last nightly: CI's build and tests on develop, then
+# the package as the one rolling pre-release "nightly" (tag `nightly`, moved each time). A
+# pre-release is never GitHub's "latest", so Install from URL and the app's update check stay on
+# the real release.
+on:
+  schedule:
+    - cron: "0 2 * * *" # 02:00 UTC
+  workflow_dispatch:
+
+concurrency:
+  group: nightly
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: github.ref == 'refs/heads/develop' && github.repository == 'TomasDJo/solidcraft-woodwork'
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.check.outputs.changed }}
+      suffix: ${{ steps.check.outputs.suffix }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }} # no checkout here for gh to find it in
+        run: |
+          last=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/nightly" --jq .object.sha 2>/dev/null) || last= # no nightly yet
+          if [ "$last" = "$GITHUB_SHA" ] && gh release view nightly --json assets --jq '.assets[].name' 2>/dev/null | grep -q '^woodwork-.*\.zip$'; then
+            echo "develop is still $GITHUB_SHA, the current nightly: nothing to do."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "suffix=-nightly.$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: check
+    if: needs.check.outputs.changed == 'true'
+    permissions:
+      contents: write # what build.yml asks for; it attaches packages only to v-tags
+      pull-requests: read
+      actions: read # #372's reuse job asks for it
+    uses: ./.github/workflows/build.yml
+    with:
+      version_suffix: ${{ needs.check.outputs.suffix }}
+
+  publish:
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the commits since the last release
+      - uses: actions/download-artifact@v7
+        with:
+          name: woodwork
+          path: dist
+      - name: Replace the nightly release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          zip=$(ls dist/woodwork-*.zip)
+          release=$(git tag -l 'v*' --sort=-v:refname | grep -v -- - | head -n 1)
+          {
+            echo "Nightly build of develop, $(date -u +%Y-%m-%d), commit $GITHUB_SHA."
+            echo "Untested beyond CI: it may break. The release is at $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/latest."
+            echo
+            echo "Since $release:"
+            echo
+            git log --no-merges --format='- %s' "$release..HEAD"
+          } > notes.md
+          # The release and the tag each on its own, so a tag left by a failed run is removed too
+          # (`--target` does not move an existing tag). A failed delete stops the step.
+          if gh release view nightly > /dev/null 2>&1; then gh release delete nightly --yes; fi
+          git ls-remote --exit-code --tags origin refs/tags/nightly > /dev/null && tag=0 || tag=$? # 2: no tag
+          if [ $tag = 0 ]; then git push --delete origin nightly; elif [ $tag != 2 ]; then exit 1; fi
+          gh release create nightly "$zip" --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "Nightly ${{ needs.check.outputs.suffix }}" --notes-file notes.md

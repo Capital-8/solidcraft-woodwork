@@ -14,6 +14,9 @@ You need Rust with the `wasm32-unknown-unknown` target, `wasm-tools`, Python 3 a
     cargo clippy --all-targets -- -D warnings
 
 All four must pass. CI runs them on the SolidCraft version named in `.github/workflows/build.yml`.
+Each night `.github/workflows/nightly.yml` runs the same build on `develop`, when it changed, and
+publishes the package as the pre-release `nightly` (version `<version>-nightly.<date>`, set by
+`WOODWORK_VERSION_SUFFIX`).
 
 ## Claim an issue first
 

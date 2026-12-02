@@ -84,6 +84,9 @@ Every size is a design parameter: change one in Parameters and the cabinet follo
    (under **Assets**, not the source code zip).
    To try new functions early, take the newest release candidate (marked Pre-release) from
    the [releases page](../../releases) instead. It may still change before the full release.
+   The [nightly](../../releases/tag/nightly) pre-release is `develop` built each night (version
+   `<version>-nightly.<date>`): the newest work, tested only by CI, and it may break. It is never
+   offered as an update, and a nightly gets no update offers: install the latest release to go back.
 2. In SolidCraft open **Preferences > Plugins** and choose **Install plugin...**
 
 Or choose **Install from URL...** under **Preferences > Plugins** and enter

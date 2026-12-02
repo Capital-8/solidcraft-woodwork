@@ -113,6 +113,8 @@ def test_choices_have_titles(approval):
     general = next(e for e in manifest["runtime"]["entries"] if e["name"] == "settings-general")
     about = general["input_schema"]["properties"]["about"]
     assert about["x-solidcraft-help"] == "https://github.com/TomasDJo/solidcraft-woodwork/blob/main/README.md#solidcraft-woodwork"
+    # A nightly build's version has a suffix (WOODWORK_VERSION_SUFFIX in build.py).
+    manifest["version"] += os.environ.get("WOODWORK_VERSION_SUFFIX", "")
     about["oneOf"][0]["title"] = f"Woodwork {manifest['version']}"
     assert json.loads(packed) == manifest and len(packed) < 64 * 1024, len(packed)
     # The settings dropdown (`runtime.ribbon_groups`, SolidCraft 0.50): one Model-tab button
