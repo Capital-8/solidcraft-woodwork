@@ -1,0 +1,98 @@
+{
+  "entry": "cabinet",
+  "description": "A cabinet with the defaults from the manifest: its width, height and depth.",
+  "params": {
+    "mode": "auto",
+    "shape": "box",
+    "corner": "auto",
+    "boards": "one piece",
+    "units": "mm",
+    "width": 600,
+    "return": 900,
+    "depth": 560,
+    "height": 720,
+    "thickness": 18,
+    "doors": 0,
+    "door_hinge": "left",
+    "corner_doors": "none",
+    "drawers": 0,
+    "drawer_height": 0,
+    "drawers_at": "top",
+    "sizing": "outside",
+    "drawer_width": 500,
+    "drawer_depth": 450,
+    "dividers": 0,
+    "shelves": 1,
+    "shelf_pins": false,
+    "shelf_support": "pins",
+    "reveal": 2,
+    "handles": "none",
+    "door_handles": "none",
+    "handle_position": "auto",
+    "fronts": "overlay",
+    "front_style": "flat",
+    "wall_mount": "none",
+    "top": "auto",
+    "back": "groove",
+    "labels": "no",
+    "plinth": "yes",
+    "plinth_type": "board",
+    "material": "Birch plywood",
+    "place": "auto",
+    "start_at": "left",
+    "offset": 0,
+    "faces": "away",
+    "width_from_line": false,
+    "match": "no",
+    "name": "Cabinet",
+    "selection": []
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "size": {
+          "width": 600,
+          "height": 720,
+          "depth": 560
+        }
+      }
+    },
+    "model": {
+      "body_count": 8,
+      "bodies": [
+        {
+          "name": "Cabinet Side L",
+          "bbox": {
+            "min": [-300, -280, 0],
+            "max": [-282, 280, 720]
+          }
+        },
+        {
+          "name": "Cabinet Side R",
+          "bbox": {
+            "min": [282, -280, 0],
+            "max": [300, 280, 720]
+          }
+        },
+        {
+          "name": "Cabinet Bottom"
+        },
+        {
+          "name": "Cabinet Rail front"
+        },
+        {
+          "name": "Cabinet Rail back"
+        },
+        {
+          "name": "Cabinet Shelf 1"
+        },
+        {
+          "name": "Cabinet Plinth"
+        },
+        {
+          "name": "Cabinet Back"
+        }
+      ]
+    }
+  }
+}

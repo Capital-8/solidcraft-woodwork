@@ -1,0 +1,21 @@
+{
+  "entry": "cutlist",
+  "description": "The cut list of the two cabinets in the fixture design, saved as a CSV.",
+  "design": "cabinets.sc",
+  "params": {
+    "format": "csv",
+    "diagrams": "yes",
+    "file": "cutlist"
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "boards": 10,
+        "saved": "cutlist.csv"
+      }
+    },
+    "files": [
+      "cutlists/cutlist.csv"
+    ]
+  }
+}

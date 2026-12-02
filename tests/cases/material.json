@@ -1,0 +1,20 @@
+{
+  "entry": "material",
+  "description": "Oak on one board of the cabinet in the fixture design.",
+  "design": "cabinets.sc",
+  "params": {
+    "material": "Oak",
+    "scope": "parts",
+    "selection": [{ "type": "body", "name": "Cabinet Side L" }]
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "material": "Oak",
+        "bodies": [
+          "Cabinet Side L"
+        ]
+      }
+    }
+  }
+}

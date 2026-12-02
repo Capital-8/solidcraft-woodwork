@@ -149,6 +149,21 @@ How SolidCraft plugins work: manifest, schemas, dialogs, conditions, hooks, prev
   joinery and hardware); `select.clear` stays, so the next run does not place against a board picked
   before. The run takes one command more than before (three of the 26 `cabinet::build` leaves).
 - `build.py` runs `solidcraft-cli plugin check` on the package: an error fails the build.
+- CI runs `solidcraft-cli plugin test dist/woodwork --require-cases` on the built package:
+  SolidCraft's own test of the plugin, which installs it with the app's installer and runs the
+  cases in the package's `tests` folder through `plugin.run`, with the app's limits. The cases
+  are in `tests/cases/` (one or more per entry of the manifest) and the designs they run on in
+  `tests/fixtures/`; `build.py` copies both into the package, and the zip leaves them out.
+  `--require-cases` fails an entry no case covers, so every entry of the manifest needs one:
+  an entry that works on an existing design (Material, Panel, Base, Bolts, Worktop, Cut list,
+  Drawing, Apply settings) names a design in its case's `design` field, and one that does not
+  (Cabinet, the settings) runs on its schema's defaults. A case's `params` are the entry's
+  required fields with their schema defaults, and a pick is `{"type": "body", "name": ...}`.
+  An expectation is **partial**: an object matches what it lists and ignores the rest, so
+  `{"settings": {}}` says a settings object comes back, not that it is empty — a setting the
+  entry reports as changed would still pass the settings cases. The host has no exact-match
+  option (measured on 0.51.2), so a case that must fail on an extra key cannot be written; the
+  design and the entries themselves are what the cases cover.
 - Official docs: `docs/plugins.md`, `docs/plugin-runtime.md` and `docs/rfcs/0002-plugins.md` in
   `tangency-labs/solidcraft`. A `ui` capability is planned there.
 The pattern: a module is plain Rust that turns input into `Vec<(command, json args)>`, so

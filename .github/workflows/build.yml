@@ -99,6 +99,11 @@ jobs:
         env:
           WOODWORK_VERSION_SUFFIX: ${{ inputs.version_suffix }}
         run: python build.py --no-test
+
+      # SolidCraft's own plugin test on the built package: every entry of the manifest is run
+      # on the real host, with the app's limits. An entry no case covers fails the run.
+      - name: The plugin's own cases
+        run: solidcraft-cli plugin test dist/woodwork --require-cases
       - uses: actions/upload-artifact@v7
         with:
           name: woodwork

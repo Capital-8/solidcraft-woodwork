@@ -1,0 +1,26 @@
+{
+  "entry": "settings-joinery",
+  "description": "The settings of this section with their defaults: nothing changes.",
+  "params": {
+    "joints": "keep",
+    "joints_inner": "keep",
+    "joint_spacing": 250,
+    "joint_edge": 50,
+    "dowel_d": 8,
+    "dowel_length": 35,
+    "dado_depth": 6,
+    "biscuit": "keep",
+    "cam_d": 15,
+    "cam_bolt": 35,
+    "finger_width": 0,
+    "finger_bottom": "keep",
+    "pocket_face": "keep"
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "settings": {}
+      }
+    }
+  }
+}

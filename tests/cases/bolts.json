@@ -1,0 +1,16 @@
+{
+  "entry": "bolts",
+  "description": "Connector bolts through the touching sides of the two cabinets in the fixture design.",
+  "design": "cabinets.sc",
+  "params": {
+    "selection": [{ "type": "body", "name": "Cabinet Side R" }, { "type": "body", "name": "Cabinet 2 Side L" }]
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "bolts": 4,
+        "cabinets": ["Cabinet", "Cabinet 2"]
+      }
+    }
+  }
+}
