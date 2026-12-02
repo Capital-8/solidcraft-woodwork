@@ -2,7 +2,7 @@
 
 A woodworking plugin for SolidCraft: parametric cabinets, joinery, materials, shop drawings
 and a cut list. Woodwork 0.7.0 needs SolidCraft 0.53 or later; for older SolidCraft, see
-[SolidCraft versions](#solidcraft-versions). The roadmap is in [PLAN.md](PLAN.md).
+[SolidCraft versions](#solidcraft-versions). Where it is going: [ROADMAP.md](ROADMAP.md).
 
 ![Woodwork, a SolidCraft plugin: parametric cabinets, joinery and cut lists](docs/banner.png)
 
