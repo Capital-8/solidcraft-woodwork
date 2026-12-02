@@ -1331,10 +1331,7 @@ fn a_torsion_box_is_a_cabinet_where_the_top_would_be() {
     assert_eq!(made["grounded"], false);
     named(&commands, "Worktop box Divider 5");
     // 2 skins, 4 frame boards, 5 ribs along, 2 across in each of the 6 cells (384 apart)
-    assert_eq!(
-        summary["bodies"].as_array().unwrap().len(),
-        2 + 4 + 5 + 6 * 2
-    );
+    assert_eq!(summary["bodies"].as_array().unwrap().len(), 2 + 4 + 5 + 2);
     assert_eq!(summary["thickness"], 120.0);
     assert_eq!(summary["construction"], "torsion");
     assert_eq!(
@@ -1437,7 +1434,7 @@ fn a_tool_goes_through_the_box_lined_with_boards() {
         .filter_map(|t| t.as_str())
         .collect();
     assert!(
-        cut.contains(&"Worktop box Divider 3") && cut.contains(&"Worktop box Cross divider 4.2"),
+        cut.contains(&"Worktop box Divider 3") && cut.contains(&"Worktop box Cross divider 2"),
         "{cut:?}"
     );
     // the ribs cut the whole height, in case they reach into the skins
@@ -1566,7 +1563,7 @@ fn a_torsion_box_board_is_a_piece_of_its_worktop() {
     }
     assert!(!piece_of("Worktop box", "Worktop"));
     assert!(!piece_of("Worktop Top", "Worktop"));
-    assert!(!piece_of("Worktop box Cross divider 2", "Worktop"));
+    assert!(!piece_of("Worktop box Cross divider", "Worktop"));
     let files = ["worktop/Worktop.json", "worktop/Bench.json"];
     assert_eq!(file_owner("Worktop box Divider 3", &files), Some(files[0]));
     assert_eq!(
@@ -1644,8 +1641,8 @@ fn every_openings_choice_builds_in_one_run() {
     for choice in OPENINGS {
         let (p, m) = torsion(json!({"dog_holes": "all", "openings": choice}));
         let (commands, _) = build(&p, &names(&["A"]), &m).unwrap();
-        // All round on the 2420 x 1200 example: 110 commands
-        assert!(commands.len() <= 110, "{choice}: {}", commands.len());
+        // the 2420 x 1200 example: 125 to 133 commands, 113 All round
+        assert!(commands.len() <= 133, "{choice}: {}", commands.len());
         let sent = commands
             .iter()
             .find(|c| c.1["name"] == "Worktop_box_opening_margin");
@@ -1730,4 +1727,269 @@ fn dog_holes_of_another_size_and_spacing() {
     let (p, m) = torsion(json!({"dog_holes": "all"}));
     let (commands, _) = build(&p, &names(&["A"]), &m).unwrap();
     assert_eq!(named(&commands, "Worktop dog hole")["diameter"], "20 mm");
+}
+
+/// The value of an app expression (`Worktop_box_width/2 - 9 mm`, `max(2, ceil(...))`) in mm,
+/// the parameters' from their `parameters.add`.
+fn value(expr: &str, params: &std::collections::HashMap<String, String>) -> f64 {
+    struct P<'a> {
+        s: &'a [u8],
+        i: usize,
+        params: &'a std::collections::HashMap<String, String>,
+    }
+    impl P<'_> {
+        fn ws(&mut self) {
+            while self.i < self.s.len() && self.s[self.i] == b' ' {
+                self.i += 1;
+            }
+        }
+        fn sum(&mut self) -> f64 {
+            let mut v = self.product();
+            loop {
+                self.ws();
+                match self.s.get(self.i) {
+                    Some(b'+') => {
+                        self.i += 1;
+                        v += self.product();
+                    }
+                    Some(b'-') => {
+                        self.i += 1;
+                        v -= self.product();
+                    }
+                    _ => return v,
+                }
+            }
+        }
+        fn product(&mut self) -> f64 {
+            let mut v = self.atom();
+            loop {
+                self.ws();
+                match self.s.get(self.i) {
+                    Some(b'*') => {
+                        self.i += 1;
+                        v *= self.atom();
+                    }
+                    Some(b'/') => {
+                        self.i += 1;
+                        v /= self.atom();
+                    }
+                    _ => return v,
+                }
+            }
+        }
+        fn atom(&mut self) -> f64 {
+            self.ws();
+            let c = self.s[self.i];
+            if c == b'-' {
+                self.i += 1;
+                return -self.atom();
+            }
+            if c == b'(' {
+                self.i += 1;
+                let v = self.sum();
+                self.ws();
+                self.i += 1;
+                return v;
+            }
+            let start = self.i;
+            if c.is_ascii_digit() || c == b'.' {
+                while self.i < self.s.len()
+                    && (self.s[self.i].is_ascii_digit() || self.s[self.i] == b'.')
+                {
+                    self.i += 1;
+                }
+                let v: f64 = std::str::from_utf8(&self.s[start..self.i])
+                    .unwrap()
+                    .parse()
+                    .unwrap();
+                self.ws();
+                if self.s[self.i..].starts_with(b"mm") {
+                    self.i += 2;
+                }
+                return v;
+            }
+            while self.i < self.s.len()
+                && (self.s[self.i].is_ascii_alphanumeric() || self.s[self.i] == b'_')
+            {
+                self.i += 1;
+            }
+            let word = std::str::from_utf8(&self.s[start..self.i])
+                .unwrap()
+                .to_string();
+            self.ws();
+            if self.s.get(self.i) == Some(&b'(') {
+                self.i += 1;
+                let mut args = vec![self.sum()];
+                self.ws();
+                while self.s[self.i] == b',' {
+                    self.i += 1;
+                    args.push(self.sum());
+                    self.ws();
+                }
+                self.i += 1;
+                return match word.as_str() {
+                    "max" => args.iter().cloned().fold(f64::MIN, f64::max),
+                    "min" => args.iter().cloned().fold(f64::MAX, f64::min),
+                    "ceil" => args[0].ceil(),
+                    "floor" => args[0].floor(),
+                    _ => panic!("{word}"),
+                };
+            }
+            let e = self
+                .params
+                .get(&word)
+                .unwrap_or_else(|| panic!("no {word}"));
+            value(e, self.params)
+        }
+    }
+    let mut p = P {
+        s: expr.as_bytes(),
+        i: 0,
+        params,
+    };
+    p.sum()
+}
+
+#[test]
+fn fasteners_stay_on_the_ribs_and_clear_of_the_holes_and_slots() {
+    let (p, m) = torsion(json!({"dog_holes": "all", "openings": "all"}));
+    let (commands, summary) = build(&p, &names(&["A"]), &m).unwrap();
+    let params: std::collections::HashMap<String, String> = (commands.iter())
+        .filter(|c| c.0.starts_with("parameters."))
+        .map(|c| {
+            (
+                c.1["name"].as_str().unwrap().to_string(),
+                c.1["expression"].as_str().unwrap().to_string(),
+            )
+        })
+        .collect();
+    let num = |v: &Value| value(v.as_str().unwrap(), &params);
+    let (t, (w, d), high) = (18.0, (2420.0, 1200.0), 120.0);
+    // every fastener hole: its axis from base along axis, as points, and its radius
+    let mut holes: Vec<(String, Vec<[f64; 3]>, f64)> = Vec::new();
+    for (_, a) in commands.iter().filter(|c| c.0 == "solid.cylinder") {
+        let name = a["name"].as_str().unwrap();
+        if !name.contains(" joint ") {
+            continue;
+        }
+        let base = [num(&a["base"][0]), num(&a["base"][1]), num(&a["base"][2])];
+        let axis = [0, 1, 2].map(|i| a["axis"][i].as_f64().unwrap());
+        let (h, r) = (num(&a["height"]), num(&a["diameter"]) / 2.0);
+        // its copies, if a pattern repeats it
+        let pattern = (commands.iter()).find(|c| {
+            c.0 == "solid.pattern.rectangular"
+                && c.1["features"].as_array().unwrap().contains(&json!(name))
+        });
+        let (count, step, dir) = match pattern {
+            Some((_, p)) => (
+                p["count1"]
+                    .as_str()
+                    .map_or_else(|| p["count1"].as_f64().unwrap(), |c| value(c, &params))
+                    as usize,
+                num(&p["spacing1"]),
+                [0, 1, 2].map(|i| p["dir1"][i].as_f64().unwrap()),
+            ),
+            None => (1, 0.0, [0.0; 3]),
+        };
+        for k in 0..count {
+            let at = [0, 1, 2].map(|i| base[i] + dir[i] * step * k as f64);
+            let points = (0..=10)
+                .map(|s| [0, 1, 2].map(|i| at[i] + axis[i] * h * s as f64 / 10.0))
+                .collect();
+            holes.push((name.to_string(), points, r));
+        }
+    }
+    assert!(holes.len() > 40, "{}", holes.len());
+    // the box's frame: x from -1210, y from -600, z from 0
+    let (along, across) = (&summary["ribs"][0]["along"], &summary["ribs"][0]["across"]);
+    let ribs_x: Vec<f64> = along
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_f64().unwrap() - w / 2.0)
+        .collect();
+    let ribs_y: Vec<f64> = across
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_f64().unwrap() - d / 2.0)
+        .collect();
+    for (name, points, _) in &holes {
+        // a skin's fastener into a rib is on its centreline
+        if name.contains("joint Top Divider") || name.contains("joint Bottom Divider") {
+            assert!(
+                ribs_x.iter().any(|x| (points[0][0] - x).abs() < 1e-6),
+                "{name} {:?}",
+                points[0]
+            );
+        }
+        if name.contains("joint Top Cross divider") || name.contains("joint Bottom Cross divider") {
+            assert!(
+                ribs_y.iter().any(|y| (points[0][1] - y).abs() < 1e-6),
+                "{name} {:?}",
+                points[0]
+            );
+        }
+    }
+    // no hole in a slot: the slots' boxes (front and back through the depth, sides through
+    // the width), from the tunnels' cuts
+    let slots: Vec<([f64; 3], [f64; 3])> = (commands.iter())
+        .filter(|c| c.0 == "solid.box" && c.1["name"].as_str().unwrap().contains("lot "))
+        .flat_map(|(_, a)| {
+            let lo = [
+                num(&a["corner"][0]),
+                num(&a["corner"][1]),
+                num(&a["corner"][2]),
+            ];
+            let size = [num(&a["length"]), num(&a["width"]), num(&a["height"])];
+            let h = size[2];
+            // the slot with its round ends, as a box that long; its copies
+            let name = a["name"].as_str().unwrap().to_string();
+            let pattern = (commands.iter())
+                .find(|c| {
+                    c.0 == "solid.pattern.rectangular"
+                        && c.1["features"].as_array().unwrap().contains(&json!(name))
+                })
+                .map(|(_, p)| {
+                    (
+                        p["count1"].as_u64().unwrap() as usize,
+                        num(&p["spacing1"]),
+                        [0, 1, 2].map(|i| p["dir1"][i].as_f64().unwrap()),
+                    )
+                });
+            let (count, step, dir) = pattern.unwrap_or((1, 0.0, [0.0; 3]));
+            let along = if size[0] < size[1] { 0 } else { 1 };
+            (0..count)
+                .map(move |k| {
+                    let mut a = [0, 1, 2].map(|i| lo[i] + dir[i] * step * k as f64);
+                    let mut b = [0, 1, 2].map(|i| a[i] + size[i]);
+                    a[along] -= h / 2.0;
+                    b[along] += h / 2.0;
+                    (a, b)
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    assert!(!slots.is_empty());
+    for (name, points, r) in &holes {
+        for (a, b) in &slots {
+            let inside = points
+                .iter()
+                .any(|p| (0..3).all(|i| p[i] > a[i] - r + 1e-6 && p[i] < b[i] + r - 1e-6));
+            assert!(!inside, "{name} meets a slot {a:?} {b:?}");
+        }
+    }
+    // no hole meets a dog hole (through the top skin, 20 mm on the 96 mm grid)
+    let dog = named(&commands, "Worktop dog hole");
+    let (x0, y0) = (num(&dog["base"][0]), num(&dog["base"][1]));
+    for (name, points, r) in &holes {
+        for p in points.iter().filter(|p| p[2] > high - t - 1e-6) {
+            let (dx, dy) = ((p[0] - x0).rem_euclid(96.0), (p[1] - y0).rem_euclid(96.0));
+            let (dx, dy) = (dx.min(96.0 - dx), dy.min(96.0 - dy));
+            assert!(
+                (dx * dx + dy * dy).sqrt() > 10.0 + r,
+                "{name} meets a dog hole at {p:?}"
+            );
+        }
+    }
 }

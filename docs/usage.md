@@ -1252,9 +1252,11 @@ whole Box height above the cabinets (120 mm, not a solid top's 38):
 - **Skins**: its `Top` and `Bottom`, the whole piece, over the frame.
 - **Frame**: its `Side L` and `Side R`, a `Front` board and a `Back` board, between the skins.
 - **Ribs**: front to back, its dividers (`Divider 1`, `Divider 2`, ...), spaced evenly so the
-  piece has **Compartments along** cells; across, its cross dividers between them
-  (`Cross divider 2.1` is the first from the front in the second cell), spaced evenly so it has
-  **Compartments across** rows.
+  piece has **Compartments along** cells; across, its cross dividers (`Cross divider 1` is the
+  first from the front), each one board from side to side, spaced evenly so it has
+  **Compartments across** rows. They are an egg-crate: where two cross, each is notched half
+  way, a board and 0.5 mm wide, the divider from its bottom edge and the cross divider from its
+  top, and they are glued there, with no fasteners.
 
 Every board is Panel thickness (Woodwork settings, 18 mm by default) and of the cabinets'
 material (the dialog's Material: birch plywood, MDF or white melamine). The joints are the
@@ -1262,6 +1264,14 @@ design's joinery, as for any cabinet: the carcass's method for the frame and the
 inside's for the ribs. With Joinery Dado the ribs sit in grooves in both skins, as deep as Dado
 depth. The joints' fasteners are on the cut list's hardware, and the boards are laid out on the
 worktop material's sheets and priced with them; ribs of one length are counted together.
+
+**How it goes together.** The fasteners from the skins go into the ribs exactly on their
+centrelines, at most Joint spacing apart, and every fastener keeps clear of the slots and the dog
+holes (twice its hole away): it goes only on the solid stretches of its joint, spaced evenly in
+each, and a stretch too short for one gets none (with slots all round, the ribs between them are
+held by glue and the frame). In this order: slot the cross dividers down onto the dividers (the
+egg-crate) and glue the crossings; put the frame round it (the sides, front and back boards);
+lay it on the bottom skin and fasten it from below; then the top skin, fastened from above.
 
 **Dog holes** and the **cut-out** go through the top skin only. With dog holes every rib stands
 midway between two rows of holes, so each hole opens into a cell, half a hole spacing from the

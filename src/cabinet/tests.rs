@@ -3343,20 +3343,25 @@ fn slots_in(commands: &[(&str, Value)], boards: &[&str]) -> Vec<usize> {
 
 #[test]
 fn openings_tunnel_through_the_ribs() {
-    // 13 compartments (12 of 174 mm inside, the last 80 mm, too narrow), 6 rows between the
-    // 5 cross dividers (5 of 174, the last 204): front, back, sides
+    // an egg-crate, as a worktop's torsion box is: 7 compartments between 6 dividers 192
+    // apart (6 of 174 mm inside, the last 1232), 6 rows between the 5 cross dividers (5 of
+    // 174, the last 204): front, back, sides
+    let crate_ = |choice: &str| {
+        torsion(json!({"_openings": choice, "_crate": true, "dividers": 6,
+                       "_divider_at": [201, 393, 585, 777, 969, 1161]}))
+    };
     let boards = ["Front", "Back", "Side L", "Side R"];
     for (choice, counts) in [
         ("none", [0, 0, 0, 0]),
-        ("front", [12, 0, 0, 0]),
-        ("back", [0, 12, 0, 0]),
+        ("front", [7, 0, 0, 0]),
+        ("back", [0, 7, 0, 0]),
         ("sides", [0, 0, 6, 6]),
-        ("both", [12, 12, 0, 0]),
-        ("front_sides", [12, 0, 6, 6]),
-        ("back_sides", [0, 12, 6, 6]),
-        ("all", [12, 12, 6, 6]),
+        ("both", [7, 7, 0, 0]),
+        ("front_sides", [7, 0, 6, 6]),
+        ("back_sides", [0, 7, 6, 6]),
+        ("all", [7, 7, 6, 6]),
     ] {
-        let (commands, _) = build(&torsion(json!({"_openings": choice}))).unwrap();
+        let (commands, _) = build(&crate_(choice)).unwrap();
         assert_eq!(slots_in(&commands, &boards), counts, "{choice}");
         // a front or back tunnel goes on through every cross divider, a side one through every
         // divider
@@ -3366,7 +3371,7 @@ fn openings_tunnel_through_the_ribs() {
             })
         };
         assert_eq!(
-            open("Bench box Slot 1", "Bench box Cross divider 7.3"),
+            open("Bench box Slot 1", "Bench box Cross divider 3"),
             counts[0] + counts[1] > 0,
             "{choice}"
         );
@@ -3376,7 +3381,7 @@ fn openings_tunnel_through_the_ribs() {
             "{choice}"
         );
     }
-    let (commands, _) = build(&torsion(json!({"_openings": "all"}))).unwrap();
+    let (commands, _) = build(&crate_("all")).unwrap();
     let slot = named(&commands, "Bench box Slot 1");
     // through the whole depth, the clear height less the margin at the bottom and the top
     assert_eq!(slot["width"], "Bench_box_depth");
@@ -3388,7 +3393,8 @@ fn openings_tunnel_through_the_ribs() {
         named(&commands, "Bench box Slot 1 end R")["diameter"],
         slot["height"]
     );
-    assert_eq!(named(&commands, "Bench box Slots 1")["count1"], 12);
+    assert_eq!(named(&commands, "Bench box Slots 1")["count1"], 6);
+    named(&commands, "Bench box Slot 7");
     let side = named(&commands, "Bench box Side slot 1");
     assert_eq!(side["length"], "Bench_box_width");
     assert_eq!(

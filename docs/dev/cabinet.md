@@ -136,7 +136,19 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   board with one on its left goes a quarter along (`between`). Finger joints are refused with a
   front board or a frame back: their corners are three boards (it, a side, the bottom or top),
   which each pair's fingers would interleave (`worktop::Torsion::read` says it for a torsion box). A count's parameter past the
-  app's 4096 characters counts alike rows once (`joint::summed`).
+  app's 4096 characters counts alike rows once (`joint::summed`). `_crate` (an egg-crate,
+  `Cabinet::crate_cross` and `notches`): each cross divider one board from side to side
+  (`Cross divider <n>`), its ends into the sides and its edges into the skins by the inside's
+  method; where it crosses a divider a halving notch each, `PLAY` 0.5 mm wider than a board and
+  half the clear height, the divider's from its bottom edge, the cross divider's from its top
+  (one cut a cross divider through every divider, one a divider through every cross divider);
+  no joint there. Fasteners clear of openings (`Cabinet::join`, `Joinery::joint_solid`):
+  a joint near a slot (`reaches`: the fastener's reach into its board and twice its hole, by
+  `Joinery::reach`, past the Opening margin), and every joint of an egg-crate, gets its
+  fasteners placed by number on the solid stretches of its run (`joint::solid`), evenly spaced
+  within each, `joint_edge` in from a long run's ends, none in a stretch under a millimetre:
+  the slots' ranges (`columns_mm`, `rows_mm`) and the crossings (`crossings`) are blocked; a
+  joint with nothing blocked, outside an egg-crate, is as before (`Joint::fixed` None).
 - **Joinery at build** (`src/joint/`): the cabinet's `joints` (a Woodwork setting, filled in by
   `settings::design`; carcass: sides to bottom and top, a `top: rails` cabinet's rails one fastener each,
   `Joint::single`) is `none`, `dowels` (the default), `confirmat` or `screws` (4 x 50 mm, a thinner confirmat: `SCREW`), `cam` (thread hole in the face board, cam housing and shank in the end board from the face

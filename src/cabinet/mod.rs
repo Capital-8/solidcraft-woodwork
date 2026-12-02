@@ -21,6 +21,7 @@ use serde_json::{json, Value};
 
 const GROOVE_INSET: f64 = 12.0; // back groove, from the rear edge
 const RAIL_D: f64 = 100.0; // the rails instead of a top (`top` rails), front to back
+const PLAY: f64 = 0.5; // an egg-crate notch's play round the rib it takes, mm
 
 /// What the steps of a build share: the checked input, and the sizes as expressions.
 struct Cabinet<'a> {
@@ -90,6 +91,11 @@ struct Inside {
     /// The top and bottom over the sides (a torsion box's skins), the sides between them
     /// (`_skins`).
     skins: bool,
+    /// The ribs an egg-crate (`_crate`, #380): each cross divider one board from side to side,
+    /// halved into the dividers where they cross (the dividers notched from the bottom, the
+    /// cross dividers from the top), glued, no fasteners there; the cross dividers joined to the
+    /// skins like the dividers.
+    crate_: bool,
     /// The clear height leaves no room for a row of fasteners (`joint_edge` at each end): the
     /// frame boards and cross dividers take one in the middle (`Joint::single`).
     short: bool,
@@ -101,6 +107,15 @@ struct Inside {
 }
 
 impl Inside {
+    /// The front board's thickness, `t`, or 0 without one.
+    fn front_t(&self, t: f64) -> f64 {
+        if self.front {
+            t
+        } else {
+            0.0
+        }
+    }
+
     fn read(kit: &Kit, p: &Value, input: &Input) -> Result<Inside, String> {
         let front = p["_front"] == true;
         let openings = match p["_openings"].as_str().unwrap_or("none") {
@@ -140,7 +155,10 @@ impl Inside {
         let short = input.clear_h <= 2.0 * edge + 10.0;
         // cross dividers meet a divider from both sides at the same place: two dados there
         // must leave 3 mm, and two single biscuits there would meet
-        let opposed = cross.as_ref().is_some_and(|c| !c.is_empty()) && input.dividers > 0.0;
+        // (an egg-crate's cross dividers halve into the dividers: no joint there)
+        let opposed = cross.as_ref().is_some_and(|c| !c.is_empty())
+            && input.dividers > 0.0
+            && p["_crate"] != true;
         let inside = p["joints_inner"].as_str().unwrap_or("none");
         check(
             !opposed || inside != "dado" || 2.0 * kit.size(p, "dado_depth", 6.0)? <= input.t - 3.0,
@@ -171,6 +189,7 @@ impl Inside {
                     .collect()
             }),
             skins: p["_skins"] == true,
+            crate_: p["_crate"] == true,
             short,
             at_mm,
             margin: {
@@ -634,11 +653,16 @@ impl Cabinet<'_> {
                     run,
                     single: face.starts_with("Rail"),
                     between: false,
+                    fixed: None,
                 };
-                self.joinery.joint(INNER, &joint);
+                // along the divider, clear of the crossings and the side tunnels' slots
+                let run_mm = self.depth_mm();
+                let blocked = self.along_y(self.inside.front_t(input.t));
+                self.join(INNER, &joint, run_mm, blocked);
             }
         }
         self.cross();
+        self.notches();
         // The same shelves in every compartment.
         for cell in 0..=n {
             // the fixed shelves' joints at their left end and their right, each joined as a stack
@@ -697,6 +721,7 @@ impl Cabinet<'_> {
                         // right of a divider: between the holes from the shelf on its left
                         // (a double divider's two boards each carry one shelf)
                         between: into == 1 && cell > 0 && !input.double,
+                        fixed: None,
                     };
                     ends[k].push(joint);
                 }
@@ -722,6 +747,7 @@ impl Cabinet<'_> {
                     run: eshelf_d.clone(),
                     single: false,
                     between: false,
+                    fixed: None,
                 };
                 self.joinery.joint(INNER, &joint);
             }
@@ -874,8 +900,11 @@ impl Cabinet<'_> {
                         run: eside_d.clone(),
                         single: false,
                         between: false,
+                        fixed: None,
                     };
-                    self.joinery.joint(scope, &joint);
+                    // clear of the side tunnels' slots
+                    let blocked = self.slot_rows(scope, 0.0);
+                    self.join(scope, &joint, input.d, blocked);
                 }
             }
             return;
@@ -897,6 +926,7 @@ impl Cabinet<'_> {
                     },
                     single,
                     between: false,
+                    fixed: None,
                 };
                 let scope = if *end == "Bottom" { BOTTOM } else { CARCASS };
                 self.joinery.joint(scope, &joint);
@@ -1178,8 +1208,11 @@ impl Cabinet<'_> {
                 run: ech.clone(),
                 single: self.inside.short,
                 between: false,
+                fixed: None,
             };
-            self.joinery.joint(CARCASS, &joint);
+            let open = self.inside.openings[usize::from(out > 0)];
+            let blocked = self.end_slots(CARCASS, open);
+            self.join(CARCASS, &joint, self.input.clear_h, blocked);
         }
         let top_z = format!("{eh} - {et}");
         for (face, z, up, scope) in [
@@ -1196,8 +1229,206 @@ impl Cabinet<'_> {
                 run: eiw.clone(),
                 single: false,
                 between: false,
+                fixed: None,
             };
-            self.joinery.joint(scope, &joint);
+            let open = self.inside.openings[usize::from(out > 0)];
+            let blocked = match open {
+                true => self.slot_columns(scope, self.input.t),
+                false => Vec::new(),
+            };
+            self.join(scope, &joint, self.input.w - 2.0 * self.input.t, blocked);
+        }
+    }
+
+    /// Joins `joint` (`run_mm` long), its fasteners clear of `blocked` (ranges along it from its
+    /// start, mm) and, in an egg-crate, placed by number on its solid stretches
+    /// (`Joinery::joint_solid`); else as always.
+    fn join(&self, scope: usize, joint: &Joint, run_mm: f64, blocked: Vec<[f64; 2]>) {
+        match self.inside.crate_ || !blocked.is_empty() {
+            true => self.joinery.joint_solid(scope, joint, run_mm, &blocked),
+            false => self.joinery.joint(scope, joint),
+        }
+    }
+
+    /// How deep the dividers run, front to back, in mm.
+    fn depth_mm(&self) -> f64 {
+        self.input.shelf_d - self.inside.front_t(self.input.t)
+    }
+
+    /// The clearance a fastener of `scope`'s method keeps from a slot (twice its hole), when it
+    /// reaches far enough into its board to meet one a margin from the joint; None otherwise.
+    fn reaches(&self, scope: usize) -> Option<f64> {
+        let (reach, hole) = self.joinery.reach(scope);
+        let clear = 2.0 * hole;
+        (reach > 0.0 && reach + clear > self.inside.margin.1).then_some(clear)
+    }
+
+    /// Whether a slot fits a cell `w` wide (or deep), as `tunnel` cuts one.
+    fn slot_fits(&self, w: f64) -> bool {
+        let m = self.inside.margin.1;
+        let high = self.input.clear_h - 2.0 * m;
+        high > 0.0 && w - 2.0 * m > high
+    }
+
+    /// The front and back tunnels' slots along X, from the cabinet's left, in mm.
+    fn columns_mm(&self) -> Vec<[f64; 2]> {
+        let (t, m, n) = (
+            self.input.t,
+            self.inside.margin.1,
+            self.input.dividers as usize,
+        );
+        let widths = self.cell_mm();
+        let left = |k: usize| match (&self.inside.at_mm, k) {
+            (_, 0) => t,
+            (Some(at), k) => at[k - 1] + t / 2.0,
+            (None, k) => t + (self.input.cell_w + t) * k as f64,
+        };
+        (0..=n)
+            .filter(|k| self.slot_fits(widths[*k]))
+            .map(|k| [left(k) + m, left(k) + widths[k] - m])
+            .collect()
+    }
+
+    /// The side tunnels' slots along Y, from the cabinet's front, in mm.
+    fn rows_mm(&self) -> Vec<[f64; 2]> {
+        let (t, m) = (self.input.t, self.inside.margin.1);
+        let lo = if self.inside.front || self.input.inset {
+            t
+        } else {
+            0.0
+        };
+        let hi = lo + self.depth_mm();
+        let cross = self.inside.cross_mm.clone().unwrap_or_default();
+        let edges = [
+            vec![lo],
+            cross
+                .iter()
+                .flat_map(|y| [y - t / 2.0, y + t / 2.0])
+                .collect(),
+            vec![hi],
+        ]
+        .concat();
+        (edges.chunks(2))
+            .filter(|c| self.slot_fits(c[1] - c[0]))
+            .map(|c| [c[0] + m, c[1] - m])
+            .collect()
+    }
+
+    /// The front and back tunnels' slots a fastener of `scope` must keep clear of along a joint
+    /// that starts `from` the left (mm): none when they are closed or it can't reach them.
+    fn slot_columns(&self, scope: usize, from: f64) -> Vec<[f64; 2]> {
+        let open = self.inside.openings[0] || self.inside.openings[1];
+        match (open, self.reaches(scope)) {
+            (true, Some(c)) => (self.columns_mm().into_iter())
+                .map(|[a, b]| [a - c - from, b + c - from])
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// The side tunnels' slots, the same along a joint that starts `from` the front (mm).
+    fn slot_rows(&self, scope: usize, from: f64) -> Vec<[f64; 2]> {
+        match (self.inside.openings[2], self.reaches(scope)) {
+            (true, Some(c)) => (self.rows_mm().into_iter())
+                .map(|[a, b]| [a - c - from, b + c - from])
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// Along a board between the bottom and the top, at its end into a side (`open`: a tunnel
+    /// goes through it a margin from that end): the slot's height, a fastener of `scope` kept
+    /// clear of it.
+    fn end_slots(&self, scope: usize, open: bool) -> Vec<[f64; 2]> {
+        let (m, clear) = (self.inside.margin.1, self.input.clear_h);
+        match (open, self.reaches(scope)) {
+            (true, Some(c)) => vec![[m - c, clear - m + c]],
+            _ => Vec::new(),
+        }
+    }
+
+    /// Along a divider from `from` (mm from the front): where the cross dividers halve into it
+    /// in an egg-crate, and the side tunnels' slots.
+    fn along_y(&self, from: f64) -> Vec<[f64; 2]> {
+        let mut blocked = self.crossings(self.inside.cross_mm.as_deref().unwrap_or(&[]), from);
+        blocked.extend(self.slot_rows(INNER, from));
+        blocked
+    }
+
+    /// The egg-crate's crossings at `centres` (mm), as ranges along a rib from `from`: the
+    /// notch and an inside fastener's clearance each side. None outside an egg-crate.
+    fn crossings(&self, centres: &[f64], from: f64) -> Vec<[f64; 2]> {
+        if !self.inside.crate_ {
+            return Vec::new();
+        }
+        let half = (self.input.t + PLAY) / 2.0 + 2.0 * self.joinery.reach(INNER).1;
+        centres
+            .iter()
+            .map(|c| [c - half - from, c + half - from])
+            .collect()
+    }
+
+    /// The dividers' centres from the left, in mm.
+    fn divider_mm(&self) -> Vec<f64> {
+        let t = self.input.t;
+        match &self.inside.at_mm {
+            Some(at) => at.clone(),
+            None => (1..=self.input.dividers as usize)
+                .map(|k| t + (self.input.cell_w + t) * k as f64 - t / 2.0)
+                .collect(),
+        }
+    }
+
+    /// The egg-crate's halving notches (#380): where a cross divider crosses the dividers, one
+    /// cut from their bottom edge to half way up, a board and the play wide; where a divider
+    /// crosses the cross dividers, one from their top edge down to half way.
+    fn notches(&self) {
+        let Cabinet {
+            kit,
+            ew,
+            ed,
+            et,
+            epl,
+            ech,
+            ..
+        } = self;
+        let Some(cross) = self.inside.cross.as_ref().filter(|_| self.inside.crate_) else {
+            return;
+        };
+        let dividers = self.dividers();
+        if cross.is_empty() || dividers.is_empty() {
+            return;
+        }
+        let g = self.joinery.extension(INNER).unwrap_or("0 mm").to_string();
+        let wide = format!("{et} + {}", mm(PLAY));
+        let half = format!("{ech}/2 + {g}");
+        let board = |part: &str| format!("{} {part}", kit.name);
+        let zero = mm(0.0);
+        let low = format!("{epl} + {et} - {g}");
+        let targets: Vec<String> = dividers.iter().map(|d| board(&d.0)).collect();
+        for (j, y) in cross.iter().enumerate() {
+            let y0 = format!("{y} - ({wide})/2");
+            let part = format!("Notch cross {}", j + 1);
+            kit.panel(
+                &part,
+                [&zero, &y0, &low],
+                [ew, &wide, &half],
+                Some(&targets),
+            );
+        }
+        let mid = format!("{epl} + {et} + {ech}/2");
+        let crossed: Vec<String> = (1..=cross.len())
+            .map(|j| board(&format!("Cross divider {j}")))
+            .collect();
+        for (k, (_, x, _)) in dividers.iter().enumerate() {
+            let x0 = format!("{x} + {et}/2 - ({wide})/2");
+            let part = format!("Notch divider {}", k + 1);
+            kit.panel(
+                &part,
+                [&x0, &zero, &mid],
+                [&wide, ed, &half],
+                Some(&crossed),
+            );
         }
     }
 
@@ -1225,7 +1456,11 @@ impl Cabinet<'_> {
                 targets.push(board("Back"));
             }
             if !targets.is_empty() {
-                if let Some(cross) = &self.inside.cross {
+                if let Some(cross) = self.inside.cross.as_ref().filter(|_| self.inside.crate_) {
+                    for j in 0..cross.len() {
+                        targets.push(board(&format!("Cross divider {}", j + 1)));
+                    }
+                } else if let Some(cross) = &self.inside.cross {
                     for cell in 0..=n {
                         for j in 0..cross.len() {
                             targets.push(board(&format!("Cross divider {}.{}", cell + 1, j + 1)));
@@ -1371,6 +1606,10 @@ impl Cabinet<'_> {
         let (Some(cross), Some(cross_mm)) = (&self.inside.cross, &self.inside.cross_mm) else {
             return;
         };
+        if self.inside.crate_ {
+            self.crate_cross(cross);
+            return;
+        }
         // evenly spaced: the rise, from the first to the second
         let even = cross_mm
             .windows(2)
@@ -1419,6 +1658,7 @@ impl Cabinet<'_> {
                         single: self.inside.short,
                         // right of a divider: clear of the holes from the board on its left
                         between: into == 1 && cell > 0,
+                        fixed: None,
                     });
                 }
             }
@@ -1427,6 +1667,73 @@ impl Cabinet<'_> {
                     Some(rise) => self.joinery.stack_along(INNER, stack, rise, [0, 1, 0]),
                     None => stack.iter().for_each(|j| self.joinery.joint(INNER, j)),
                 }
+            }
+        }
+    }
+
+    /// An egg-crate's cross dividers (#380): each one board from side to side at its centre,
+    /// between the bottom and the top (into them in a dado as the dividers), its ends into the
+    /// sides and its edges into the skins by the inside's method, clear of the crossings and the
+    /// slots; `notches` halves it into the dividers.
+    fn crate_cross(&self, cross: &[String]) {
+        let Cabinet {
+            kit,
+            input,
+            ew,
+            et,
+            eh,
+            epl,
+            eiw,
+            ech,
+            ..
+        } = self;
+        let bottom_top = format!("{epl} + {et}");
+        let top_z = format!("{eh} - {et}");
+        let (x0, wide, z0, tall) = match self.joinery.extension(INNER) {
+            Some(g) => (
+                format!("{et} - {g}"),
+                format!("{eiw} + 2*{g}"),
+                format!("{bottom_top} - {g}"),
+                format!("{ech} + 2*{g}"),
+            ),
+            None => (et.clone(), eiw.clone(), bottom_top.clone(), ech.clone()),
+        };
+        let right = format!("{ew} - {et}");
+        let open = self.inside.openings[0] || self.inside.openings[1];
+        let t = input.t;
+        for (j, mid) in cross.iter().enumerate() {
+            let part = format!("Cross divider {}", j + 1);
+            let y = format!("{mid} - {et}/2");
+            kit.panel(&part, [&x0, &y, &z0], [&wide, et, &tall], None);
+            for (side, x, into) in [("Side L", et, 1), ("Side R", &right, -1)] {
+                let joint = Joint {
+                    face: side.into(),
+                    end: part.clone(),
+                    at: [x.clone(), mid.clone(), bottom_top.clone()],
+                    into: [into, 0, 0],
+                    out: [0, -1, 0],
+                    along: [0, 0, 1],
+                    run: ech.clone(),
+                    single: self.inside.short,
+                    ..Default::default()
+                };
+                self.join(INNER, &joint, input.clear_h, self.end_slots(INNER, open));
+            }
+            for (face, z, up) in [("Bottom", &bottom_top, 1), ("Top", &top_z, -1)] {
+                let joint = Joint {
+                    face: face.into(),
+                    end: part.clone(),
+                    at: [et.clone(), mid.clone(), z.clone()],
+                    into: [0, 0, up],
+                    out: [0, -1, 0],
+                    along: [1, 0, 0],
+                    run: eiw.clone(),
+                    ..Default::default()
+                };
+                // along it from the left side: clear of the crossings and the front tunnels
+                let mut blocked = self.crossings(&self.divider_mm(), t);
+                blocked.extend(self.slot_columns(INNER, t));
+                self.join(INNER, &joint, input.w - 2.0 * t, blocked);
             }
         }
     }

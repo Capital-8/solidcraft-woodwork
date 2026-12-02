@@ -91,6 +91,7 @@ const POCKET_SCREW: f64 = 32.0;
 
 /// Where the end of one board meets the face of another. Positions are counted from the
 /// cabinet's front left bottom corner, as a panel's (`Kit::at` shifts them).
+#[derive(Clone, Default)]
 pub struct Joint {
     /// The board whose face the other's end meets (a side), and that other board (the bottom).
     pub face: String,
@@ -110,6 +111,10 @@ pub struct Joint {
     /// The row half a pitch along, one fewer: a fixed shelf right of a divider, whose holes in
     /// the divider fall between those of the shelf on its left.
     pub between: bool,
+    /// Fasteners placed by the caller (`Joinery::joint_solid`, #380): the first one's distance
+    /// along from `at` in mm, how many, their pitch in mm, and the stretch's number (named
+    /// apart after the first). None: the row the run gives, as always.
+    pub fixed: Option<(f64, u32, f64, usize)>,
 }
 
 /// A cabinet's joinery: a method for the carcass (sides to bottom and top) and one for the
@@ -117,8 +122,12 @@ pub struct Joint {
 pub struct Joinery<'a> {
     kit: &'a Kit,
     t: String,
+    /// the boards' thickness in mm
+    t_mm: f64,
     methods: [String; 3], // CARCASS, INNER, BOTTOM
     sizes: Vec<(&'static str, String)>,
+    /// The sizes in mm, for fasteners placed by number (`joint_solid`).
+    mm_sizes: Vec<(&'static str, f64)>,
     counts: RefCell<Vec<(&'static str, String)>>,
     cuts: RefCell<Commands>,
     rows: RefCell<Vec<Row>>,
@@ -266,6 +275,7 @@ impl<'a> Joinery<'a> {
             Some("inside") => true,
             _ => return Err("`pocket_face` must be outside or inside".into()),
         };
+        let mm_sizes = sizes.clone();
         let sizes = (sizes.into_iter())
             .map(|(key, v)| {
                 let id = match (key, v) {
@@ -284,8 +294,10 @@ impl<'a> Joinery<'a> {
         Ok(Joinery {
             kit,
             t: t.1.to_string(),
+            t_mm: t.0,
             methods: [carcass, inside, bottom],
             sizes,
+            mm_sizes,
             counts: RefCell::default(),
             cuts: RefCell::default(),
             rows: RefCell::default(),
@@ -370,13 +382,81 @@ impl<'a> Joinery<'a> {
         *self.stacked.borrow_mut() = None;
     }
 
+    /// A size in mm (0 when the methods need none).
+    fn mm_size(&self, key: &str) -> f64 {
+        (self.mm_sizes.iter())
+            .find(|s| s.0 == key)
+            .map_or(0.0, |s| s.1)
+    }
+
+    /// How far a fastener of `scope`'s method reaches into the end board from the joint's plane,
+    /// and the hole it makes, in mm (#380): what an opening near a joint must stay clear of.
+    /// Methods without holes: none.
+    pub fn reach(&self, scope: usize) -> (f64, f64) {
+        let t = self.t_mm;
+        match self.method(scope) {
+            "dowels" => {
+                let (d, l) = (self.mm_size("dowel_d"), self.mm_size("dowel_length"));
+                (l + 2.0 - (t - 5.0).min((l + 2.0) / 2.0), d)
+            }
+            "confirmat" => (CONFIRMAT[2] - t + 2.0, CONFIRMAT[0]),
+            "screws" => (SCREW[2] - t + 2.0, SCREW[0]),
+            "cam" => (
+                self.mm_size("cam_bolt") + self.mm_size("cam_d") / 2.0,
+                self.mm_size("cam_d"),
+            ),
+            "biscuit" => (SLOTS[self.slot].1[1], SLOTS[self.slot].1[0]),
+            "pocket" => (POCKET_SCREW, 9.5),
+            _ => (0.0, 0.0),
+        }
+    }
+
+    /// One joint with its fasteners only on the solid stretches of its run (`run_mm` long):
+    /// not in `blocked` (ranges along the run from `at`, in mm, an opening's and its clearance,
+    /// #380). Each stretch gets them evenly spaced, at most `joint_spacing` apart, `joint_edge`
+    /// in from the run's ends when it is long enough for a row; a stretch shorter than a
+    /// millimetre gets none. Methods without fasteners in a row: the joint as always.
+    pub fn joint_solid(&self, scope: usize, j: &Joint, run_mm: f64, blocked: &[[f64; 2]]) {
+        if !SPACED.contains(&self.method(scope)) {
+            self.joint(scope, j);
+            return;
+        }
+        let (spacing, edge) = (self.mm_size("joint_spacing"), self.mm_size("joint_edge"));
+        let (lo, hi) = match run_mm > 2.0 * edge + 10.0 {
+            true => (edge, run_mm - edge),
+            false => (0.0, run_mm),
+        };
+        for (k, [a, b]) in solid(lo, hi, blocked).into_iter().enumerate() {
+            let long = b - a;
+            let n = (long / spacing + 1e-9).floor() as u32 + 1;
+            let (first, step) = match n {
+                1 => (a + long / 2.0, 0.0),
+                n => (a, long / (n - 1) as f64),
+            };
+            let placed = Joint {
+                fixed: Some((first, n, step, k)),
+                ..j.clone()
+            };
+            self.joint(scope, &placed);
+        }
+    }
+
     /// The cuts of one joint by `method`.
     pub fn joint_by(&self, method: &str, j: &Joint) {
         let method = method.to_string();
         let (spacing, edge) = (self.size("joint_spacing"), self.size("joint_edge"));
         let count = format!("max(2, ceil(({} - 2*{edge}) / {spacing}) + 1)", j.run);
         let pitch = format!("({} - 2*{edge}) / ({count} - 1)", j.run);
-        let start = match (j.single, j.between) {
+        let fixed = j
+            .fixed
+            .map(|(s0, n, step, k)| (mm(s0), n.to_string(), mm(step), k));
+        let single = j.single || j.fixed.is_some_and(|f| f.1 == 1);
+        let start = match (single, j.between) {
+            (_, _) if fixed.is_some() => shift(
+                &j.at,
+                j.along,
+                &fixed.as_ref().map(|f| f.0.clone()).unwrap_or_default(),
+            ),
             // right of a board with a single fastener on its left (a cross divider's): a quarter
             // along, so the two holes in it do not meet
             (true, true) => shift(&j.at, j.along, &format!("{} / 4", j.run)),
@@ -384,11 +464,18 @@ impl<'a> Joinery<'a> {
             (_, true) => shift(&j.at, j.along, &format!("{edge} + {pitch} / 2")),
             _ => shift(&j.at, j.along, edge),
         };
-        let count = match j.between && !j.single {
+        let count = match j.between && !single {
             true => format!("({count} - 1)"),
             false => count,
         };
-        let name = format!("{} joint {} {}", self.kit.name, j.face, j.end);
+        let (count, pitch) = match &fixed {
+            Some((_, n, step, _)) => (n.clone(), step.clone()),
+            None => (count, pitch),
+        };
+        let name = match fixed.as_ref().map(|f| f.3) {
+            Some(k) if k > 0 => format!("{} joint {} {} {}", self.kit.name, j.face, j.end, k + 1),
+            _ => format!("{} joint {} {}", self.kit.name, j.face, j.end),
+        };
         let (face, end) = (self.board(&j.face), self.board(&j.end));
         let stacked = self.stacked.borrow().clone();
         // every end board of a stack, which the copies up it reach
@@ -638,7 +725,7 @@ impl<'a> Joinery<'a> {
         let models = self.models.take();
         let up = stacked.map(|(ends, rise, dir)| (ends.len(), rise, dir));
         // A single fastener: one, or a stack's one each, a row along the stack (`stack_along`).
-        let (count, pitch, along, up) = match (j.single, up) {
+        let (count, pitch, along, up) = match (single, up) {
             (true, None) => {
                 self.counts.borrow_mut().push((item, "1".into()));
                 return;
@@ -821,6 +908,25 @@ fn finger(j: &Joint, t: &str, w: &str, first: &str) -> ([String; 3], [String; 3]
         }
     }
     (corner, size)
+}
+
+/// The stretches of `lo` to `hi` outside every `blocked` range, each at least a millimetre long.
+pub fn solid(lo: f64, hi: f64, blocked: &[[f64; 2]]) -> Vec<[f64; 2]> {
+    let mut cuts: Vec<[f64; 2]> = blocked.to_vec();
+    cuts.sort_by(|a, b| a[0].total_cmp(&b[0]));
+    let mut out = Vec::new();
+    let mut from = lo;
+    for [a, b] in cuts {
+        if a > from {
+            out.push([from, a.min(hi)]);
+        }
+        from = from.max(b);
+    }
+    if from < hi {
+        out.push([from, hi]);
+    }
+    out.retain(|s| s[1] - s[0] >= 1.0);
+    out
 }
 
 /// `at` moved `by` the way `dir` points.

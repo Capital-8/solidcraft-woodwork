@@ -851,3 +851,17 @@ fn a_long_count_counts_alike_rows_once() {
         .collect();
     assert_eq!(summed(&rows), format!("14*({long}) + 6*(5)"));
 }
+
+#[test]
+fn solid_stretches_leave_out_what_is_blocked() {
+    // two openings in a 100 mm run, one past its end, one shorter than a millimetre left over
+    assert_eq!(
+        solid(0.0, 100.0, &[[20.0, 30.0], [60.0, 70.0]]),
+        [[0.0, 20.0], [30.0, 60.0], [70.0, 100.0]]
+    );
+    assert_eq!(
+        solid(10.0, 90.0, &[[80.0, 120.0], [-5.0, 10.5]]),
+        [[10.5, 80.0]]
+    );
+    assert!(solid(0.0, 10.0, &[[0.5, 9.5]]).is_empty());
+}

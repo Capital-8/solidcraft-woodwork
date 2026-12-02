@@ -80,7 +80,7 @@ Worktop over selected cabinets, and boards bought to length.
   `<piece> box`, built by `cabinet::build` (no boards of the worktop's own): `_cabinet` (Woodwork
   settings as a new cabinet takes them, in mm, set by `lib.rs`) under the size (the piece's length
   and depth, `box_height`), `dividers` and the internal options `_skins`, `_front`, `_openings`,
-  `back: frame`, `_divider_at`, `_cross_at` and `_opening_margin` (`docs/dev/cabinet.md`),
+  `back: frame`, `_crate` (an egg-crate), `_divider_at`, `_cross_at` and `_opening_margin` (`docs/dev/cabinet.md`),
   `_existing` from the design's parameters with its prefix (`_params`), so a box made again
   changes them. Ribs (`worktop::ribs`), along and across: `compartments` and `compartments_y`
   cells evenly from frame board centre to frame board centre, with dog holes each rib moved to

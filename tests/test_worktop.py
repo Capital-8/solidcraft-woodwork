@@ -454,10 +454,10 @@ def test_a_torsion_box_bench_top(approval):
     made, measure, listed = results[2]["result"], results[3], results[4]["result"]
     box = boxes(measure)
     parts = [b for b in box if b.startswith("Bench box ")]
-    # 2 skins, 4 frame boards, 6 compartments (5 ribs front to back, each midway between two
-    # hole rows) with 2 ribs across in each, 384 apart: a cabinet where a solid top would be,
-    # its top at 840
-    assert len(parts) == 2 + 4 + 5 + 6 * 2 and made["construction"] == "torsion", (len(parts), made)
+    # 2 skins, 4 frame boards, 6 compartments along (5 ribs front to back) and 3 across (2 ribs
+    # from side to side, an egg-crate), each rib midway between two hole rows: a cabinet where
+    # a solid top would be, its top at 840
+    assert len(parts) == 2 + 4 + 5 + 2 and made["construction"] == "torsion", (len(parts), made)
     assert box["Bench box Top"] == [-1210, -600, 822, 1210, 600, 840], box["Bench box Top"]
     assert box["Bench box Bottom"] == [-1210, -600, 720, 1210, 600, 738], box["Bench box Bottom"]
     assert box["Bench box Side L"] == [-1210, -600, 738, -1192, 600, 822], box["Bench box Side L"]
@@ -465,7 +465,7 @@ def test_a_torsion_box_bench_top(approval):
     assert box["Bench box Back"] == [-1192, 582, 738, 1192, 600, 822], box["Bench box Back"]
     assert box["Bench box Divider 1"] == [-777, -582, 738, -759, 582, 822], box["Bench box Divider 1"]
     assert box["Bench box Divider 5"] == [759, -582, 738, 777, 582, 822], box["Bench box Divider 5"]
-    assert box["Bench box Cross divider 2.1"] == [-759, -201, 738, -393, -183, 822], box["Bench box Cross divider 2.1"]
+    assert box["Bench box Cross divider 1"] == [-1192, -201, 738, 1192, -183, 822], box["Bench box Cross divider 1"]
     assert made["dog_holes"] == 288, made
     # dog holes through the top skin only, none over a rib: a column of holes meets no rib
     # front to back, a row no rib across
@@ -476,16 +476,15 @@ def test_a_torsion_box_bench_top(approval):
         names = {b["name"] for b in result["bodies"]}
         assert not any("Cross divider" in n for n in names), names
     # one rounded slot per cell in the front: 2 cells 415 wide inside, 4 of 366, each slot the
-    # cell less the 20 mm margin each side, 44 high with round ends; the back, joined alike,
-    # has none
+    # cell less the 20 mm margin each side, 44 high with round ends; the back has none (it has a
+    # few more fastener holes, on the stretches the front's slots take, so within 1 %)
     slot = lambda w: (w - 40 - 44) * 44 + math.pi * 22 ** 2
     slots = 2 * slot(415) + 4 * slot(366)
     gone = volume(measure, "Bench box Back") - volume(measure, "Bench box Front")
-    assert abs(gone - slots * 18) < 0.005 * slots * 18, (gone, slots * 18)  # round faces are meshed
-    assert cylinders(measure, "Bench box Front") - cylinders(measure, "Bench box Back") == 12
+    assert abs(gone - slots * 18) < 0.01 * slots * 18, (gone, slots * 18)
     # the boards on the worktop material's sheets, the ribs of one length counted together
     laid = [p["part"] for layout in listed["layouts"] for p in layout["parts"]]
-    assert "Bench box Top" in laid and "Bench box Cross divider 3.2" in laid and listed["worktops"] == [], laid
+    assert "Bench box Top" in laid and "Bench box Cross divider 2" in laid and listed["worktops"] == [], laid
     assert {layout["material"] for layout in listed["layouts"]} == {"Birch plywood"}, listed["layouts"]
     assert {b["name"]: b["material"] for b in measure["bodies"]}["Bench box Top"] == "Birch plywood"
 
@@ -555,18 +554,33 @@ def test_openings_tunnel_through_the_ribs(approval):
         return found
     results = cli([plugin(approval, "cabinet", {"name": "A", "width": 1200}), pick("A Top"),
                    plugin(approval, "worktop", {**TORSION, "dog_holes": "all", "openings": "fs"}), MEASURE,
-                   faces("Bench box Front"), faces("Bench box Cross divider 2.1"), faces("Bench box Back"),
+                   faces("Bench box Front"), faces("Bench box Cross divider 1"), faces("Bench box Back"),
                    faces("Bench box Side L"), faces("Bench box Divider 2")])
     front, cross, back = ends(results[4], 1), ends(results[5], 1), ends(results[6], 1)
-    assert len(front) == 12 and len(cross) == 2 and cross <= front and not back, (front, cross, back)
+    assert len(front) == 12 and cross == front and not back, (front, cross, back)
     side, divider = ends(results[7], 0), ends(results[8], 0)
     assert len(side) == 6 and divider == side, (side, divider)
-    # a cross divider has its slot: the box less the slot's 44 x 326 with round ends (the
-    # compartment's 366 less the 20 mm margin each side)
-    slot = (366 - 40 - 44) * 44 + math.pi * 22 ** 2
-    full = 366 * 18 * 84
-    cross = volume(results[3], "Bench box Cross divider 2.1")
-    assert abs(full - slot * 18 - cross) < 0.01 * slot * 18, (cross, full - slot * 18)
+
+
+def test_the_ribs_are_an_egg_crate(approval):
+    # where a cross divider crosses a divider each is notched half way, a board and 0.5 mm wide:
+    # the divider from its bottom edge, the cross divider from its top (box from 738 to 822)
+    def notch(result, axis):
+        """The planes across `axis` (0 x, 1 y) of a board's notches: (position, middle height)."""
+        found = []
+        for face in result["faces"]:
+            n = face.get("plane_normal")
+            if n and abs(abs(n[axis]) - 1) < 1e-6:
+                found.append((round(face["centroid"][axis], 2), round(face["centroid"][2], 1)))
+        return found
+    results = cli([plugin(approval, "cabinet", {"name": "A", "width": 1200}), pick("A Top"),
+                   plugin(approval, "worktop", {**TORSION, "dog_holes": "all"}),
+                   faces("Bench box Divider 2"), faces("Bench box Cross divider 1")])
+    # cross divider 1 at 408 from the front (y -192), divider 2 at 826 from the left (x -384)
+    divider = [f for f in notch(results[3], 1) if -210 < f[0] < -170]
+    assert sorted(divider) == [(-201.25, 759.0), (-182.75, 759.0)], divider
+    cross = [f for f in notch(results[4], 0) if -400 < f[0] < -360]
+    assert sorted(cross) == [(-393.25, 801.0), (-374.75, 801.0)], cross
 
 
 def test_dog_holes_of_another_size_and_spacing(approval):

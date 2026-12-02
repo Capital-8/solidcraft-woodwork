@@ -448,6 +448,7 @@ pub fn build(p: &Value, plans: &[[f64; 4]]) -> Result<(Commands, Value), String>
                 run: mm(h),
                 single: false,
                 between: false,
+                fixed: None,
             },
         );
     }

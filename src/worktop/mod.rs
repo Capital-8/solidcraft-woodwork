@@ -1132,7 +1132,7 @@ impl Torsion {
             "depth": round(d), "dividers": n - 1, "doors": 0, "drawers": 0, "shelves": 0,
             "plinth": 0, "top": "full", "wall_mount": "none", "shelf_pins": false,
             "back": "frame", "back_thickness": t, "labels": false, "double_dividers": false,
-            "_front": true, "_skins": true,
+            "_front": true, "_skins": true, "_crate": true,
             "_openings": match self.openings.as_str() {
                 "fs" => "front_sides",
                 "bs" => "back_sides",
@@ -1230,18 +1230,11 @@ impl Torsion {
                 ribs.push(format!("{body} Divider {k}"));
             }
         }
-        for cell in 0..=nx {
-            // a cross divider in dados reaches into the side or divider at each end
-            let x0 = if cell == 0 { t } else { centre(cell) + t / 2.0 } - self.dado;
-            let x1 = if cell == nx {
-                l - t
-            } else {
-                centre(cell + 1) - t / 2.0
-            } + self.dado;
-            for (j, y) in layout.across.iter().enumerate() {
-                if overlaps(outer, [x0, y - t / 2.0, x1, y + t / 2.0]) {
-                    ribs.push(format!("{body} Cross divider {}.{}", cell + 1, j + 1));
-                }
+        // a cross divider runs from side to side, in dados into them
+        for (j, y) in layout.across.iter().enumerate() {
+            let (x0, x1) = (t - self.dado, l - t + self.dado);
+            if overlaps(outer, [x0, y - t / 2.0, x1, y + t / 2.0]) {
+                ribs.push(format!("{body} Cross divider {}", j + 1));
             }
         }
         if !ribs.is_empty() {
@@ -1285,9 +1278,11 @@ fn box_part(rest: &str, sep: char) -> bool {
             .iter()
             .any(|w| p == word(w))
             || p.strip_prefix(&word("Divider ")).is_some_and(digits)
-            || (p.strip_prefix(&word("Cross divider ")))
-                .and_then(|n| n.split_once(dot))
-                .is_some_and(|(a, b)| digits(a) && digits(b))
+            || (p.strip_prefix(&word("Cross divider "))).is_some_and(|n| {
+                digits(n)
+                    || n.split_once(dot)
+                        .is_some_and(|(a, b)| digits(a) && digits(b))
+            })
             || (p.strip_prefix(&word("Tool lining ")))
                 .is_some_and(|s| LININGS.iter().any(|l| s == word(l)))
     };
