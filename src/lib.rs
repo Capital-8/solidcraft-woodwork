@@ -371,6 +371,10 @@ fn rebuild(
     run("component.activate", json!({"component": parent}))?;
     let gone = run("component.delete", json!({"component": name}))?;
     let (mut summary, made) = make(entry, params, design, run)?;
+    // The drawer builder (#393) says the stack it made, from the values built with.
+    if params.get("_stacked").is_some() {
+        summary["message"] = json!(cabinet::stack_message(params)?);
+    }
     // Its panels, those whose boards were still there; they get their material back
     // with the rest below.
     let parts = select::parts(measure, &name);
@@ -1562,10 +1566,6 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 &name, &about, &entry, &params, &design, &measure, false, run,
             )?;
             summary["edited"] = json!(true);
-            // The drawer builder (#393) says the stack it made.
-            if params.get("_add").is_some() || changes["remove_drawer"].as_f64() > Some(0.0) {
-                summary["message"] = json!(cabinet::stack_message(&params)?);
-            }
             // A new size on a base: the frame is numeric, so it is made again by a run of
             // its own (#198), which an Edit has no room for in its 256 commands.
             if let Some(base) = base.filter(|_| base::resized(&changed)) {

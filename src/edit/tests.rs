@@ -776,3 +776,17 @@ fn an_older_cabinets_drawers_become_its_stack() {
     assert_eq!(p["drawer_stack"], json!([{"front": 357.0, "kind": "box"}]));
     assert_eq!(p["drawers"], 1);
 }
+
+#[test]
+fn a_stack_from_an_older_cabinet_keeps_its_low_fronts() {
+    // #393: a 200 mm inset cabinet's two Auto drawers are 79 mm, under the least height Add
+    // takes but room for their boxes: removing one keeps the other as it is
+    let made = remember(
+        "cabinet",
+        &json!({"height": 200, "drawers": 2, "fronts": "inset"}),
+        "B",
+    );
+    let (_, p) = merge(&made[KEY], &json!({"remove_drawer": 1}), &json!({})).unwrap();
+    assert_eq!(p["drawer_stack"], json!([{"front": 79.0, "kind": "box"}]));
+    crate::cabinet::checked(&p).unwrap();
+}

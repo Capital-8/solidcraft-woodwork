@@ -356,11 +356,14 @@ pub fn build(cabinet: &Cabinet) {
         // up to just under the strip above (the next drawer's strip is a kicker, so a drawer
         // pulled out does not tip); the top drawer's reach up to just under the top, or under
         // the rail. The front's height stays as it is.
-        // A stack's top drawer has the open space above it (#393): its box as the others'.
         let box_h = match &strip {
-            Some([_, sh]) => match i + 1 == count && remembered.is_none() {
-                true => format!("({limit} - {play}) - ({bz})"),
-                false => format!("({pitch} - {sh} - {play} - {bb})"),
+            Some([_, sh]) => match (i + 1 == count, remembered.is_some()) {
+                (true, false) => format!("({limit} - {play}) - ({bz})"),
+                // a stack's top drawer: as the others', but never into the top (#393)
+                (true, true) => {
+                    format!("min({pitch} - {sh} - {play} - {bb}, ({limit} - {play}) - ({bz}))")
+                }
+                _ => format!("({pitch} - {sh} - {play} - {bb})"),
             },
             None => box_h,
         };

@@ -639,7 +639,7 @@ impl<'a> Joinery<'a> {
         let corner = self.kit.at(&corner[0], &corner[1], &corner[2]);
         json!({
             "length": size[0], "width": size[1], "height": size[2],
-            "corner": corner, "operation": "cut", "targets": [self.board(&j.face)],
+            "corner": corner, "operation": "cut", "targets": self.kit.targets(&j.face),
             "name": format!("{} joint {} {} dado", self.kit.name, j.face, j.end),
         })
     }

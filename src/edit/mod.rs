@@ -433,7 +433,12 @@ pub fn changed(params: &Value, base: &Value) -> Vec<String> {
     let mut keys: Vec<&String> = p
         .keys()
         .chain(b.keys())
-        .filter(|k| !matches!(k.as_str(), "_existing" | "_run" | "_own" | "_add"))
+        .filter(|k| {
+            !matches!(
+                k.as_str(),
+                "_existing" | "_run" | "_own" | "_add" | "_stacked"
+            )
+        })
         .collect();
     keys.sort();
     keys.dedup();
@@ -460,6 +465,7 @@ pub fn remember(entry: &str, params: &Value, name: &str) -> Value {
         "_run",
         "_own",
         "_add",
+        "_stacked",
         "mode",
         "_line",
     ]
@@ -663,7 +669,8 @@ pub fn merge(
 /// The drawer builder (#393): Remove drawer, then Add a drawer (of Kind, at Add at), applied to
 /// the cabinet's `drawer_stack`, bottom up. A cabinet without one gets its drawers as it is
 /// `before` this edit, all box drawers, as its stack first. `_add` tells the build which drawer
-/// was added, for its refusals; the stack replaces Drawers, which follows its count.
+/// was added, for its refusals, and `_stacked` that the run says the stack; the stack replaces
+/// Drawers, which follows its count.
 fn stack(
     params: &mut Map<String, Value>,
     before: &Value,
@@ -725,6 +732,8 @@ fn stack(
     }
     params.insert("drawers".into(), json!(stack.len()));
     params.insert("drawer_stack".into(), Value::Array(stack));
+    // the run says the stack it made (`rebuild`, from its own final values)
+    params.insert("_stacked".into(), json!(true));
     Ok(())
 }
 

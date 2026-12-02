@@ -530,6 +530,17 @@ fn a_section_dialog_gets_only_its_fields() {
 #[test]
 fn a_refusal_names_the_field_it_is_about() {
     let field = |why: &str, corner: bool| problem(why, corner).0;
+    // the drawer builder's (#393)
+    for (why, on) in [
+        ("Add a drawer: 300 mm doesn't fit; 158 mm is left", "add_drawer"),
+        ("Add at: the stack has 3 drawers; 1 to 4, or 0 for on top", "add_at"),
+        ("Remove drawer: the stack has 3 drawers", "remove_drawer"),
+        ("the sled bottom must be 6 to 40 mm", "sled_bottom"),
+        ("a sled has no sides for slides: use Dado runners or Strip runners (Woodwork settings, Drawers)", "add_kind"),
+    ] {
+        assert_eq!(field(why, false), on, "{why}");
+    }
+    assert_eq!(on_cabinet("sled_bottom"), "shape");
     assert_eq!(
         field(
             "doors must be 0, 1, 2 or one per compartment (dividers + 1 = 1 here)",

@@ -3275,3 +3275,46 @@ fn drawers_without_a_stack_build_from_the_one_their_fields_give() {
         vec![(286.0, false), (286.0, false), (140.0, false)]
     );
 }
+
+#[test]
+fn a_sled_on_strips_is_checked_by_its_bottom_and_a_framed_front_takes_its_dado() {
+    // #393: a sled has no box sides, so the strips' room for them is not its check; its bottom
+    // must stand within its front
+    let strips = json!({"slide_type": "strips", "strip_height": 60, "sled_bottom": 40});
+    // 26 mm up (a board and 8 mm), 52 more on the strips, and the 40 mm bottom
+    let low = stacked(json!([{"front": 110, "kind": "sled"}]), strips.clone());
+    assert_eq!(
+        checked(&low).unwrap_err(),
+        "a sled's front must be at least 118 mm for its bottom: make it taller, or lower the sled bottom or the strip height"
+    );
+    let fits = stacked(json!([{"front": 120, "kind": "sled"}]), strips.clone());
+    assert!(checked(&fits).is_ok());
+    // a stack's top drawer on strips never reaches into the top
+    let full = stacked(json!([{"front": 300, "kind": "box"}]), strips);
+    let (commands, _) = build(&full).unwrap();
+    let side = named(&commands, "Cabinet Drawer 1 Left")["height"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert!(
+        side.contains("min(") && side.contains("Cabinet_height - Cabinet_thickness"),
+        "{side}"
+    );
+    // a Shaker front is its frame's boards: the dado goes into them
+    let framed = stacked(
+        json!([{"front": 200, "kind": "sled"}]),
+        json!({"front_style": "shaker"}),
+    );
+    let (commands, _) = build(&framed).unwrap();
+    let dado = named(
+        &commands,
+        "Cabinet joint Drawer 1 Front Drawer 1 Bottom dado",
+    );
+    assert!(
+        dado["targets"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("Cabinet Drawer 1 Front rail bottom")),
+        "{dado}"
+    );
+}

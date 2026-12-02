@@ -364,17 +364,14 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
             kit.length(floor)
         ),
     )?;
-    // A stack (#393): each front at least `floor`, the drawer just added named; and the fronts
-    // with a reveal under each and one over the top fit, the space above them open.
+    // A stack (#393): the drawer just added at least `floor` (the others, kept as they were, at
+    // least a box's room, below); and the fronts with a reveal under each and one over the top
+    // fit, the space above them open.
     let added = p["_add"].as_u64().map(|i| i as usize);
-    for (i, front) in fronts.iter().enumerate() {
-        let what = match added == Some(i) {
-            true => "Add a drawer".to_string(),
-            false => format!("drawer {}'s front", i + 1),
-        };
+    if let Some(front) = added.and_then(|i| fronts.get(i)) {
         check(
             *front >= floor - 1e-6,
-            &format!("{what}: at least {}", kit.length(floor)),
+            &format!("Add a drawer: at least {}", kit.length(floor)),
         )?;
     }
     let open = open_above(room, g, &fronts);
@@ -580,7 +577,14 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     )?;
     // On strip runners each drawer but the top has the next drawer's strip above it as a
     // kicker, and its box's sides reach up to it (#285): room for them under the front.
-    let lower = front_h + g - strip[1] - play - box_t[1];
+    // a stack's box drawers only: a sled has no sides (its own check is below)
+    let box_low = match stack {
+        Some(s) => (s.iter().filter(|d| d["kind"] != "sled"))
+            .filter_map(|d| d["front"].as_f64())
+            .fold(f64::MAX, f64::min),
+        None => front_h,
+    };
+    let lower = box_low + g - strip[1] - play - box_t[1];
     // What the user can change: the strip height always, and the drawer front height when the
     // drawers are with the doors (every front alike), or the cabinet's height when they are
     // alone (their fronts share what is left of the top one's).
@@ -589,7 +593,10 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         false => "make the cabinet taller",
     };
     check(
-        !strips || (drawers < 2.0 && stack.is_none()) || drawers == 0.0 || lower >= MIN_BOX_SIDE,
+        !strips
+            || (drawers < 2.0 && stack.is_none())
+            || box_low == f64::MAX
+            || lower >= MIN_BOX_SIDE,
         &format!(
             "the runner strips are too tall for the drawer boxes: less room under the next drawer's strip, {} short of the {} the box side needs, so lower the strip height or {lower_lever}",
             kit.length((MIN_BOX_SIDE - lower).max(0.0)),
@@ -663,6 +670,19 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     check(
         !sleds || !grooved || sled_bottom > box_t[1],
         "on dado runners the sled bottom must be thicker than the drawer bottom, its tongue",
+    )?;
+    // its bottom within its front: on the lift above the front's lower edge, raised on strips
+    let sled_low = (stack.into_iter().flatten())
+        .filter(|d| d["kind"] == "sled")
+        .filter_map(|d| d["front"].as_f64())
+        .fold(f64::MAX, f64::min);
+    let sled_needs = lift + if strips { rise } else { 0.0 } + sled_bottom;
+    check(
+        sled_low >= sled_needs - 1e-6,
+        &format!(
+            "a sled's front must be at least {} for its bottom: make it taller, or lower the sled bottom or the strip height",
+            kit.length(sled_needs)
+        ),
     )?;
     check(
         !sleds || !tabbed,
