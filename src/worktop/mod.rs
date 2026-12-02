@@ -749,6 +749,7 @@ pub fn piece_of(body: &str, name: &str) -> bool {
             .contains(&r)
             || r.strip_prefix(' ')
                 .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+            || box_part(r, ' ')
     })
 }
 
@@ -780,6 +781,7 @@ pub fn file_owner<'a>(body: &str, files: &[&'a str]) -> Option<&'a str> {
                     .contains(&r)
                     || (r.strip_prefix('_'))
                         .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+                    || box_part(r, '_')
             })
         })
         .max_by_key(|f| f.len())
@@ -828,6 +830,323 @@ pub fn owners<'a>(body: &str, components: &[&'a str]) -> Vec<&'a str> {
     found
 }
 
+/// The most commands a worktop's run may send, as a cabinet's (`cabinet::build`): the run
+/// itself takes the rest of the app's 256.
+const LIMIT: usize = 230;
+/// A torsion box's slot clear of... see `cabinet`; the boards round a tool's opening (#380).
+const LININGS: [&str; 4] = ["front", "back", "L", "R"];
+
+/// A torsion box's ribs one way (#380): the first one's centre from the frame board's outside
+/// face, the pitch, and how many. From the frame board's centre inward, `spacing` apart, up to
+/// half a pitch before the far frame board's centre. With dog holes, their rows' first centre
+/// `holes`: the pitch a whole number of hole spacings and every rib midway between two rows,
+/// so each hole is in an open cell.
+fn ribs(len: f64, t: f64, spacing: f64, holes: Option<f64>) -> (f64, f64, u32) {
+    let pitch = match holes {
+        Some(_) => (spacing / GRID).round().max(1.0) * GRID,
+        None => spacing,
+    };
+    let mut first = t / 2.0 + pitch;
+    if let Some(h) = holes {
+        let mid = h + GRID / 2.0;
+        first = mid + ((first - mid) / GRID).round() * GRID;
+    }
+    let last = len - t / 2.0 - pitch / 2.0;
+    let n = match first > last + 1e-9 {
+        true => 0,
+        false => ((last - first) / pitch + 1e-9).floor() as u32 + 1,
+    };
+    (round(first), round(pitch), n)
+}
+
+/// Whether two rectangles x0, y0, x1, y1 overlap.
+fn overlaps(a: [f64; 4], b: [f64; 4]) -> bool {
+    a[0] < b[2] - 1e-6 && b[0] < a[2] - 1e-6 && a[1] < b[3] - 1e-6 && b[1] < a[3] - 1e-6
+}
+
+/// Whether the rectangle `outer` holds `inner`.
+fn contains(outer: [f64; 4], inner: [f64; 4]) -> bool {
+    inner[0] >= outer[0] - 1e-6
+        && inner[1] >= outer[1] - 1e-6
+        && inner[2] <= outer[2] + 1e-6
+        && inner[3] <= outer[3] + 1e-6
+}
+
+/// A point on the whole top (as `Piece::world` takes it) in the frame of the torsion box of the
+/// piece at `on` there: centred on it, X along it, Y towards the wall.
+fn in_box(on: [f64; 4], at: [f64; 2]) -> [f64; 2] {
+    [
+        round(at[0] - (on[0] + on[2]) / 2.0),
+        round(at[1] - (on[1] + on[3]) / 2.0),
+    ]
+}
+
+/// A torsion box's ribs both ways (`ribs`): along, then across.
+type Layout = [(f64, f64, u32); 2];
+
+/// A torsion box (#380): each piece a cabinet (`cabinet::build`) `height` high of boards `t`
+/// thick (Panel thickness): its top and bottom the skins over the sides, a front board and a
+/// frame back, the ribs front to back its dividers and the ribs across its cross dividers.
+struct Torsion {
+    t: f64,
+    height: f64,
+    spacing: [f64; 2],
+    openings: String,
+    /// the sheet the cut list lays out, less its trim (`_sheet`)
+    sheet: [f64; 2],
+    /// Woodwork settings as a new cabinet takes them, in mm (`_cabinet`, from `lib.rs`), and
+    /// the design's parameters (`_params`), which a box made again keeps (`Kit`'s `_existing`)
+    cabinet: Value,
+    params: Value,
+}
+
+impl Torsion {
+    fn read(kit: &Kit, p: &Value) -> Result<Torsion, String> {
+        let material = p["material"].as_str().unwrap_or("Oak");
+        check(
+            crate::material::SHEETS.contains(&material),
+            "a torsion box is made of sheet: pick birch plywood, MDF or white melamine as Worktop material",
+        )?;
+        let cabinet = p["_cabinet"].clone();
+        let t = cabinet["thickness"].as_f64().unwrap_or(18.0);
+        let height = kit.size(p, "box_height", 120.0)?;
+        let least = 2.0 * t + 40.0;
+        check(
+            height >= least - 1e-6,
+            &format!("Box height: at least {} for {} boards", mm(least), mm(t)),
+        )?;
+        let spacing = [
+            kit.size(p, "rib_spacing_x", 192.0)?,
+            kit.size(p, "rib_spacing_y", 192.0)?,
+        ];
+        for (s, what) in spacing.iter().zip(["along", "across"]) {
+            check(
+                *s >= 3.0 * t - 1e-6,
+                &format!("Rib spacing {what}: at least {}", mm(3.0 * t)),
+            )?;
+        }
+        let openings = p["openings"].as_str().unwrap_or("none");
+        check(
+            ["none", "front", "both"].contains(&openings),
+            "openings must be one of none, front, both",
+        )?;
+        check(
+            p["wing"].as_str().is_none_or(|w| w == "none"),
+            "a torsion box takes no side wing yet: choose Side wing None, or Solid",
+        )?;
+        let sheet = |i: usize| p["_sheet"][i].as_f64().unwrap_or([2420.0, 1200.0][i]);
+        Ok(Torsion {
+            t,
+            height,
+            spacing,
+            openings: openings.to_string(),
+            sheet: [sheet(0), sheet(1)],
+            cabinet,
+            params: p["_params"].clone(),
+        })
+    }
+
+    /// The cabinet of the piece named `body`, with the ribs `spacing` apart (dog-hole rows from
+    /// `rows`, along and across, on the piece): its commands, its boards and its ribs.
+    fn cabinet(
+        &self,
+        piece: &Piece,
+        body: &str,
+        rows: Option<[f64; 2]>,
+        spacing: [f64; 2],
+    ) -> Result<(Commands, Vec<String>, Layout), String> {
+        let (l, d, t, [w, h]) = (piece.length(), piece.depth, self.t, self.sheet);
+        check(
+            (l <= w + 1e-6 && d <= h + 1e-6) || (l <= h + 1e-6 && d <= w + 1e-6),
+            &format!(
+                "a torsion box skin can't be bigger than the sheet ({} x {} mm) yet: make the top smaller, or Solid",
+                round(w),
+                round(h)
+            ),
+        )?;
+        let layout = [0, 1].map(|i| ribs([l, d][i], t, spacing[i], rows.map(|r| r[i])));
+        let [(fx, px, nx), (fy, py, ny)] = layout;
+        let prefix = format!("{}_", crate::kit::prefix(body));
+        let existing: serde_json::Map<String, Value> = (self.params.as_array().into_iter())
+            .flatten()
+            .filter_map(|q| {
+                let key = q["name"].as_str()?.strip_prefix(&prefix)?;
+                Some((key.to_string(), q["value"].clone()))
+            })
+            .collect();
+        let mut c = self.cabinet.clone();
+        let fields = json!({
+            "name": format!("{body} box"), "units": "mm", "width": round(l), "height": self.height,
+            "depth": round(d), "dividers": nx, "doors": 0, "drawers": 0, "shelves": 0,
+            "plinth": 0, "top": "full", "wall_mount": "none", "shelf_pins": false,
+            "back": "frame", "back_thickness": t, "labels": false, "double_dividers": false,
+            "_front": true, "_openings": self.openings, "_skins": true,
+            "_divider_pitch": [fx, px], "_cross": [fy, py, ny], "_existing": existing,
+        });
+        for (key, value) in fields.as_object().into_iter().flatten() {
+            c[key] = value.clone();
+        }
+        let (commands, summary) = crate::cabinet::build(&c)?;
+        let bodies = (summary["bodies"].as_array().into_iter().flatten())
+            .filter_map(|b| b.as_str().map(String::from))
+            .collect();
+        Ok((commands, bodies, layout))
+    }
+
+    /// Too many commands for one run: the smallest rib spacings, both a step wider at a time
+    /// (a hole spacing with dog holes), whose boxes take at most `budget`, as the refusal.
+    fn too_many(
+        &self,
+        pieces: &[Piece],
+        names: &[String],
+        rows: &[Option<[f64; 2]>],
+        budget: usize,
+    ) -> String {
+        let step = if rows.iter().any(Option::is_some) {
+            GRID
+        } else {
+            16.0
+        };
+        for k in 1..=100 {
+            let spacing = self.spacing.map(|s| s + step * k as f64);
+            let cost: Option<usize> = (pieces.iter().zip(names).enumerate())
+                .map(|(i, (piece, body))| {
+                    let at = rows.get(i).copied().flatten();
+                    let built = self.cabinet(piece, body, at, spacing).ok()?;
+                    Some(built.0.len() + 3)
+                })
+                .sum();
+            if cost.is_some_and(|c| c <= budget) {
+                return format!(
+                    "too many ribs for one run: Rib spacing along {} and across {} fit",
+                    mm(spacing[0]),
+                    mm(spacing[1])
+                );
+            }
+        }
+        "too many ribs for one run: make the top smaller, or Solid".into()
+    }
+
+    /// The tool's opening through the box `body` of the piece at `on` (#380): its skins cut,
+    /// the ribs cut a board round it, and a board on each side of it between the skins
+    /// (`<body> Tool lining front`, ...), in the box's frame. Its linings' names.
+    fn tool(
+        &self,
+        body: &str,
+        on: [f64; 4],
+        opening: [f64; 4],
+        layout: Layout,
+        kit: &Kit,
+    ) -> Result<Vec<String>, String> {
+        let (t, high) = (self.t, self.height);
+        let (l, d) = (on[2] - on[0], on[3] - on[1]);
+        // on the piece, from its front left corner
+        let o = [
+            opening[0] - on[0],
+            opening[1] - on[1],
+            opening[2] - on[0],
+            opening[3] - on[1],
+        ];
+        let outer = [o[0] - t, o[1] - t, o[2] + t, o[3] + t];
+        check(
+            contains([t, t, l - t, d - t], outer),
+            "the tool's opening must be a board clear of the torsion box's frame",
+        )?;
+        let at = |r: [f64; 4]| in_box([0.0, 0.0, l, d], [r[0], r[1]]);
+        let cut = |what: &str, r: [f64; 4], z: f64, height: f64, targets: Vec<String>| {
+            let lo = at(r);
+            kit.push((
+                "solid.box",
+                json!({
+                    "length": mm(r[2] - r[0]), "width": mm(r[3] - r[1]), "height": mm(height),
+                    "corner": [mm(lo[0]), mm(lo[1]), mm(z)], "operation": "cut",
+                    "targets": targets, "name": format!("{body} {what}"),
+                }),
+            ));
+        };
+        let skins = vec![format!("{body} Top"), format!("{body} Bottom")];
+        cut("tool opening", o, 0.0, high, skins);
+        // the ribs it crosses: dividers k at fx + (k-1) px, cross dividers j at fy + j py in
+        // each compartment
+        let [(fx, px, nx), (fy, py, ny)] = layout;
+        let centre = |k: u32| fx + px * (k - 1) as f64;
+        let mut ribs = Vec::new();
+        for k in 1..=nx {
+            if overlaps(outer, [centre(k) - t / 2.0, t, centre(k) + t / 2.0, d - t]) {
+                ribs.push(format!("{body} Divider {k}"));
+            }
+        }
+        for cell in 0..=nx {
+            let x0 = if cell == 0 { t } else { centre(cell) + t / 2.0 };
+            let x1 = if cell == nx {
+                l - t
+            } else {
+                centre(cell + 1) - t / 2.0
+            };
+            for j in 0..ny {
+                let y = fy + py * j as f64;
+                if overlaps(outer, [x0, y - t / 2.0, x1, y + t / 2.0]) {
+                    ribs.push(format!("{body} Cross divider {}.{}", cell + 1, j + 1));
+                }
+            }
+        }
+        if !ribs.is_empty() {
+            cut("tool opening ribs", outer, t, high - 2.0 * t, ribs);
+        }
+        let linings = [
+            [outer[0], outer[1], outer[2], o[1]],
+            [outer[0], o[3], outer[2], outer[3]],
+            [outer[0], o[1], o[0], o[3]],
+            [o[2], o[1], outer[2], o[3]],
+        ];
+        let mut names = Vec::new();
+        for (side, r) in LININGS.iter().zip(linings) {
+            let lining = format!("{body} Tool lining {side}");
+            let lo = at(r);
+            kit.push((
+                "solid.box",
+                json!({
+                    "length": mm(r[2] - r[0]), "width": mm(r[3] - r[1]), "height": mm(high - 2.0 * t),
+                    "corner": [mm(lo[0]), mm(lo[1]), mm(t)], "operation": "new",
+                    "name": lining, "body_name": lining,
+                }),
+            ));
+            names.push(lining);
+        }
+        Ok(names)
+    }
+}
+
+/// Whether `rest`, what follows a worktop's name, is a board of a piece's torsion box (#380),
+/// the cabinet `<piece> box`: ` box Top`, ` 2 box Side L`, ` box Divider 3`, ` box Cross
+/// divider 2.1`, ` box Tool lining front`, ... `sep` is the space between words: `_` in a name
+/// made a prefix (`kit::prefix`).
+fn box_part(rest: &str, sep: char) -> bool {
+    let word = |w: &str| w.replace(' ', &sep.to_string());
+    let dot = if sep == ' ' { '.' } else { '_' };
+    let digits = |n: &str| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit());
+    let part = |p: &str| {
+        ["Top", "Bottom", "Side L", "Side R", "Front", "Back"]
+            .iter()
+            .any(|w| p == word(w))
+            || p.strip_prefix(&word("Divider ")).is_some_and(digits)
+            || (p.strip_prefix(&word("Cross divider ")))
+                .and_then(|n| n.split_once(dot))
+                .is_some_and(|(a, b)| digits(a) && digits(b))
+            || (p.strip_prefix(&word("Tool lining ")))
+                .is_some_and(|s| LININGS.iter().any(|l| s == word(l)))
+    };
+    let Some(rest) = rest.strip_prefix(sep) else {
+        return false;
+    };
+    // the piece's number first, when there are several
+    let rest = match rest.split_once(sep) {
+        Some((n, after)) if digits(n) => after,
+        _ => rest,
+    };
+    rest.strip_prefix(&word("box ")).is_some_and(part)
+}
+
 /// The worktop's commands, made in its own component that stays on the origin, and its
 /// summary. `cabinets` are the cabinets under it, `measure` is `inspect.measure`'s reply.
 pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Commands, Value), String> {
@@ -838,7 +1157,9 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
     let kit = Kit::new(&p)?;
     let name = kit.name.clone();
     // Body names are the data model: a cabinet must not take a piece for one of its parts.
-    if let Some(cabinet) = owner(measure, &format!("{name} 1")) {
+    // (its own torsion box's boards, #380, read as a cabinet's: not another's)
+    let own = |c: &&str| piece_of(&format!("{c} Side L"), &name);
+    if let Some(cabinet) = owner(measure, &format!("{name} 1")).filter(|c| !own(c)) {
         return Err(format!(
             "name: `{name}` would read as a part of the cabinet `{cabinet}`; choose another"
         ));
@@ -858,6 +1179,12 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
     };
     let thickness = size("thickness", 38.0)?;
     check(thickness > 0.0, "thickness must be more than 0")?;
+    // A torsion box (#380): a cabinet a piece, `box_height` high, instead of a solid top.
+    let boxed = match choice("construction", "solid", &["solid", "torsion"])?.as_str() {
+        "torsion" => Some(Torsion::read(&kit, &p)?),
+        _ => None,
+    };
+    let thickness = boxed.as_ref().map_or(thickness, |b| b.height);
     let joint = choice("joint", "butt", &["butt", "mitre"])?;
     let overhangs = [
         size("front_overhang", 40.0)?,
@@ -916,7 +1243,7 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
     };
     let count = pieces.len();
     let names: Vec<String> = (0..count).map(|n| body(&name, n, count)).collect();
-    for (piece, body) in pieces.iter().zip(&names) {
+    for (piece, body) in pieces.iter().zip(&names).filter(|_| boxed.is_none()) {
         if piece.square() {
             let (at, size) = piece.world_box([0.0, 0.0, piece.length(), piece.depth]);
             kit.push((
@@ -972,6 +1299,9 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
     let up = |v: V| json!([v[0], v[1], 0]);
     let mut holes = 0;
     let dogs = choice("dog_holes", "none", &["none", "all", "zone"])?;
+    let too_small = format!("there is no room for a dog hole on `{target}` ({EDGE} mm from its edges, in the zone if given)");
+    // the grid on `first`: how many along and the first's centre, the same across
+    let mut grid_at = None;
     if dogs != "none" {
         let (x, y) = first.whole();
         let (area, margin) = match dogs.as_str() {
@@ -991,9 +1321,87 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
                 (zone, DOG / 2.0)
             }
         };
-        let too_small = format!("there is no room for a dog hole on `{target}` ({EDGE} mm from its edges, in the zone if given)");
         let (nx, x0) = grid(area[0], area[2], margin).ok_or(&too_small)?;
         let (ny, y0) = grid(area[1], area[3], margin).ok_or(&too_small)?;
+        grid_at = Some((nx, x0, ny, y0));
+    }
+    // A torsion box a piece, its ribs between the dog holes' rows; the parts are its boards.
+    let mut parts = names.clone();
+    let mut message = Vec::new();
+    // each box's rib layout, and where each piece's dog-hole rows start (`Torsion::cabinet`)
+    let (mut layouts, mut rows) = (Vec::new(), Vec::new());
+    let mut box_cost = 0;
+    // each box's move into place, last: what is made in a component after it moved is not
+    let mut moves = Vec::new();
+    if let Some(boxed) = &boxed {
+        parts.clear();
+        let mut built = Vec::new();
+        for (i, (piece, body)) in pieces.iter().zip(&names).enumerate() {
+            check(
+                piece.square(),
+                "a torsion box needs square ends: choose Corner joint Butt",
+            )?;
+            // where the dog holes' first row is on this piece, along and across
+            let offset = match island_top {
+                true => holed.iter().find(|h| h.0 == body).map(|h| [h.1[0], h.1[1]]),
+                false => (i == 0).then_some([0.0, 0.0]),
+            };
+            let at = (grid_at.zip(offset)).map(|((_, x0, _, y0), [dx, dy])| [x0 - dx, y0 - dy]);
+            rows.push(at);
+            let (commands, bodies, layout) = match boxed.cabinet(piece, body, at, boxed.spacing) {
+                Ok(b) => b,
+                Err(e) if e.starts_with("too many parts") => {
+                    return Err(boxed.too_many(&pieces, &names, &rows, usize::MAX));
+                }
+                Err(e) => return Err(e),
+            };
+            for (i, what) in ["along", "across"].iter().enumerate() {
+                let (asked, made) = (boxed.spacing[i], layout[i].1);
+                let note = format!(
+                    "Rib spacing {what} {} rounded to {} to clear the dog holes",
+                    mm(asked),
+                    mm(made)
+                );
+                if (asked - made).abs() > 1e-6 && !message.contains(&note) {
+                    message.push(note);
+                }
+            }
+            box_cost += commands.len() + 3;
+            layouts.push((body.clone(), layout));
+            built.push((commands, bodies));
+        }
+        for ((commands, bodies), (piece, body)) in built.into_iter().zip(pieces.iter().zip(&names))
+        {
+            // the cabinet stands centred on its component's origin: turned and moved where
+            // the solid piece would be, its top where that piece's top would be, once it is
+            // made with its holes and cuts
+            let mid = piece.world(piece.length() / 2.0, piece.depth / 2.0);
+            let (r, b) = (piece.right, piece.back);
+            let matrix = json!([
+                [r[0], b[0], 0, mm(mid[0])],
+                [r[1], b[1], 0, mm(mid[1])],
+                [0, 0, 1, mm(top)],
+            ]);
+            let made = format!("{body} box");
+            kit.push(("component.create", json!({"name": made, "grounded": false})));
+            commands.into_iter().for_each(|c| kit.push(c));
+            kit.push(("component.activate", json!({"component": name})));
+            moves.push((
+                "occurrence.move",
+                json!({"_component": made, "matrix": matrix}),
+            ));
+            parts.extend(bodies);
+        }
+    }
+    // In a torsion box, `body`'s box made active, and back to the worktop's component.
+    let into_box = |body: &str| {
+        kit.push((
+            "component.activate",
+            json!({"component": format!("{body} box")}),
+        ));
+    };
+    let back_out = || kit.push(("component.activate", json!({"component": name})));
+    if let Some((nx, x0, ny, y0)) = grid_at {
         // One grid over the whole top; each piece gets the holes clear of its joints (a
         // dog hole's margin from an edge that is not the top's), as one cylinder and a
         // pattern of it, so a big top stays within the command limit.
@@ -1023,30 +1431,56 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
                 _ => body.clone(),
             };
             let hole = format!("{label} dog hole");
-            let at = first.world(x0 + ix as f64 * GRID, y0 + iy as f64 * GRID);
+            let (x, y) = (x0 + ix as f64 * GRID, y0 + iy as f64 * GRID);
+            // a torsion box's through its top skin, in its own component's frame
+            let (base, height, hole_targets, dirs) = match &boxed {
+                Some(b) => {
+                    into_box(body);
+                    let ([lx, ly], z) = (in_box(r, [x, y]), b.height - b.t);
+                    let base = json!([mm(lx), mm(ly), mm(z)]);
+                    (
+                        base,
+                        b.t,
+                        vec![format!("{body} box Top")],
+                        [json!([1, 0, 0]), json!([0, 1, 0])],
+                    )
+                }
+                None => {
+                    let at = first.world(x, y);
+                    let base = json!([mm(at[0]), mm(at[1]), mm(top)]);
+                    (
+                        base,
+                        thickness,
+                        vec![body.clone()],
+                        [up(first.right), up(first.back)],
+                    )
+                }
+            };
             kit.push((
                 "solid.cylinder",
                 json!({
-                    "diameter": mm(DOG), "height": mm(thickness),
-                    "base": [mm(at[0]), mm(at[1]), mm(top)],
-                    "axis": "Z", "operation": "cut", "targets": [body], "name": hole,
+                    "diameter": mm(DOG), "height": mm(height), "base": base,
+                    "axis": "Z", "operation": "cut", "targets": hole_targets, "name": hole,
                 }),
             ));
-            let rows: Vec<(V, usize)> = [(first.right, cx), (first.back, cy)]
+            let rows: Vec<(&Value, usize)> = [(&dirs[0], cx), (&dirs[1], cy)]
                 .into_iter()
                 .filter(|row| row.1 > 1)
                 .collect();
             if !rows.is_empty() {
                 let mut args = json!({
                     "features": [hole], "name": format!("{label} dog holes"),
-                    "dir1": up(rows[0].0), "count1": rows[0].1, "spacing1": mm(GRID),
+                    "dir1": rows[0].0, "count1": rows[0].1, "spacing1": mm(GRID),
                 });
                 if let Some(&(dir, n)) = rows.get(1) {
-                    args["dir2"] = up(dir);
+                    args["dir2"] = dir.clone();
                     args["count2"] = json!(n);
                     args["spacing2"] = json!(mm(GRID));
                 }
                 kit.push(("solid.pattern.rectangular", args));
+            }
+            if boxed.is_some() {
+                back_out();
             }
             holes += cx * cy;
         }
@@ -1062,7 +1496,25 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
         let (cx, cy) = (size("cutout_x", 600.0)?, size("cutout_y", 300.0)?);
         let opening = [cx - l / 2.0, cy - w / 2.0, cx + l / 2.0, cy + w / 2.0];
         let mut outer = opening;
+        // a torsion box's top skin only (#380), in each box it falls on
+        let skin = boxed.as_ref().map_or(thickness, |b| b.t);
         let cut = |key: &str, r: [f64; 4], z: f64, height: f64| {
+            if boxed.is_some() {
+                for &(body, on) in holed.iter().filter(|h| overlaps(r, h.1)) {
+                    into_box(body);
+                    let lo = in_box(on, [r[0], r[1]]);
+                    kit.push((
+                        "solid.box",
+                        json!({
+                            "length": mm(r[2] - r[0]), "width": mm(r[3] - r[1]), "height": mm(height),
+                            "corner": [mm(lo[0]), mm(lo[1]), mm(z - top)], "operation": "cut",
+                            "targets": [format!("{body} box Top")], "name": format!("{name} {key}"),
+                        }),
+                    ));
+                    back_out();
+                }
+                return;
+            }
             let (at, size) = first.world_box(r);
             kit.push((
                 "solid.box",
@@ -1076,7 +1528,7 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
         if cutout == "rebated" {
             let (rw, rd) = (size("rebate_width", 10.0)?, size("rebate_depth", 10.0)?);
             check(
-                rw > 0.0 && rd > 0.0 && rd < thickness,
+                rw > 0.0 && rd > 0.0 && rd < skin,
                 "the rebate must be wider than 0 and less deep than the worktop is thick",
             )?;
             outer = [
@@ -1091,9 +1543,8 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
             first.fits(outer),
             &format!("the cut-out does not fit on `{target}`"),
         )?;
-        cut("cut-out", opening, top, thickness);
+        cut("cut-out", opening, top + thickness - skin, skin);
     }
-    let mut parts = names.clone();
     // A side wing (#172): the first piece carried on past its left or right end, as deep and
     // as thick, for long stock beside a tool, on two legs at its free end down to the floor
     // the cabinets stand on.
@@ -1279,7 +1730,25 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
             kit.push(("solid.box", args));
             body
         };
-        piece("tool opening", opening, top, thickness, "cut");
+        match &boxed {
+            // through a torsion box, lined with boards (#380)
+            Some(b) => {
+                let (body, on) = (holed.iter())
+                    .find(|h| contains(h.1, opening))
+                    .ok_or("the tool's opening must lie on one piece")?;
+                let layout = (layouts.iter())
+                    .find(|l| l.0 == **body)
+                    .map(|l| l.1)
+                    .ok_or("the tool's opening must lie on a piece with a torsion box")?;
+                into_box(body);
+                let linings = b.tool(&format!("{body} box"), *on, opening, layout, &kit)?;
+                back_out();
+                parts.extend(linings);
+            }
+            None => {
+                piece("tool opening", opening, top, thickness, "cut");
+            }
+        }
         // the battens against the cabinet's sides, whichever way they stand on the piece
         let (l, r) = match below.across {
             false => (
@@ -1340,7 +1809,15 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
             "cut": {"targets": cut, "min": space[0], "max": space[1]},
         });
     }
-    let (commands, _) = kit.finish(vec![], [0.0; 3]);
+    let (commands, _) = kit.finish(moves, [0.0; 3]);
+    if let Some(b) = &boxed {
+        // the run's own commands come on top (`LIMIT`)
+        let other = commands.len() - box_cost;
+        if commands.len() > LIMIT {
+            let budget = LIMIT.saturating_sub(other);
+            return Err(b.too_many(&pieces, &names, &rows, budget));
+        }
+    }
     let mut summary = json!({
         "name": name,
         "bodies": parts,
@@ -1355,6 +1832,15 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
     });
     if !tool.is_null() {
         summary["tool"] = tool;
+    }
+    if boxed.is_some() {
+        summary["construction"] = json!("torsion");
+        summary["ribs"] = (layouts.iter())
+            .map(|(body, l)| json!({"box": body, "along": l[0], "across": l[1]}))
+            .collect();
+    }
+    if !message.is_empty() {
+        summary["message"] = json!(message.join("; "));
     }
     // An island bridges a lower cabinet and gaps: said, not refused.
     if !lower.is_empty() {

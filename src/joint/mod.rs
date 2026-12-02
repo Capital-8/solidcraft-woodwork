@@ -124,13 +124,17 @@ pub struct Joinery<'a> {
     rows: RefCell<Vec<Row>>,
     /// The fastener models of the joint being cut (`fastener`), for its row's body pattern.
     models: RefCell<Vec<String>>,
-    /// The joint being cut is the lowest of a stack (`stack`): every end board, and the rise.
-    stacked: RefCell<Option<(Vec<String>, String)>>,
+    /// The joint being cut is the first of a stack (`stack`): every end board, the rise and the
+    /// way it rises.
+    stacked: RefCell<Option<Stack>>,
     /// Fastener models: with Hardware models on and Fastener models `on` (off by default).
     fasteners: bool,
     slot: usize,         // in SLOTS
     pocket_inside: bool, // the pockets in the end board's inside face
 }
+
+/// A stack being cut (`Joinery::stack`): every end board, the rise and the way it rises.
+type Stack = (Vec<String>, String, [i32; 3]);
 
 /// One pattern for every joint's first cuts that run the same way with the same count: each
 /// feature costs time, the more the bigger the design.
@@ -142,8 +146,8 @@ struct Row {
     features: Vec<String>,
     /// The fastener models, copied along by a pattern of bodies (copies `<name> (2)`, ...).
     models: Vec<String>,
-    /// A stack's (`Joinery::stack`): how many up, and the rise.
-    up: Option<(usize, String)>,
+    /// A stack's (`Joinery::stack`): how many, the rise and the way it rises.
+    up: Option<(usize, String, [i32; 3])>,
 }
 
 /// Which of a cabinet's methods a joint takes: the carcass's, the inside's, or the bottom's
@@ -344,14 +348,24 @@ impl<'a> Joinery<'a> {
     /// costs more the more holes it has, so a cut per shelf grew with the square of the shelves.
     /// Finger joints and dados are cut one joint at a time.
     pub fn stack(&self, scope: usize, joints: &[Joint], rise: &str) {
+        self.stack_by(scope, joints, rise, [0, 0, 1], &["finger", "dado", "none"]);
+    }
+
+    /// `stack` for joints each `rise` further along `dir` (cross dividers, #380), dados and
+    /// single fasteners too: one cut and one pattern for a row of ribs.
+    pub fn stack_along(&self, scope: usize, joints: &[Joint], rise: &str, dir: [i32; 3]) {
+        self.stack_by(scope, joints, rise, dir, &["finger", "none"]);
+    }
+
+    fn stack_by(&self, scope: usize, joints: &[Joint], rise: &str, dir: [i32; 3], apart: &[&str]) {
         let method = self.method(scope);
         let Some(first) = joints.first() else { return };
-        if joints.len() == 1 || matches!(method, "finger" | "dado" | "none") {
+        if joints.len() == 1 || apart.contains(&method) {
             joints.iter().for_each(|j| self.joint(scope, j));
             return;
         }
         let ends = joints.iter().map(|j| self.board(&j.end)).collect();
-        *self.stacked.borrow_mut() = Some((ends, rise.to_string()));
+        *self.stacked.borrow_mut() = Some((ends, rise.to_string(), dir));
         self.joint(scope, first);
         *self.stacked.borrow_mut() = None;
     }
@@ -363,11 +377,14 @@ impl<'a> Joinery<'a> {
         let count = format!("max(2, ceil(({} - 2*{edge}) / {spacing}) + 1)", j.run);
         let pitch = format!("({} - 2*{edge}) / ({count} - 1)", j.run);
         let start = match (j.single, j.between) {
+            // right of a board with a single fastener on its left (a cross divider's): a quarter
+            // along, so the two holes in it do not meet
+            (true, true) => shift(&j.at, j.along, &format!("{} / 4", j.run)),
             (true, _) => shift(&j.at, j.along, &format!("{} / 2", j.run)),
             (_, true) => shift(&j.at, j.along, &format!("{edge} + {pitch} / 2")),
             _ => shift(&j.at, j.along, edge),
         };
-        let count = match j.between {
+        let count = match j.between && !j.single {
             true => format!("({count} - 1)"),
             false => count,
         };
@@ -376,7 +393,7 @@ impl<'a> Joinery<'a> {
         let stacked = self.stacked.borrow().clone();
         // every end board of a stack, which the copies up it reach
         let ends = match &stacked {
-            Some((ends, _)) => ends.clone(),
+            Some((ends, ..)) => ends.clone(),
             None => vec![end.clone()],
         };
         let t = &self.t;
@@ -593,33 +610,51 @@ impl<'a> Joinery<'a> {
                     }
                 }
                 let corner = self.kit.at(&corner[0], &corner[1], &corner[2]);
+                let feature = format!("{name} dado");
                 self.cuts.borrow_mut().push((
                     "solid.box",
                     json!({
                         "length": size[0], "width": size[1], "height": size[2],
                         "corner": corner, "operation": "cut", "targets": [face],
-                        "name": format!("{name} dado"),
+                        "name": feature,
                     }),
                 ));
+                // a stack's grooves: one pattern of the first (`stack_along`)
+                if let Some((ends, rise, dir)) = stacked {
+                    self.rows.borrow_mut().push(Row {
+                        name: format!("{feature} row"),
+                        along: dir,
+                        count: ends.len().to_string(),
+                        pitch: rise,
+                        features: vec![feature],
+                        models: vec![],
+                        up: None,
+                    });
+                }
                 return;
             }
             _ => return,
         };
         let models = self.models.take();
-        if j.single {
-            self.counts.borrow_mut().push((item, "1".into()));
-            return;
-        }
-        let up = stacked.map(|(ends, rise)| (ends.len(), rise));
+        let up = stacked.map(|(ends, rise, dir)| (ends.len(), rise, dir));
+        // A single fastener: one, or a stack's one each, a row along the stack (`stack_along`).
+        let (count, pitch, along, up) = match (j.single, up) {
+            (true, None) => {
+                self.counts.borrow_mut().push((item, "1".into()));
+                return;
+            }
+            (true, Some((n, rise, dir))) => (n.to_string(), rise, dir, None),
+            (false, up) => (count, pitch, j.along, up),
+        };
         let total = match &up {
-            Some((n, _)) => format!("{count} * {n}"),
+            Some((n, ..)) => format!("{count} * {n}"),
             None => count.clone(),
         };
         self.counts.borrow_mut().push((item, total));
         let mut rows = self.rows.borrow_mut();
         match rows
             .iter_mut()
-            .find(|r| r.along == j.along && r.count == count && r.up == up)
+            .find(|r| r.along == along && r.count == count && r.pitch == pitch && r.up == up)
         {
             Some(row) => {
                 row.features.extend(features);
@@ -627,7 +662,7 @@ impl<'a> Joinery<'a> {
             }
             None => rows.push(Row {
                 name: format!("{name} {method} row"),
-                along: j.along,
+                along,
                 count,
                 pitch,
                 features,
@@ -700,7 +735,7 @@ impl<'a> Joinery<'a> {
             let expression = match rows.is_empty() {
                 true if kit.has(item) => "0".to_string(),
                 true => continue,
-                false => rows.join(" + "),
+                false => summed(&rows),
             };
             match kit.has(item) {
                 true => kit.push((
@@ -720,8 +755,8 @@ impl<'a> Joinery<'a> {
         for row in self.rows.take() {
             let mut pattern =
                 json!({"dir1": row.along, "count1": row.count, "spacing1": row.pitch});
-            if let Some((n, rise)) = &row.up {
-                pattern["dir2"] = json!([0, 0, 1]);
+            if let Some((n, rise, dir)) = &row.up {
+                pattern["dir2"] = json!(dir);
                 pattern["count2"] = json!(n);
                 pattern["spacing2"] = json!(rise);
             }
@@ -737,6 +772,30 @@ impl<'a> Joinery<'a> {
         }
         cuts
     }
+}
+
+/// The rows' counts added up, for a count's parameter. Past the 4096 characters the app takes
+/// in an expression (a torsion box's many ribs, #380), alike rows are counted once each:
+/// `24*(...) + 26*5`.
+fn summed(rows: &[&str]) -> String {
+    let all = rows.join(" + ");
+    if all.len() <= 4096 {
+        return all;
+    }
+    let mut alike: Vec<(&str, usize)> = Vec::new();
+    for row in rows {
+        match alike.iter_mut().find(|(r, _)| r == row) {
+            Some((_, n)) => *n += 1,
+            None => alike.push((row, 1)),
+        }
+    }
+    let terms: Vec<String> = (alike.iter())
+        .map(|(row, n)| match n {
+            1 => row.to_string(),
+            _ => format!("{n}*({row})"),
+        })
+        .collect();
+    terms.join(" + ")
 }
 
 /// One finger's box at a joint (`finger` in `Joinery::joint_by`): where the two boards overlap

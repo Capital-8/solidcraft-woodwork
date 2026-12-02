@@ -115,7 +115,22 @@ fn component(
     summary["occurrence"] = made["occurrence"].clone();
     // A model's copy is moved into place (`hardware::copy`); one that cuts does so at the end.
     let mut cuts = Vec::new();
+    // the components made inside it, by name: a move names one by `_component` (a worktop's
+    // torsion box, #380), as its occurrence is known only once it is made
+    let mut inner = serde_json::Map::new();
     for (command, mut args) in commands {
+        if command == "component.create" {
+            let name = args["name"].clone();
+            let reply = run(command, args)?;
+            if let Some(name) = name.as_str() {
+                inner.insert(name.to_string(), reply["occurrence"].clone());
+            }
+            continue;
+        }
+        if let Some(name) = args.get("_component").and_then(Value::as_str) {
+            args["occurrence"] = inner.get(name).cloned().unwrap_or_default();
+            args.as_object_mut().map(|all| all.remove("_component"));
+        }
         if command != "occurrence.copy" {
             run(command, args)?;
             continue;
@@ -1991,11 +2006,7 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 false => select::picked(params, &design),
             };
             for body in picks {
-                if let Some(cabinet) = select::owner(&names, &body) {
-                    cabinets.push(cabinet.to_string());
-                    (any_cabinet, usable) = (true, true);
-                    continue;
-                }
+                // a worktop's piece first: a torsion box's boards read as a cabinet's (#380)
                 let mut found = false;
                 for c in worktop::owners(&body, &components) {
                     if let Some((theirs, values)) = remembered_as(c, "worktop")? {
@@ -2005,6 +2016,15 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                         found = true;
                         break;
                     }
+                }
+                if found {
+                    usable = true;
+                    continue;
+                }
+                if let Some(cabinet) = select::owner(&names, &body) {
+                    cabinets.push(cabinet.to_string());
+                    (any_cabinet, usable) = (true, true);
+                    continue;
                 }
                 // A board of a base (#239): the cabinets on that base.
                 for c in components.iter().filter(|_| !found) {
@@ -2091,6 +2111,14 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 .map_or([2440.0, 1220.0], |(_, size)| *size);
             let trim = cut["trim"].as_f64().unwrap_or(10.0);
             params["_sheet"] = json!(sheet.map(|v| v - 2.0 * trim));
+            // A torsion box is a cabinet a piece (#380): Woodwork settings as a new cabinet's,
+            // in mm, and the design's parameters, which a box made again keeps.
+            if params["construction"] == "torsion" {
+                let mut cabinet = json!({"units": "mm"});
+                settings::design("cabinet", &mut cabinet, stored);
+                params["_cabinet"] = cabinet;
+                params["_params"] = design["params"].clone();
+            }
             // Only the cabinets under it are measured. A cabinet deleted since a worktop
             // remembered it is left out.
             let measure = measured(names, &cabinets, run)?;

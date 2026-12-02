@@ -62,7 +62,82 @@ struct Cabinet<'a> {
     edraw: String,
     edh: Option<String>,
     erail: Option<String>,
+    /// What a worktop's torsion box (#380) adds, off on every other cabinet (`Inside`).
+    inside: Inside,
 }
+
+/// Internal options a worktop's torsion box (#380) passes, not dialog fields; off by default,
+/// so a cabinet without them is built as before.
+#[derive(Default)]
+struct Inside {
+    /// A fixed front board, a panel thick between the sides, bottom and top, joined as the
+    /// carcass (`_front`).
+    front: bool,
+    /// Rounded slots through the front board and the frame back, one per compartment
+    /// (`_openings`: front, or both).
+    slots: [bool; 2],
+    /// The dividers' centres from the left, the first and the pitch, as parameters
+    /// (`_divider_pitch`, mm), instead of evenly spaced.
+    pitch: Option<[String; 2]>,
+    /// Cross dividers, left to right in each compartment: the first one's centre from the
+    /// front and the pitch, as parameters, and how many (`_cross`, mm).
+    cross: Option<([String; 2], u32)>,
+    /// The top and bottom over the sides (a torsion box's skins), the sides between them
+    /// (`_skins`).
+    skins: bool,
+    /// The clear height leaves no room for a row of fasteners (`joint_edge` at each end): the
+    /// frame boards and cross dividers take one in the middle (`Joint::single`).
+    short: bool,
+    /// `pitch` in mm, for which compartments are alike and wide enough for a slot.
+    pitch_mm: Option<[f64; 2]>,
+}
+
+impl Inside {
+    fn read(kit: &Kit, p: &Value, input: &Input) -> Result<Inside, String> {
+        let pair = |key: &str| -> Option<[f64; 2]> {
+            let v = p.get(key)?.as_array()?;
+            Some([v.first()?.as_f64()?, v.get(1)?.as_f64()?])
+        };
+        let front = p["_front"] == true;
+        let both = p["_openings"] == "both";
+        let pitch_mm = pair("_divider_pitch");
+        let cross = pair("_cross").zip(p["_cross"].get(2).and_then(Value::as_u64));
+        check(
+            (pitch_mm.is_none() && cross.is_none())
+                || (input.doors == 0.0 && input.drawers == 0.0 && input.shelves == 0.0),
+            "dividers at a pitch and cross dividers take no doors, drawers or shelves",
+        )?;
+        let edge = kit.size(p, "joint_edge", 50.0)?;
+        Ok(Inside {
+            front,
+            slots: [
+                front && (both || p["_openings"] == "front"),
+                both && input.back == "frame",
+            ],
+            pitch: pitch_mm.map(|[a, b]| {
+                [
+                    kit.parameter("divider_start", a, "first divider's centre from the left"),
+                    kit.parameter("divider_pitch", b, "between the dividers' centres"),
+                ]
+            }),
+            cross: cross.map(|([a, b], n)| {
+                let start = kit.parameter(
+                    "cross_start",
+                    a,
+                    "first cross divider's centre from the front",
+                );
+                let pitch = kit.parameter("cross_pitch", b, "between the cross dividers' centres");
+                ([start, pitch], n as u32)
+            }),
+            skins: p["_skins"] == true,
+            short: input.clear_h <= 2.0 * edge + 10.0,
+            pitch_mm,
+        })
+    }
+}
+
+const SLOT_SIDE: f64 = 30.0; // a slot's end from the compartment's side, mm
+const SLOT_EDGE: f64 = 20.0; // a slot's edge from the bottom and the top, mm
 
 /// Sizing by the drawers' inside (`sizing: drawer`): the width and depth that give the boxes
 /// `drawer_width` x `drawer_depth` inside, written into `p` as its outside size. `sizing`
@@ -184,8 +259,11 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
     )?;
     let ebt = match back {
         "none" => mm(0.0),
+        // a board of the carcass, a panel thick (#380)
+        "frame" => et.clone(),
         _ => parameter("back_thickness", input.bt, "back panel thickness"),
     };
+    let inside = Inside::read(&kit, p, &input)?;
     // A plinth taken away sets its parameter to 0: Edit and Apply settings read the sizes from
     // the parameters (`edit::merge`), so a stale height would bring the plinth back.
     let epl = match input.plinth > 0.0 {
@@ -203,7 +281,7 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
     let (eside_d, eshelf_d) = match (back, &emount) {
         ("overlay", _) => (format!("({ed} - {ebt})"), format!("({ed} - {ebt})")),
         // a back in a rabbet (#288) is flush with the sides' rear edges: they run the full depth
-        ("rabbet", _) => (ed.clone(), format!("({ed} - {ebt})")),
+        ("rabbet" | "frame", _) => (ed.clone(), format!("({ed} - {ebt})")),
         ("groove", _) => (ed.clone(), format!("({ed} - {inset} - {ebt})")),
         (_, Some([tm, _])) => (ed.clone(), format!("({ed} - {tm})")),
         _ => (ed.clone(), ed.clone()),
@@ -226,7 +304,9 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
         true => (et.clone(), mm(0.0), et.clone()),
         false => (mm(0.0), format!("-{er} - {et}"), format!("-{er}")),
     };
-    let eshelf_d = match input.inset {
+    // behind inset fronts or a front board, a panel back
+    let ein = if inside.front { et.clone() } else { ein };
+    let eshelf_d = match input.inset || inside.front {
         true => format!("({eshelf_d} - {et})"),
         false => eshelf_d,
     };
@@ -301,6 +381,7 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
         edraw,
         edh,
         erail,
+        inside,
     };
     let pins = cabinet.carcass(); // holes, run after the panels exist
     doors::build(&cabinet);
@@ -383,6 +464,11 @@ impl Cabinet<'_> {
             "legs" | "casters" => (epl.clone(), format!("{eh} - {epl}")),
             _ => (zero.clone(), eh.clone()),
         };
+        // Under skins (#380) the sides stand between the bottom and the top, in a dado into them.
+        let (side_z, side_h) = match self.inside.skins {
+            true => self.between(&bottom_top),
+            false => (side_z, side_h),
+        };
         let right_x = format!("{ew} - {et}");
         for (side, x) in [("Side L", &zero), ("Side R", &right_x)] {
             panel(side, [x, &zero, &side_z], [et, eside_d, &side_h], false);
@@ -392,11 +478,16 @@ impl Cabinet<'_> {
             Some(g) => (format!("{et} - {g}"), format!("{eiw} + 2*{g}")),
             None => (et.clone(), eiw.clone()),
         };
-        let (et_, eiw) = (&end_x, &end_w);
         let (bottom_x, bottom_w) = match self.joinery.extension(BOTTOM) {
             Some(g) => (format!("{et} - {g}"), format!("{} + 2*{g}", self.eiw)),
             None => (et.clone(), self.eiw.clone()),
         };
+        // skins: the whole width, over the sides
+        let (end_x, end_w, bottom_x, bottom_w) = match self.inside.skins {
+            true => (zero.clone(), ew.clone(), zero.clone(), ew.clone()),
+            false => (end_x.clone(), end_w.clone(), bottom_x, bottom_w),
+        };
+        let (et_, eiw) = (&end_x, &end_w);
         panel(
             "Bottom",
             [&bottom_x, &zero, epl],
@@ -426,6 +517,9 @@ impl Cabinet<'_> {
         }
         let eiw = &self.eiw;
         self.carcass_joints();
+        if self.inside.front {
+            self.frame_board("Front", &zero, -1);
+        }
         // The mount board across the back under the top, its rear face flush with the sides'.
         // Box edges: front bottom 9, back top 3.
         if let Some([tm, mh]) = emount {
@@ -487,6 +581,7 @@ impl Cabinet<'_> {
                 self.joinery.joint(INNER, &joint);
             }
         }
+        self.cross();
         // The same shelves in every compartment.
         for cell in 0..=n {
             // the fixed shelves' joints at their left end and their right, each joined as a stack
@@ -665,6 +760,7 @@ impl Cabinet<'_> {
                 );
                 panel("Back", corner, [&wide, ebt, &up], false);
             }
+            "frame" => self.frame_board("Back", &format!("{ed} - {et}"), 1),
             _ => {}
         }
         match (input.pins, input.pilasters) {
@@ -699,6 +795,33 @@ impl Cabinet<'_> {
             false => ends.push(("Top", top, zero)),
         }
         let right = format!("{ew} - {et}");
+        if self.inside.skins {
+            // the sides' ends into the bottom's top face and the top's underside
+            let bottom_top = format!("{epl} + {et}");
+            let top_z = format!("{eh} - {et}");
+            let right_mid = format!("{ew} - {et}/2");
+            let left_mid = format!("{et}/2");
+            for (side, x, out) in [("Side L", &left_mid, -1), ("Side R", &right_mid, 1)] {
+                for (face, z, up, scope) in [
+                    ("Bottom", &bottom_top, 1, BOTTOM),
+                    ("Top", &top_z, -1, CARCASS),
+                ] {
+                    let joint = Joint {
+                        face: face.into(),
+                        end: side.into(),
+                        at: [x.clone(), mm(0.0), z.clone()],
+                        into: [0, 0, up],
+                        out: [out, 0, 0],
+                        along: [0, 1, 0],
+                        run: eside_d.clone(),
+                        single: false,
+                        between: false,
+                    };
+                    self.joinery.joint(scope, &joint);
+                }
+            }
+            return;
+        }
         for (side, x, into) in [("Side L", et, 1), ("Side R", &right, -1)] {
             for (end, z, y) in &ends {
                 let single = end.starts_with("Rail");
@@ -896,9 +1019,261 @@ impl Cabinet<'_> {
         let Cabinet {
             input, et, ecell, ..
         } = self;
+        if let Some([start, pitch]) = &self.inside.pitch {
+            return match cell {
+                0 => et.clone(),
+                _ => format!("{start} + {pitch}*{} + {et}/2", cell - 1),
+            };
+        }
         match input.double {
             false => format!("{et} + ({ecell} + {et}) * {cell}"),
             true => format!("{et} + ({ecell} + 2*{et}) * {cell}"),
+        }
+    }
+
+    /// The width of compartment `cell`: all alike, or with dividers at a pitch the first and
+    /// the last as they come.
+    fn cell_w(&self, cell: u32) -> String {
+        let Cabinet {
+            input,
+            ew,
+            et,
+            ecell,
+            ..
+        } = self;
+        let Some([start, pitch]) = &self.inside.pitch else {
+            return ecell.clone();
+        };
+        let right = match cell == input.dividers as u32 {
+            true => format!("{ew} - {et}"),
+            false => format!("{start} + {pitch}*{cell} - {et}/2"),
+        };
+        format!("({right} - ({}))", self.cell_x(cell))
+    }
+
+    /// Each compartment's width inside, in mm.
+    fn cell_mm(&self) -> Vec<f64> {
+        let Input { w, t, cell_w, .. } = self.input;
+        let n = self.input.dividers as usize;
+        match self.inside.pitch_mm {
+            None => vec![cell_w; n + 1],
+            Some([start, pitch]) => (0..=n)
+                .map(|k| {
+                    let left = if k == 0 {
+                        t
+                    } else {
+                        start + pitch * (k - 1) as f64 + t / 2.0
+                    };
+                    let right = if k == n {
+                        w - t
+                    } else {
+                        start + pitch * k as f64 - t / 2.0
+                    };
+                    right - left
+                })
+                .collect(),
+        }
+    }
+
+    /// Where a board between the bottom and the top starts, and how tall it is: into each in
+    /// a dado (or through it, finger joints) by the bottom's and the carcass's method.
+    fn between(&self, bottom_top: &str) -> (String, String) {
+        let ech = &self.ech;
+        match (
+            self.joinery.extension(BOTTOM),
+            self.joinery.extension(CARCASS),
+        ) {
+            (None, None) => (bottom_top.to_string(), ech.clone()),
+            (low, high) => {
+                let low = low.unwrap_or("0 mm");
+                let high = high.unwrap_or("0 mm");
+                (
+                    format!("{bottom_top} - {low}"),
+                    format!("{ech} + {low} + {high}"),
+                )
+            }
+        }
+    }
+
+    /// A board of the frame (#380): the front board or a frame back, a panel thick at `y`
+    /// between the sides, the bottom and the top, joined to each by the carcass's method;
+    /// `out`: the way its outside faces along Y. With `slots`, its slots.
+    fn frame_board(&self, part: &str, y: &str, out: i32) {
+        let Cabinet {
+            kit,
+            ew,
+            eh,
+            et,
+            epl,
+            eiw,
+            ech,
+            ..
+        } = self;
+        let bottom_top = format!("{epl} + {et}");
+        let (x0, wide) = match self.joinery.extension(CARCASS) {
+            Some(g) => (format!("{et} - {g}"), format!("{eiw} + 2*{g}")),
+            None => (et.clone(), eiw.clone()),
+        };
+        let (z0, tall) = self.between(&bottom_top);
+        kit.panel(part, [&x0, y, &z0], [&wide, et, &tall], None);
+        let mid = format!("{y} + {et}/2");
+        let right = format!("{ew} - {et}");
+        for (side, x, into) in [("Side L", et, 1), ("Side R", &right, -1)] {
+            let joint = Joint {
+                face: side.into(),
+                end: part.into(),
+                at: [x.clone(), mid.clone(), bottom_top.clone()],
+                into: [into, 0, 0],
+                out: [0, out, 0],
+                along: [0, 0, 1],
+                run: ech.clone(),
+                single: self.inside.short,
+                between: false,
+            };
+            self.joinery.joint(CARCASS, &joint);
+        }
+        let top_z = format!("{eh} - {et}");
+        for (face, z, up, scope) in [
+            ("Bottom", &bottom_top, 1, BOTTOM),
+            ("Top", &top_z, -1, CARCASS),
+        ] {
+            let joint = Joint {
+                face: face.into(),
+                end: part.into(),
+                at: [et.clone(), mid.clone(), z.clone()],
+                into: [0, 0, up],
+                out: [0, out, 0],
+                along: [1, 0, 0],
+                run: eiw.clone(),
+                single: false,
+                between: false,
+            };
+            self.joinery.joint(scope, &joint);
+        }
+        if self.inside.slots[usize::from(out > 0)] {
+            self.slots(part, y);
+        }
+    }
+
+    /// Rounded slots through a frame board at `y` (#380), one per compartment at least 120 mm
+    /// wide inside: the compartment less `SLOT_SIDE` each side, the clear height less
+    /// `SLOT_EDGE` at the bottom and the top, with fully round ends. A box and a cylinder at
+    /// each end, and a pattern of the three over the next compartments as wide.
+    fn slots(&self, part: &str, y: &str) {
+        let Cabinet {
+            kit,
+            input,
+            et,
+            epl,
+            ech,
+            ..
+        } = self;
+        let high = input.clear_h - 2.0 * SLOT_EDGE;
+        let widths = self.cell_mm();
+        let fits = |w: f64| w >= 120.0 && w - 2.0 * SLOT_SIDE >= high;
+        let h = format!("({ech} - {})", mm(2.0 * SLOT_EDGE));
+        let z = format!("{epl} + {et} + {}", mm(SLOT_EDGE));
+        let target = [format!("{} {part}", kit.name)];
+        let mut k = 0;
+        while k < widths.len() {
+            // the compartments from `k` as wide as it
+            let same = (widths[k..].iter())
+                .take_while(|w| (**w - widths[k]).abs() < 1e-6)
+                .count();
+            if !fits(widths[k]) {
+                k += same;
+                continue;
+            }
+            let cell = k as u32;
+            let (x, w) = (self.cell_x(cell), self.cell_w(cell));
+            let x0 = format!("{x} + {} + {h}/2", mm(SLOT_SIDE));
+            let long = format!("{w} - {} - {h}", mm(2.0 * SLOT_SIDE));
+            let slot = format!("{part} slot {}", k + 1);
+            kit.panel(&slot, [&x0, y, &z], [&long, et, &h], Some(&target));
+            let mut features = vec![format!("{} {slot}", kit.name)];
+            let centre = format!("{z} + {h}/2");
+            for (end, at) in [("L", x0.clone()), ("R", format!("{x0} + {long}"))] {
+                let name = format!("{} {slot} end {end}", kit.name);
+                kit.push((
+                    "solid.cylinder",
+                    json!({
+                        "base": kit.at(&at, y, &centre), "axis": [0, 1, 0], "diameter": h,
+                        "height": et, "operation": "cut", "targets": target, "name": name,
+                    }),
+                ));
+                features.push(name);
+            }
+            if same > 1 {
+                let spacing = format!("{} - ({x})", self.cell_x(cell + 1));
+                kit.push((
+                    "solid.pattern.rectangular",
+                    json!({
+                        "features": features, "name": format!("{} {part} slots {}", kit.name, k + 1),
+                        "dir1": [1, 0, 0], "count1": same, "spacing1": spacing,
+                    }),
+                ));
+            }
+            k += same;
+        }
+    }
+
+    /// Cross dividers (#380): in each compartment boards from side to side, a panel thick,
+    /// between the bottom and the top, their centres `pitch` apart from `start` (from the
+    /// front); each end joined to the side or divider by the inside's method, as fixed shelves,
+    /// one cut and a pattern for a compartment's every board at that end.
+    fn cross(&self) {
+        let Some(([start, pitch], count)) = &self.inside.cross else {
+            return;
+        };
+        let Cabinet {
+            kit,
+            input,
+            et,
+            epl,
+            ech,
+            ..
+        } = self;
+        let n = input.dividers as u32;
+        let bottom_top = format!("{epl} + {et}");
+        let face = |k: u32| match k {
+            0 => "Side L".to_string(),
+            k if k > n => "Side R".to_string(),
+            k => format!("Divider {k}"),
+        };
+        for cell in 0..=n {
+            let (x, w) = (self.cell_x(cell), self.cell_w(cell));
+            let (x0, wide) = match self.joinery.extension(INNER) {
+                Some(g) => (format!("{x} - {g}"), format!("{w} + 2*{g}")),
+                None => (x.clone(), w.clone()),
+            };
+            let right = format!("{x} + {w}");
+            let mut ends: [Vec<Joint>; 2] = Default::default();
+            for j in 0..*count {
+                let part = format!("Cross divider {}.{}", cell + 1, j + 1);
+                let mid = format!("{start} + {pitch}*{j}");
+                let y = format!("{mid} - {et}/2");
+                kit.panel(&part, [&x0, &y, &bottom_top], [&wide, et, ech], None);
+                for (k, (face, plane, into)) in [(face(cell), &x, 1), (face(cell + 1), &right, -1)]
+                    .into_iter()
+                    .enumerate()
+                {
+                    ends[k].push(Joint {
+                        face,
+                        end: part.clone(),
+                        at: [plane.clone(), mid.clone(), bottom_top.clone()],
+                        into: [into, 0, 0],
+                        out: [0, -1, 0],
+                        along: [0, 0, 1],
+                        run: ech.clone(),
+                        single: self.inside.short,
+                        // right of a divider: clear of the holes from the board on its left
+                        between: into == 1 && cell > 0,
+                    });
+                }
+            }
+            for stack in &ends {
+                self.joinery.stack_along(INNER, stack, pitch, [0, 1, 0]);
+            }
         }
     }
 
