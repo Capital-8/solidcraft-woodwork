@@ -1648,15 +1648,25 @@ fn the_worktop_hook_starts_at_the_picked_worktops_values() {
 /// Bench and a base B: the bodies it gives `MDF`, and the metadata it writes.
 fn all_of_it(body: &str) -> (Vec<String>, Vec<Value>) {
     let names = [
-        "A Side L", "A Side R", "A Top", "Bench box Top", "Bench box Side L",
-        "Bench box Divider 1", "Bench Tool shelf", "B Frame front", "B Kick front", "B Caster 1",
+        "A Side L",
+        "A Side R",
+        "A Top",
+        "Bench box Top",
+        "Bench box Side L",
+        "Bench box Divider 1",
+        "Bench Tool shelf",
+        "B Frame front",
+        "B Kick front",
+        "B Caster 1",
     ];
     let mut written = Vec::new();
     let mut run = |command: &str, args: Value| match command {
         "inspect.measure" => Ok(json!({"bodies": names.map(|n| json!({"name": n}))})),
         "component.list" => Ok(json!({"components": [{"name": "A"}, {"name": "Bench"},
             {"name": "Bench box"}, {"name": "B"}]})),
-        "storage.get" => Ok(json!({"blobs": [{"name": "base/B.json"}, {"name": "worktop/Bench.json"}]})),
+        "storage.get" => {
+            Ok(json!({"blobs": [{"name": "base/B.json"}, {"name": "worktop/Bench.json"}]}))
+        }
         "component.metadata" => {
             let entry = match args["component"].as_str() {
                 Some("Bench") => "worktop",
@@ -1680,7 +1690,10 @@ fn all_of_it(body: &str) -> (Vec<String>, Vec<Value>) {
 fn material_all_of_it_takes_a_worktop_a_base_or_a_cabinet() {
     // one board of a torsion box: all of the worktop's but its tool's shelf, remembered
     let (bodies, written) = all_of_it("Bench box Divider 1");
-    assert_eq!(bodies, ["Bench box Top", "Bench box Side L", "Bench box Divider 1"]);
+    assert_eq!(
+        bodies,
+        ["Bench box Top", "Bench box Side L", "Bench box Divider 1"]
+    );
     assert_eq!(written[0]["values"][edit::KEY]["params"]["material"], "MDF");
     assert_eq!(written[1]["data"]["material"], "MDF");
     // a base board: its boards, not its casters
