@@ -20,6 +20,11 @@ publishes the package as the pre-release `nightly` (version `<version>-nightly.<
 
 ## Claim an issue first
 
+Only an issue labelled `accepted` can be claimed. CodeRabbit accepts a clear bug in what Woodwork
+already does; every other new issue gets `needs-triage`, and the maintainer decides whether
+Woodwork wants it before anyone builds it (and may take `accepted` off again). Have an idea? Open an issue
+and wait for `accepted`; a PR for an issue that isn't accepted fails the PR checks.
+
 Comment `/claim` on the issue before you start, and check that the bot assigned you (if GitHub
 refuses the assignment, its "Claimed by" reply and the `in progress` label are the claim). It refuses an
 issue someone else holds, so two people don't fix the same one. Open a draft PR with `Part of #N`

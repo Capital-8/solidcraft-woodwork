@@ -1,0 +1,33 @@
+name: Stale pull requests
+
+# A pull request with no activity for 14 days is marked stale; 7 days later, still quiet, it is
+# closed (it can be reopened). Issues are never touched: they are the list of ideas. Drafts and
+# `keep-open` pull requests are left alone.
+on:
+  schedule:
+    - cron: "30 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  pull-requests: write
+  issues: write # labels on pull requests go through the issues API
+  actions: write # to save its progress when a run stops at its operations limit
+
+jobs:
+  stale:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/stale@v11
+        with:
+          days-before-issue-stale: -1
+          days-before-issue-close: -1
+          days-before-pr-stale: 14
+          days-before-pr-close: 7
+          exempt-draft-pr: true
+          exempt-pr-labels: keep-open
+          stale-pr-label: stale
+          stale-pr-message: >
+            No activity here for 14 days, so this is marked stale. It will be closed in 7 days
+            unless it gets a push or a comment. Closed is not lost: it can be reopened any time.
+          close-pr-message: >
+            Closed after 3 weeks without activity. Reopen it whenever you pick it up again.

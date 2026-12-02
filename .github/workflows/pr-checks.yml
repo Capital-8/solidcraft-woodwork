@@ -7,6 +7,7 @@ on:
 permissions:
   contents: read
   pull-requests: read
+  issues: read # the linked issues' labels
 
 jobs:
   pr-checks:
@@ -42,6 +43,18 @@ jobs:
               fail=1
             fi
           fi
+          # An outside contributor's PR builds only what the maintainer accepted (ROADMAP.md).
+          assoc=$(jq -r .pull_request.author_association "$GITHUB_EVENT_PATH")
+          case "$assoc" in OWNER | MEMBER | COLLABORATOR) ;; *)
+            for n in $(grep -Eio '(closes|fixes|part of|refs) #[0-9]+' <<<"$body" | grep -Eo '[0-9]+' | sort -u); do
+              labels=$(gh api "repos/$GITHUB_REPOSITORY/issues/$n" --jq 'if .pull_request then "pr" else [.labels[].name] | join(",") end' 2>/dev/null) || continue
+              [ "$labels" = pr ] && continue
+              if ! grep -Eq '(^|,)accepted(,|$)' <<<"$labels"; then
+                echo "::error::#$n isn't accepted yet: the maintainer first decides whether Woodwork wants it. Once it has the 'accepted' label, push or edit this description to run the check again."
+                fail=1
+              fi
+            done ;;
+          esac
           exit $fail
 
   agent-skills:

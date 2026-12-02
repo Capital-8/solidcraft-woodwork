@@ -9,7 +9,7 @@ Woodwork targets the latest SolidCraft release (the minimum is in `README.md`'s 
 the roadmap.
 
 ## Start here
-Claim an issue before working on it: comment `/claim`, check that the bot assigned you (or, if GitHub refused the
+Work only on an issue labelled `accepted` (the maintainer decides first). Claim it before working on it: comment `/claim`, check that the bot assigned you (or, if GitHub refused the
 assignment, replied "Claimed by" and labelled it `in progress`), and
 don't work on an issue someone else holds (`.agents/skills/woodwork-contributing/SKILL.md`).
 One issue, one branch, one PR into `develop`. PRs are squash-merged into `develop`; `main` only

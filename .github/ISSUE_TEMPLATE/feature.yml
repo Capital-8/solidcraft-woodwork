@@ -1,6 +1,6 @@
 name: Feature
-description: Something Woodwork should build or do.
-labels: [enhancement]
+description: Something Woodwork should build or do. The maintainer decides first; please don't start on it before it is labelled accepted.
+labels: [enhancement, needs-triage]
 body:
   - type: textarea
     id: want

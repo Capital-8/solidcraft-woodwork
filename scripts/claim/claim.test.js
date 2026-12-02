@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { decide, referencedIssues, linkedPulls, recordedClaimant, lapsed, run } = require('./claim.js');
 
-const base = { body: '/claim', issueOpen: true, holders: [], user: 'ann', canWrite: false, number: 7 };
+const base = { body: '/claim', issueOpen: true, holders: [], user: 'ann', canWrite: false, number: 7, accepted: true };
 const NOW = Date.parse('2026-11-30T12:00:00Z');
 const H = 3600 * 1000;
 const ago = (h) => new Date(NOW - h * H).toISOString();
@@ -34,6 +34,13 @@ test('/claim on a held, covered or closed issue changes nothing', () => {
   const closed = decide({ ...base, issueOpen: false });
   assert.equal(closed.act, null);
   assert.match(closed.reply, /closed/);
+});
+
+test('/claim on an issue not accepted waits for the maintainer, who can claim it', () => {
+  const d = decide({ ...base, accepted: false });
+  assert.equal(d.act, null);
+  assert.match(d.reply, /isn't accepted yet/);
+  assert.equal(decide({ ...base, accepted: false, canWrite: true }).act, 'claim');
 });
 
 test('/unclaim by the holder or a maintainer only', () => {
@@ -69,7 +76,8 @@ test('a claim lapses 72 h after the label without a PR, 14 days after the last p
   assert.equal(lapsed({ since, lastPush: NOW - 15 * 24 * H, now: NOW }), true);
 });
 
-const issue7 = (extra = {}) => ({ number: 7, state: 'open', assignees: [], labels: [], updated_at: ago(100), ...extra });
+const ok = { name: 'accepted' };
+const issue7 = (extra = {}) => ({ number: 7, state: 'open', assignees: [], labels: [ok], updated_at: ago(100), ...extra });
 
 // A fake github-script client that records the writes.
 function fake({ issues = [], byNumber = { 7: issue7() }, timeline = [], permission = 'read', pushed = ago(1), opened = ago(30 * 24), suites = [], prComments = [], refuseAssign = false } = {}) {
@@ -237,4 +245,18 @@ test('run: the push time is the first check suite on the head, not the commit da
   // a recent-looking commit whose first check ran 15 days ago does not
   w = fake({ issues, timeline, pushed: ago(1), suites: [15 * 24, 1] });
   assert.deepEqual(await run({ github: w.github, context: sweepEvent, now: NOW }), [7]);
+});
+
+test('run: an issue not accepted is not claimed by /claim or a PR, except by a maintainer', async () => {
+  const bare = { 7: issue7({ labels: [] }) };
+  let w = fake({ byNumber: bare });
+  const d = await run({ github: w.github, context: event('/claim') });
+  assert.match(d.reply, /isn't accepted yet/);
+  assert.deepEqual(names(w.calls), ['comment']);
+  w = fake({ byNumber: bare });
+  assert.deepEqual(await run({ github: w.github, context: pullEvent('Closes #7') }), []);
+  assert.equal(w.calls[0][1].issue_number, 20);
+  assert.match(w.calls[0][1].body, /^#7 isn't accepted yet/);
+  w = fake({ byNumber: bare, permission: 'write' });
+  assert.deepEqual(await run({ github: w.github, context: pullEvent('Closes #7') }), [7]);
 });

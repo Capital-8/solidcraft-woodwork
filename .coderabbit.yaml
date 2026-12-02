@@ -1,4 +1,20 @@
 # yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# New issues: a clear bug is accepted straight away (anyone may claim it); everything else waits
+# for the maintainer (ROADMAP.md, CONTRIBUTING.md "Claim an issue first").
+issue_enrichment:
+  labeling:
+    auto_apply_labels: true
+    labeling_instructions:
+      - label: accepted
+        instructions: >-
+          Only for a clear bug: something Woodwork already does gives a wrong result, a crash or an
+          error, the issue shows how to make it happen, and the fix would not change what the
+          plugin is meant to do. Never for a new feature, a new option or field, a changed default,
+          a change to how something looks or works, a question, or anything that needs a decision.
+      - label: needs-triage
+        instructions: >-
+          Every issue that does not get `accepted`: new features, options, changed behaviour,
+          unclear or unconfirmed bugs, questions and ideas. The maintainer decides these.
 reviews:
   profile: chill
   poem: false

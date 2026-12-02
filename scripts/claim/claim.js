@@ -4,6 +4,7 @@
 'use strict';
 
 const LABEL = 'in progress';
+const ACCEPTED = 'accepted'; // the maintainer wants it built: only then can anyone else claim it
 const HOURS = 72; // a claim without a pull request
 const PR_IDLE_DAYS = 14; // a claim whose pull requests got no push
 const HOUR = 3600 * 1000;
@@ -11,8 +12,8 @@ const BOT = 'github-actions[bot]';
 
 // What a comment asks for: { act, reply }. act is 'claim', 'unclaim' or null (reply only, or nothing).
 // holders: who has the issue (its assignees, or the recorded claimant); coveredBy: an open pull
-// request of someone else that references it.
-function decide({ body, issueOpen, holders, user, canWrite, number, coveredBy }) {
+// request of someone else that references it; accepted: the issue has the `accepted` label.
+function decide({ body, issueOpen, holders, user, canWrite, number, coveredBy, accepted }) {
   const cmd = String(body || '').trim();
   if (cmd !== '/claim' && cmd !== '/unclaim') return { act: null };
   if (!issueOpen) return { act: null, reply: 'This issue is closed, so it cannot be claimed.' };
@@ -21,6 +22,7 @@ function decide({ body, issueOpen, holders, user, canWrite, number, coveredBy })
     if (others.length) return { act: null, reply: `${others.map((a) => '@' + a).join(', ')} has this one already.` };
     if (holders.includes(user)) return { act: null, reply: `@${user}, you have this one already.` };
     if (coveredBy) return { act: null, reply: `#${coveredBy} already covers this one.` };
+    if (!accepted && !canWrite) return { act: null, reply: WAIT };
     return {
       act: 'claim',
       reply: `Claimed by @${user}. Please open a draft PR with \`Part of #${number}\` or \`Closes #${number}\` within ${HOURS} h; the claim lapses otherwise. \`/unclaim\` releases it.`,
@@ -30,6 +32,8 @@ function decide({ body, issueOpen, holders, user, canWrite, number, coveredBy })
   if (!holders.includes(user) && !canWrite) return { act: null, reply: `Only the person who claimed this, or a maintainer, can release it, @${user}.` };
   return { act: 'unclaim', reply: 'Released.' };
 }
+
+const WAIT = "This one isn't accepted yet: the maintainer first decides whether Woodwork wants it, and adds the `accepted` label. Please wait for that before starting.";
 
 // Issue numbers a pull request claims: `(#N)` in its title, and `Closes`, `Fixes`, `Resolves` or
 // `Part of` `#N` in its body. At most five, so one PR can't take the whole tracker.
@@ -84,7 +88,11 @@ async function run({ github, context, now = Date.now() }) {
   const comment = (issue_number, body) => github.rest.issues.createComment({ ...r, issue_number, body });
   const timelineOf = (issue_number) => github.paginate(github.rest.issues.listEventsForTimeline, { ...r, issue_number, per_page: 100 });
   const logins = (issue) => (issue.assignees || []).map((a) => a.login);
-  const hasLabel = (issue) => (issue.labels || []).some((l) => (typeof l === 'string' ? l : l.name) === LABEL);
+  const hasLabel = (issue, name = LABEL) => (issue.labels || []).some((l) => (typeof l === 'string' ? l : l.name) === name);
+  const writes = async (username) => {
+    const { data } = await github.rest.repos.getCollaboratorPermissionLevel({ ...r, username });
+    return ['admin', 'maintain', 'write'].includes(data.role_name || data.permission);
+  };
   // Assignees, or with nobody assigned but the label on, who the bot's reply names.
   const holdersOf = (issue, timeline) =>
     logins(issue).length || !hasLabel(issue) ? logins(issue) : [recordedClaimant(timeline) || 'someone'];
@@ -113,11 +121,7 @@ async function run({ github, context, now = Date.now() }) {
     const { data: issue } = await github.rest.issues.get({ ...r, issue_number: context.payload.issue.number });
     const user = c.user.login;
     const timeline = issue.state === 'open' ? await timelineOf(issue.number) : [];
-    let canWrite = false;
-    if (cmd === '/unclaim') {
-      const { data } = await github.rest.repos.getCollaboratorPermissionLevel({ ...r, username: user });
-      canWrite = ['admin', 'maintain', 'write'].includes(data.role_name || data.permission);
-    }
+    const canWrite = await writes(user);
     const coveredBy = linkedPulls(timeline, repo, issue.number).find((p) => p.user?.login !== user)?.number;
     const d = decide({
       body: c.body,
@@ -127,6 +131,7 @@ async function run({ github, context, now = Date.now() }) {
       canWrite,
       number: issue.number,
       coveredBy,
+      accepted: hasLabel(issue, ACCEPTED),
     });
     if (d.act === 'claim') await take(issue.number, user);
     else if (d.act === 'unclaim') await release(issue);
@@ -148,6 +153,7 @@ async function run({ github, context, now = Date.now() }) {
         .filter((c) => c.user?.login === BOT).map((c) => c.body || '');
       if (!told.some((b) => b.startsWith(`#${n} `) || b.includes(` #${n} first`))) await comment(pull.number, body);
     };
+    let authorWrites = null;
     const claimed = [];
     for (const n of referencedIssues(pull.title, pull.body)) {
       if (n === pull.number) continue;
@@ -170,6 +176,10 @@ async function run({ github, context, now = Date.now() }) {
       const older = linkedPulls(timeline, repo, n).find((p) => p.number < pull.number && p.user?.login !== author);
       if (older) {
         await tell(n, `#${older.number} claimed #${n} first (the lowest-numbered open PR wins). Please close this one or offer to help there.`);
+        continue;
+      }
+      if (!hasLabel(issue, ACCEPTED) && !(authorWrites ??= await writes(author))) {
+        await tell(n, `#${n} isn't accepted yet: the maintainer first decides whether Woodwork wants it. Please wait for the \`accepted\` label before working on it.`);
         continue;
       }
       await take(n, author);
@@ -210,4 +220,4 @@ async function run({ github, context, now = Date.now() }) {
   return released;
 }
 
-module.exports = { LABEL, decide, referencedIssues, linkedPulls, recordedClaimant, lapsed, run };
+module.exports = { LABEL, ACCEPTED, decide, referencedIssues, linkedPulls, recordedClaimant, lapsed, run };

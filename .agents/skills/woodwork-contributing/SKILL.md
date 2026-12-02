@@ -12,6 +12,8 @@ Read `AGENTS.md` (hard rules) and `CONTRIBUTING.md` first.
   `gh issue list -R TomasDJo/solidcraft-woodwork --state all --search "<words>"` and
   `gh pr list -R TomasDJo/solidcraft-woodwork --state all --search "<words>"`.
   If someone has it, comment on their issue or PR instead of starting a second one.
+- **Only an `accepted` issue:** the maintainer decides first. An issue without the `accepted`
+  label can't be claimed, and a PR for it fails the PR checks: don't start on it.
 - **Claim the issue:** comment exactly `/claim` on it and check that the bot assigned you (it
   labels it `in progress`, or says who holds it). If GitHub refused the assignment, the bot's
   "Claimed by" reply with the `in progress` label is your claim. Open a PR with `Closes #N` or `Part of #N`

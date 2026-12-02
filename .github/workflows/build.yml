@@ -38,7 +38,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/${{ github.event.pull_request.number }}/files" --jq '.[] | .filename, (.previous_filename // empty)')
-          other=$(grep -Ev '^(PLAN\.md|CONTRIBUTING\.md|SECURITY\.md|solidcraft-workshop\.json|\.coderabbit\.yaml|\.github/(ISSUE_TEMPLATE/.*|pull_request_template\.md|FUNDING\.yml|dependabot\.yml|workflows/(pr-checks|claim)\.yml)|README\.md|CLAUDE\.md|AGENTS\.md|\.agents/.*|\.claude/.*)$' <<<"$files" || true)
+          other=$(grep -Ev '^(PLAN\.md|ROADMAP\.md|CONTRIBUTING\.md|SECURITY\.md|solidcraft-workshop\.json|\.coderabbit\.yaml|\.github/(ISSUE_TEMPLATE/.*|pull_request_template\.md|FUNDING\.yml|dependabot\.yml|workflows/(pr-checks|claim|stale)\.yml)|README\.md|CLAUDE\.md|AGENTS\.md|\.agents/.*|\.claude/.*)$' <<<"$files" || true)
           if [ -n "$other" ]; then echo "build=true" >> "$GITHUB_OUTPUT"; else echo "Nothing the build reads changed."; fi
 
   # A release (the pull request into main, the push to main, the tag) has the tree develop
