@@ -3233,12 +3233,12 @@ fn a_drawer_stack_refuses_what_does_not_fit() {
     p["_add"] = json!(3);
     assert_eq!(
         checked(&p).unwrap_err(),
-        "Add a drawer: 300 mm doesn't fit; 190 mm is left"
+        "Front height: 300 mm doesn't fit; 190 mm is left"
     );
     // the least front height, as Drawer front height's: 100 mm, here more for a box behind an
     // overlay front of 18 mm boards
     p["drawer_stack"][3]["front"] = json!(80);
-    assert_eq!(checked(&p).unwrap_err(), "Add a drawer: at least 102 mm");
+    assert_eq!(checked(&p).unwrap_err(), "Front height: at least 102 mm");
     // a cabinet made lower than its stack, no drawer added
     let low = stacked(three.clone(), json!({"height": 500}));
     assert!(checked(&low)

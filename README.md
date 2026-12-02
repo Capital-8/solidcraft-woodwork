@@ -40,6 +40,8 @@ Under **Plugins > Woodwork**, and as buttons on the ribbon:
     the line, and as tall or deep as other lines, if you like; an edit puts a cabinet on a line,
     changes its line or takes it off. Match selected puts the cabinets of a run on one shared height,
     depth, thickness and plinth, so changing one parameter resizes the whole run.
+- **Drawers**: a cabinet's drawers one at a time: change a drawer's height, add one above or
+  below it or on top, or remove it; a box drawer or a sled (a bottom and a front, for a tool).
 - **Woodwork settings**: what is the same for the whole design, a dialog per group: General
   (board material and thickness), Fronts, Doors, Drawers, Plinth and wall mount, Joinery, Cut
   list and worktop, and Display (General also shows the Woodwork version). On the Model tab they are under one **Woodwork

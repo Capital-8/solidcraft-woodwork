@@ -371,14 +371,14 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     if let Some(front) = added.and_then(|i| fronts.get(i)) {
         check(
             *front >= floor - 1e-6,
-            &format!("Add a drawer: at least {}", kit.length(floor)),
+            &format!("Front height: at least {}", kit.length(floor)),
         )?;
     }
     let open = open_above(room, g, &fronts);
     if let (true, Some(i)) = (open < -1e-6, added) {
         let front = fronts.get(i).copied().unwrap_or(0.0);
         return Err(format!(
-            "Add a drawer: {} doesn't fit; {} is left",
+            "Front height: {} doesn't fit; {} is left",
             kit.length(front),
             kit.length((open + front).max(0.0))
         ));

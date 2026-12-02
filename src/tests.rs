@@ -1629,3 +1629,62 @@ fn the_worktop_hook_starts_at_the_picked_worktops_values() {
     assert_eq!(worktop_hook(&gone, &["Gone 1"]), json!({}));
     assert_eq!(worktop_hook(&files, &[]), json!({}));
 }
+
+#[test]
+fn drawers_runs_an_edit_of_the_picked_drawers_cabinet() {
+    // #393: a drawer front picked, Remove: cabinet A's stack (its two Auto drawers) less drawer 1
+    let side = json!({"name": "A Side L", "bbox": {"min": [0, -280, 0], "max": [18, 280, 720]}});
+    let drawers = |action: &str, pick: &str| {
+        let pick = json!([{"type": "body", "name": pick}]);
+        let mut run = |command: &str, _: Value| {
+            Ok(match command {
+                "document.inspect" => json!({"selection": [], "params": []}),
+                "inspect.measure" => json!({"bodies": [side.clone()]}),
+                "component.metadata" => json!({"metadata": {edit::KEY: {"entry": "cabinet",
+                    "params": {"name": "A", "drawers": 2, "shelves": 0}}}}),
+                "component.list" => json!({"components": [{"id": 1, "name": "A",
+                    "occurrences": [{"id": 2, "parent": 0, "transform": [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]}]}]}),
+                "_get_blob" => json!({"shown": {}}),
+                _ => json!({}),
+            })
+        };
+        let params = json!({"selection": pick, "action": action, "front": 140, "kind": "box"});
+        execute("drawers", &params, &mut run)
+    };
+    let reply = drawers("remove", "A Drawer 1 Front").unwrap();
+    assert_eq!(reply["edited"], true, "{reply}");
+    assert_eq!(
+        reply["message"],
+        "Drawers from the bottom: 357 box; 359 mm open above."
+    );
+    // the cabinet picked: only Add on top
+    let refused = drawers("remove", "A Side L").unwrap_err();
+    assert!(
+        refused.contains("with the cabinet picked, Add on top"),
+        "{refused}"
+    );
+}
+
+#[test]
+fn the_drawers_hook_starts_at_the_picked_drawer() {
+    // #393: its height and kind from the cabinet's stack; a cabinet's board: Add on top
+    let file = json!({"units": "mm", "shown": {"drawer_stack": [
+        {"front": 240, "kind": "box"}, {"front": 160, "kind": "sled"}]}});
+    let mut run = |command: &str, _: Value| {
+        Ok(match command {
+            "inspect.measure" => {
+                json!({"bodies": [{"name": "A Side L"}, {"name": "A Drawer 2 Front"}]})
+            }
+            "_get_blob" => file.clone(),
+            _ => json!({}),
+        })
+    };
+    let pick = |b: &str| json!({"selection": [{"type": "body", "name": b}]});
+    let reply = dialog("drawers", &pick("A Drawer 2 Bottom"), &mut run).unwrap();
+    assert_eq!(
+        reply,
+        json!({"action": {"default": "change"}, "front": {"default": 160.0}, "kind": {"default": "sled"}})
+    );
+    let reply = dialog("drawers", &pick("A Side L"), &mut run).unwrap();
+    assert_eq!(reply, json!({"action": {"default": "top"}}));
+}

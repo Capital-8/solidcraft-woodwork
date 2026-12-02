@@ -14,7 +14,8 @@
     "slide_position": "keep",
     "strip_thickness": 12,
     "strip_height": 18,
-    "false_back": 120
+    "false_back": 120,
+    "sled_bottom": 18
   },
   "expect": {
     "reply": {

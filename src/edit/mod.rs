@@ -59,7 +59,7 @@ const SIZES: [&str; 36] = [
 /// them for the other kind and a run leaves them out. Shrink them as the two kinds catch up.
 /// Edit has only what is per cabinet; what is design-wide (joinery, hardware, thickness,
 /// reveal, the plinth's height and set-back) is Woodwork settings' and Apply settings'.
-const BOX_ONLY: [&str; 15] = [
+const BOX_ONLY: [&str; 11] = [
     "top",
     "sizing",
     "drawer_width",
@@ -71,14 +71,10 @@ const BOX_ONLY: [&str; 15] = [
     "drawers_at",
     "door_hinge",
     "back",
-    "add_drawer",
-    "add_kind",
-    "add_at",
-    "remove_drawer",
 ];
-/// The drawer builder's Edit fields (#393): applied to the remembered `drawer_stack` once per
-/// run (`merge`), never remembered themselves.
-pub const DRAWER_OPS: [&str; 4] = ["add_drawer", "add_kind", "add_at", "remove_drawer"];
+/// The Drawers function's change (#393), which it runs as an Edit: `{action, front, kind, pick}`,
+/// applied to the remembered `drawer_stack` (`merge`), never remembered itself.
+pub const DRAWER: &str = "_drawer";
 const CORNER_ONLY: [&str; 3] = ["corner_doors", "shape", "return"];
 /// The Edit fields both kinds of cabinet take.
 const CABINETS: [&str; 15] = [
@@ -113,7 +109,7 @@ pub const NEW_ONLY: [&str; 8] = [
     "match",
     "name",
 ];
-pub const EDIT_ONLY: [&str; 12] = [
+pub const EDIT_ONLY: [&str; 8] = [
     "handles",
     "door_handles",
     "fronts",
@@ -122,10 +118,6 @@ pub const EDIT_ONLY: [&str; 12] = [
     "back",
     "plinth_type",
     "labels",
-    "add_drawer",
-    "add_kind",
-    "add_at",
-    "remove_drawer",
 ];
 /// Edit's sizes, read from the cabinet's parameters (`<Prefix>_<key>`, in mm) by the hook.
 pub const SHOWN_SIZES: [&str; 5] = ["width", "height", "depth", "return", "drawer_height"];
@@ -192,12 +184,9 @@ pub fn shown(entry: &str, params: &Value) -> Map<String, Value> {
             shown.insert(field.into(), v.clone());
         }
     }
-    // The drawer stack (#393) and the slides, which the hook's check of a drawer added needs: a
-    // sled is refused on metal slides.
-    for key in ["drawer_stack", "slide_type"] {
-        if let Some(v) = params.get(key).filter(|v| !v.is_null()) {
-            shown.insert(key.into(), v.clone());
-        }
+    // The drawer stack (#393): the Drawers function's hook starts at a drawer's own height
+    if let Some(v) = params.get("drawer_stack").filter(|v| !v.is_null()) {
+        shown.insert("drawer_stack".into(), v.clone());
     }
     // Cabinet's Shelf pin holes is a tick box, Labels yes or no (as in Woodwork settings)
     shown.insert("shelf_pins".into(), json!(params["shelf_pins"] == true));
@@ -351,9 +340,6 @@ fn assumed(key: &str) -> Option<Value> {
         "corner_doors" | "handles" | "wall_mount" => json!("none"),
         "door_handles" => json!("none"),
         "doors" | "drawers" | "dividers" | "drawer_height" => json!(0),
-        // the drawer builder's fields open at 0 / Box every time (#393)
-        "add_drawer" | "add_at" | "remove_drawer" => json!(0),
-        "add_kind" => json!("box"),
         "shelves" => json!(1),
         "fronts" => json!("overlay"),
         "front_style" => json!("flat"),
@@ -396,7 +382,7 @@ pub fn unshown(changes: &Value) -> Value {
 pub fn taken(entry: &str, changes: &Value) -> Value {
     let mut changes = changes.clone();
     if let Some(all) = changes.as_object_mut() {
-        all.retain(|k, _| k == "selection" || takes(entry, k));
+        all.retain(|k, _| k == "selection" || k == DRAWER || takes(entry, k));
     }
     changes
 }
@@ -468,11 +454,8 @@ pub fn remember(entry: &str, params: &Value, name: &str) -> Value {
         "_stacked",
         "mode",
         "_line",
-    ]
-    .iter()
-    .chain(&DRAWER_OPS)
-    {
-        params.remove(*key);
+    ] {
+        params.remove(key);
     }
     params.insert("name".into(), json!(name));
     json!({ KEY: {"entry": entry, "version": env!("CARGO_PKG_VERSION"), "params": params} })
@@ -552,12 +535,9 @@ pub fn merge(
     let was_height = params.get("drawer_height").cloned().unwrap_or(json!(0));
     // what the cabinet is before this edit, for a drawer stack made from its drawers (#393)
     let before = Value::Object(params.clone());
-    for key in DRAWER_OPS {
-        params.remove(key);
-    }
     for (key, value) in changes.as_object().into_iter().flatten() {
-        // `selection` is the dialog's field: which cabinet, not a change to it; the drawer
-        // builder's fields change the stack, below
+        // `selection` is the dialog's field: which cabinet, not a change to it; the Drawers
+        // function's change is to the stack, below
         if value.is_null() || value == "keep" || key == "selection" {
             continue;
         }
@@ -566,7 +546,7 @@ pub fn merge(
             true => Ok(()),
             false => Err(format!("`{key}` is only for a {kind}")),
         };
-        if DRAWER_OPS.contains(&key.as_str()) {
+        if key == DRAWER {
             only(&["cabinet"], "box cabinet")?;
             continue;
         }
@@ -666,24 +646,21 @@ pub fn merge(
     Ok((entry.into(), Value::Object(params)))
 }
 
-/// The drawer builder (#393): Remove drawer, then Add a drawer (of Kind, at Add at), applied to
-/// the cabinet's `drawer_stack`, bottom up. A cabinet without one gets its drawers as it is
-/// `before` this edit, all box drawers, as its stack first. `_add` tells the build which drawer
-/// was added, for its refusals, and `_stacked` that the run says the stack; the stack replaces
-/// Drawers, which follows its count.
+/// The Drawers function (#393), applied to the cabinet's `drawer_stack`, bottom up: `action`
+/// `change` (the picked drawer's height and kind), `above` or `below` it (a new drawer next to
+/// it), `remove` (the picked one; those above move down) or `top` (a new drawer on top, with
+/// the cabinet picked too). `pick` is the picked board, `<Cabinet> Drawer <n> ...`; `front` is in
+/// the cabinet's unit. A cabinet without a stack gets the one its Drawers and Drawer front height
+/// give, as it is `before` this edit. `_add` tells the build which drawer is new or changed, for
+/// its refusals, and `_stacked` that the run says the stack; the stack replaces Drawers, which
+/// follows its count.
 fn stack(
     params: &mut Map<String, Value>,
     before: &Value,
     changes: &Value,
     scale: f64,
 ) -> Result<(), String> {
-    let number = |key: &str| changes[key].as_f64().unwrap_or(0.0);
-    let (add, at, remove) = (
-        number("add_drawer") * scale,
-        number("add_at"),
-        number("remove_drawer"),
-    );
-    if add <= 0.0 && remove <= 0.0 {
+    let Some(op) = changes.get(DRAWER).filter(|v| v.is_object()) else {
         // a Drawers changed beside a stack changes nothing: the stack's count stays
         if let Some(n) = params
             .get("drawer_stack")
@@ -693,7 +670,12 @@ fn stack(
             params.insert("drawers".into(), json!(n));
         }
         return Ok(());
-    }
+    };
+    let action = op["action"].as_str().unwrap_or("top");
+    let name = params["name"].as_str().unwrap_or_default().to_string();
+    let picked: Option<usize> = (op["pick"].as_str())
+        .and_then(|b| b.strip_prefix(&format!("{name} Drawer ")))
+        .and_then(|rest| rest.split(' ').next()?.parse().ok());
     let mut stack = match params.get("drawer_stack").and_then(Value::as_array) {
         Some(stack) => stack.clone(),
         None => (crate::cabinet::fronts(before)?.into_iter())
@@ -701,34 +683,50 @@ fn stack(
             .collect(),
     };
     let n = stack.len();
-    if remove > 0.0 {
-        kit::check(
-            remove.fract() == 0.0 && remove as usize <= n,
-            &format!("Remove drawer: the stack has {n} drawers"),
-        )?;
-        stack.remove(remove as usize - 1);
-    }
-    if add > 0.0 {
-        let n = stack.len();
-        kit::check(
-            at >= 0.0 && at.fract() == 0.0 && at as usize <= n + 1,
-            &format!(
-                "Add at: the stack has {n} drawers; 1 to {}, or 0 for on top",
-                n + 1
-            ),
-        )?;
-        kit::check(
-            n < 8,
-            "Add a drawer: the stack has 8 drawers, the most a cabinet takes",
-        )?;
-        // ponytail: Runner pitch (#383) rounds `add` up to whole pitches here, when merged
-        let kind = match changes["add_kind"].as_str().unwrap_or("box") {
-            k @ ("box" | "sled") => k,
-            _ => return Err("Kind must be box or sled".into()),
-        };
-        let i = if at == 0.0 { n } else { at as usize - 1 };
-        stack.insert(i, json!({"front": add, "kind": kind}));
-        params.insert("_add".into(), json!(i));
+    let at = match (action, picked) {
+        ("top", _) => n,
+        (_, None) => {
+            return Err(format!(
+                "{}: pick a board of a drawer (its front, a side or the bottom); with the cabinet picked, Add on top",
+                match action {
+                    "change" => "Change",
+                    "above" => "Add above",
+                    "below" => "Add below",
+                    _ => "Remove",
+                }
+            ))
+        }
+        (_, Some(k)) if k == 0 || k > n => {
+            return Err(format!("drawer {k} is not one of the cabinet's {n} drawers"))
+        }
+        (_, Some(k)) => k - 1,
+    };
+    match action {
+        "remove" => drop(stack.remove(at)),
+        "change" | "above" | "below" | "top" => {
+            let kind = match op["kind"].as_str().unwrap_or("box") {
+                k @ ("box" | "sled") => k,
+                _ => return Err("Kind must be box or sled".into()),
+            };
+            // ponytail: Runner pitch (#383) rounds `front` up to whole pitches here, when merged
+            let front = op["front"].as_f64().unwrap_or(0.0) * scale;
+            kit::check(front > 0.0, "Front height: give the drawer's front height")?;
+            let i = match action {
+                "change" => {
+                    stack.remove(at);
+                    at
+                }
+                "above" => at + 1,
+                _ => at,
+            };
+            kit::check(
+                stack.len() < 8,
+                "the cabinet has 8 drawers, the most it takes: remove one first",
+            )?;
+            stack.insert(i, json!({"front": front, "kind": kind}));
+            params.insert("_add".into(), json!(i));
+        }
+        _ => return Err("action must be change, above, below, remove or top".into()),
     }
     params.insert("drawers".into(), json!(stack.len()));
     params.insert("drawer_stack".into(), Value::Array(stack));

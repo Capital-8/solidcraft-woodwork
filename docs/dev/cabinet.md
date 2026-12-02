@@ -47,15 +47,20 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   take the old value up again, and an Edit that takes the doors away sets it to 0 unless it
   gives one (`edit::merge`). Set to 0 in Parameters the fronts have no height and the rebuild
   fails.
-- **Drawer stack** (#393, the drawer builder): Edit's `add_drawer` (a front height, in the
-  cabinet's unit, kept in mm), `add_kind` (box / sled), `add_at` (0 on top, n place n from the
-  bottom) and `remove_drawer` (n from the bottom) change the remembered `drawer_stack`, a list of
-  `{front, kind}` bottom up, in `edit::merge` (`stack`: remove, then add; the two place refusals
-  there; `drawers` follows the count; `_add`, the index added, goes to the build for its own
-  refusals and is not remembered). A cabinet without a stack gets its drawers as they are first
+- **Drawer stack** (#393): the Drawers entry (`woodwork.drawers`: a drawer's or a cabinet's
+  board, Action change / above / below / remove / top, Front height in the cabinet's unit, Kind
+  box / sled) runs as an Edit of the picked board's cabinet (`execute` turns it into `edit` with
+  `edit::DRAWER`, `{action, front, kind, pick}`, which `edit::taken` keeps) and changes the
+  remembered `drawer_stack`, a list of `{front (mm), kind}` bottom up, in `edit::merge` (`stack`:
+  the drawer number from the pick's name; a cabinet's board only adds on top; `drawers` follows
+  the count; `_add`, the drawer added or changed, goes to the build for its own refusals, and
+  `_stacked` makes `rebuild` say the stack; neither is remembered). The hook starts at the
+  picked drawer: its `{front, kind}` from Edit's file (`edit::shown` keeps `drawer_stack`), else
+  the front's measured height and Box; a cabinet's board, Add on top. A cabinet without a stack gets its drawers as they are first
   (`cabinet::fronts`, `Input::fronts`, all box). `input` reads the stack instead of Drawers and
   Drawer front height: `front_h` is the lowest front (every existing check of a front takes it),
-  each front at least the drawer front height's floor, the fronts with a reveal under each and one
+  the drawer added or changed at least the drawer front height's floor (the others kept as
+  they are, a box's room at least), the fronts with a reveal under each and one
   over the top within the room (`open_above`, the open space, which `cabinet::stack_message` says
   after an Edit), no doors beside it, a sled only on runners (`slide_type` is in Edit's file,
   `edit::shown`, for the hook's check). One path for every drawer cabinet: `drawers::stack` gives the
@@ -75,7 +80,7 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   front's back, half the front deep, as high as the bottom: `Joinery::dado`, the same cut as a
   `dado` joint (`dado_cut`) with its own depth and thickness, made while the drawer is open. A
   T-joint takes no fingers: Drawer box joints (none / finger, for the box's corners) leave it a
-  dado. Runner pitch (#383) will round `add_drawer` up in `edit::stack`, where the comment says.
+  dado. Runner pitch (#383) will round the front height up in `edit::stack`, where the comment says.
 - Match selected (`match`) is set by the Cabinet hook: `settings::matching` answers
   `{default: selected, visible: true}` when the picked board (the field, else the design's
   selection) is a box or corner cabinet's (`select::owner` and its `Side L`),

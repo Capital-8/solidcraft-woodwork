@@ -521,12 +521,8 @@ pub fn problem(why: &str, corner: bool) -> (&'static str, String) {
     let doors = if corner { "corner_doors" } else { "doors" };
     let field = [
         ("drawer front height", "drawer_height"),
-        // the drawer builder's (#393), before the generic words
-        ("add a drawer", "add_drawer"),
-        ("add at", "add_at"),
-        ("remove drawer", "remove_drawer"),
+        // the sled's (#393), before the generic words
         ("sled bottom", "sled_bottom"),
-        ("a sled", "add_kind"),
         // Woodwork settings' own fields
         ("back thickness", "back_thickness"),
         ("drawer box", "drawer_thickness"),

@@ -1,0 +1,25 @@
+{
+  "entry": "drawers",
+  "description": "A 140 mm box drawer added on top of the cabinet in the fixture design, which has none.",
+  "design": "cabinets.sc",
+  "params": {
+    "selection": [
+      {
+        "type": "body",
+        "name": "Cabinet Side L"
+      }
+    ],
+    "action": "top",
+    "front": 140,
+    "kind": "box"
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "name": "Cabinet",
+        "edited": true,
+        "message": "Drawers from the bottom: 140 box; 576 mm open above."
+      }
+    }
+  }
+}

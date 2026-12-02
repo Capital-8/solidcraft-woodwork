@@ -348,8 +348,7 @@ fn every_edit_field_a_kind_takes_is_one_merge_takes() {
     let corner = remember("corner", &json!({}), "C");
     let cabinet = remember("cabinet", &json!({}), "B");
     for key in BOX_ONLY {
-        // a cabinet without drawers has none to remove (#393)
-        let change = json!({ key: if key == "remove_drawer" { 0 } else { 1 } });
+        let change = json!({ key: 1 });
         assert!(merge(&corner[KEY], &change, &design).is_err(), "{key}");
         assert!(merge(&cabinet[KEY], &change, &design).is_ok(), "{key}");
     }
@@ -691,56 +690,67 @@ fn the_height_keeps_the_expression_the_user_wrote() {
     assert_eq!(params.get("_own"), None);
 }
 
+/// The Drawers function's change (#393): `action` on drawer `n` of cabinet B (0: B's side).
+fn drawer(action: &str, n: usize, front: f64, kind: &str) -> Value {
+    let pick = match n {
+        0 => "B Side L".to_string(),
+        n => format!("B Drawer {n} Front"),
+    };
+    json!({DRAWER: {"action": action, "front": front, "kind": kind, "pick": pick}})
+}
+
 #[test]
-fn the_drawer_builder_adds_inserts_and_removes_drawers_in_the_stack() {
+fn the_drawers_function_adds_changes_and_removes_drawers_in_the_stack() {
     // #393, the issue's example: a 600 x 720 cabinet, 18 mm boards, no plinth, dado runners,
-    // 2 mm reveal, no drawers yet. Each step is an Edit of what the one before remembered.
+    // 2 mm reveal, no drawers yet. Each step is a run on what the one before remembered.
     let made = remember("cabinet", &json!({"shelves": 0, "slide_type": "wood"}), "B");
     let mut ours = made[KEY].clone();
     let mut step = |changes: Value| {
         let (_, p) = merge(&ours, &changes, &json!({})).unwrap();
         crate::cabinet::checked(&p).unwrap();
         ours = remember("cabinet", &p, "B")[KEY].clone();
-        let stack = ours["params"]["drawer_stack"].clone();
-        (
-            stack,
-            crate::cabinet::stack_message(&p).unwrap(),
-            ours["params"].clone(),
-        )
+        let kept = ours["params"].clone();
+        (crate::cabinet::stack_message(&p).unwrap(), kept)
     };
-    let (stack, ..) = step(json!({"add_drawer": 240}));
-    assert_eq!(stack, json!([{"front": 240.0, "kind": "box"}]));
-    step(json!({"add_drawer": 140}));
-    let (stack, said, _) = step(json!({"add_drawer": 140}));
-    assert_eq!(stack.as_array().unwrap().len(), 3);
+    // the cabinet picked: on top
+    step(drawer("top", 0, 240.0, "box"));
+    step(drawer("top", 0, 140.0, "box"));
+    let (said, _) = step(drawer("above", 2, 140.0, "box"));
     // 720 less three fronts and four reveals
     assert_eq!(
         said,
         "Drawers from the bottom: 240 box, 140 box, 140 box; 192 mm open above."
     );
-    let (_, said, _) = step(json!({"add_drawer": 160, "add_kind": "sled", "add_at": 2}));
+    // below drawer 2: the two 140s move up
+    let (said, _) = step(drawer("below", 2, 160.0, "sled"));
     assert_eq!(
         said,
         "Drawers from the bottom: 240 box, 160 sled, 140 box, 140 box; 30 mm open above."
     );
-    let (stack, said, kept) = step(json!({"remove_drawer": 3}));
+    let (said, kept) = step(drawer("remove", 3, 0.0, "box"));
     assert_eq!(
         said,
         "Drawers from the bottom: 240 box, 160 sled, 140 box; 172 mm open above."
     );
-    // the stack's count is the cabinet's Drawers; the four fields are never remembered
+    // the stack's count is the cabinet's Drawers; the change is never remembered
     assert_eq!(kept["drawers"], 3);
-    for key in DRAWER_OPS.iter().chain(&["_add"]) {
-        assert!(kept.get(*key).is_none(), "{key}");
+    for key in [DRAWER, "_add", "_stacked"] {
+        assert!(kept.get(key).is_none(), "{key}");
     }
-    // remove first, then add: one run replaces drawer 2 by a box drawer
-    let (stack2, ..) = step(json!({"remove_drawer": 2, "add_drawer": 160, "add_at": 2}));
-    assert_eq!(stack2[1], json!({"front": 160.0, "kind": "box"}));
-    assert_eq!(stack[1]["kind"], "sled");
+    // change in place: the sled a 180 box drawer, the one above moving up
+    let (said, kept) = step(drawer("change", 2, 180.0, "box"));
+    assert_eq!(
+        said,
+        "Drawers from the bottom: 240 box, 180 box, 140 box; 152 mm open above."
+    );
+    assert_eq!(
+        kept["drawer_stack"][1],
+        json!({"front": 180.0, "kind": "box"})
+    );
 }
 
 #[test]
-fn the_drawer_builder_refuses_a_place_or_a_drawer_the_stack_has_not() {
+fn the_drawers_function_refuses_what_it_cannot_do() {
     let made = remember(
         "cabinet",
         &json!({"drawer_stack": [
@@ -749,44 +759,61 @@ fn the_drawer_builder_refuses_a_place_or_a_drawer_the_stack_has_not() {
         "B",
     );
     let refused = |changes: Value| merge(&made[KEY], &changes, &json!({})).unwrap_err();
+    // with the cabinet picked, only Add on top
     assert_eq!(
-        refused(json!({"add_drawer": 100, "add_at": 5})),
-        "Add at: the stack has 3 drawers; 1 to 4, or 0 for on top"
+        refused(drawer("remove", 0, 0.0, "box")),
+        "Remove: pick a board of a drawer (its front, a side or the bottom); with the cabinet picked, Add on top"
+    );
+    assert!(refused(drawer("above", 0, 100.0, "box")).starts_with("Add above: pick a board"));
+    assert_eq!(
+        refused(drawer("change", 5, 100.0, "box")),
+        "drawer 5 is not one of the cabinet's 3 drawers"
     );
     assert_eq!(
-        refused(json!({"remove_drawer": 4})),
-        "Remove drawer: the stack has 3 drawers"
+        refused(drawer("top", 0, 100.0, "drawer")),
+        "Kind must be box or sled"
+    );
+    // too tall and too low are the build's: the new or changed drawer named
+    let (_, p) = merge(&made[KEY], &drawer("top", 0, 300.0, "box"), &json!({})).unwrap();
+    assert_eq!(
+        crate::cabinet::checked(&p).unwrap_err(),
+        "Front height: 300 mm doesn't fit; 190 mm is left"
+    );
+    let (_, p) = merge(&made[KEY], &drawer("change", 2, 80.0, "box"), &json!({})).unwrap();
+    assert_eq!(
+        crate::cabinet::checked(&p).unwrap_err(),
+        "Front height: at least 102 mm"
     );
     // Drawers beside a stack follows the stack
     let (_, p) = merge(&made[KEY], &json!({"drawers": 5}), &json!({})).unwrap();
     assert_eq!(p["drawers"], 3);
     // a corner cabinet has no drawer stack
     let corner = remember("corner", &json!({}), "C");
-    assert!(merge(&corner[KEY], &json!({"add_drawer": 100}), &json!({})).is_err());
+    assert!(merge(&corner[KEY], &drawer("top", 0, 100.0, "box"), &json!({})).is_err());
 }
 
 #[test]
 fn an_older_cabinets_drawers_become_its_stack() {
-    // #393: no `drawer_stack`, two drawers sharing 720 mm: the first Add or Remove takes them as
-    // they are, box drawers, then applies; an Edit without them leaves Drawers as it was.
+    // #393: no `drawer_stack`, two drawers sharing 720 mm: the first change takes them as they
+    // are, box drawers, then applies; an Edit without one leaves Drawers as it was.
     let made = remember("cabinet", &json!({"drawers": 2}), "B");
     let (_, p) = merge(&made[KEY], &json!({"shelves": 2}), &json!({})).unwrap();
     assert!(p.get("drawer_stack").is_none());
-    let (_, p) = merge(&made[KEY], &json!({"remove_drawer": 1}), &json!({})).unwrap();
+    let (_, p) = merge(&made[KEY], &drawer("remove", 1, 0.0, "box"), &json!({})).unwrap();
     assert_eq!(p["drawer_stack"], json!([{"front": 357.0, "kind": "box"}]));
     assert_eq!(p["drawers"], 1);
 }
 
 #[test]
 fn a_stack_from_an_older_cabinet_keeps_its_low_fronts() {
-    // #393: a 200 mm inset cabinet's two Auto drawers are 79 mm, under the least height Add
-    // takes but room for their boxes: removing one keeps the other as it is
+    // #393: a 200 mm inset cabinet's two Auto drawers are 79 mm, under the least height a new
+    // drawer takes but room for their boxes: removing one keeps the other as it is
     let made = remember(
         "cabinet",
         &json!({"height": 200, "drawers": 2, "fronts": "inset"}),
         "B",
     );
-    let (_, p) = merge(&made[KEY], &json!({"remove_drawer": 1}), &json!({})).unwrap();
+    let (_, p) = merge(&made[KEY], &drawer("remove", 1, 0.0, "box"), &json!({})).unwrap();
     assert_eq!(p["drawer_stack"], json!([{"front": 79.0, "kind": "box"}]));
     crate::cabinet::checked(&p).unwrap();
 }

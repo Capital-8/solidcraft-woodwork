@@ -104,8 +104,7 @@ Woodwork settings (storage, sections, design-wide choices, see-through boards), 
   `execute` and `dialog` turn it into the internal `edit` (no entry of its own any more;
   `build.entry_step` sends `edit` so). New-only fields (name, match, place, units, thickness,
   material, corner, boards, reveal) show with `mode eq new`, Edit-only ones (fronts,
-  handle position, back, plinth type, labels, and the drawer builder's `add_drawer`, `add_kind`,
-  `add_at`, `remove_drawer`, #393) with `mode eq edit`; a box's Shape is greyed on Box
+  handle position, back, plinth type, labels) with `mode eq edit`; a box's Shape is greyed on Box
   by the hook (`enabled: false`), and a corner refuses Box. Mode `auto` (the default) is decided by
   `select::auto` in both the hook and `execute`: a door, front, shelf, divider or drawer part
   picked is Edit (the hook answers Edit's patch with `edit::NEW_ONLY` hidden; Place is shown in Edit, see line.md), a carcass board
@@ -116,9 +115,8 @@ Woodwork settings (storage, sections, design-wide choices, see-through boards), 
   `maxItems` 1; more is refused) and has only what is per cabinet: sizes (width, height, depth,
   a corner's return), top or corner shape, doors, drawers with their height and side, shelves,
   pins, dividers, hinge side, fronts, handles and position, back, plinth yes/no and type, wall
-  mount, labels, the drawer builder (`edit::CABINETS`, `BOX_ONLY`, `CORNER_ONLY`; the
-  builder's four `edit::DRAWER_OPS` change `drawer_stack` in `merge` and are never remembered,
-  `assumed` opening them at 0 / Box). Drawer settings' `sled_bottom` (#393, 18 mm) is a sled's
+  mount, labels (`edit::CABINETS`, `BOX_ONLY`, `CORNER_ONLY`; the Drawers entry runs as an
+  Edit whose only change is `edit::DRAWER`, see cabinet.md). Drawer settings' `sled_bottom` (#393, 18 mm) is a sled's
   bottom, the parameter `<Prefix>_sled_bottom` (`edit::SIZES`). What is design-wide (joinery,
   hardware, hinge opening, slide type, slide position, thickness, reveal, plinth height and set-back) is Woodwork
   settings' and Rebuild cabinets'; `merge` refuses it (`build.plugin` turns such an Edit field into

@@ -162,9 +162,10 @@ SHOTS = [
     ("drawer-stack", "A drawer stack: a deep box drawer, a sled pulled out, a shallow drawer, open above.",
      [lambda: run("settings", {"slide_type": "wood", "drawer_bottom": 9}),
       lambda: run("cabinet", {"shelves": 0, "plinth": 100, "handles": "pull"}),
-      *[step for add in ({"add_drawer": 240}, {"add_drawer": 140},
-                         {"add_drawer": 160, "add_kind": "sled", "add_at": 2})
-        for step in (pick("Cabinet Side L"), lambda add=add: run("edit", add))],
+      *[step for picked, change in (("Cabinet Side L", {"action": "top", "front": 240}),
+                                    ("Cabinet Side L", {"action": "top", "front": 140}),
+                                    ("Cabinet Drawer 2 Front", {"action": "below", "front": 160, "kind": "sled"}))
+        for step in (pick(picked), lambda change=change: run("drawers", change))],
       drive("Cabinet Drawer 2 slide", 250)],
      ONE),
     ("back-rabbet", "A cabinet cut through: the back in a rabbet along the rear edge of the bottom and top, flush with the rear.",
