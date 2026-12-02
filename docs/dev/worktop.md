@@ -103,6 +103,11 @@ Worktop over selected cabinets, and boards bought to length.
   `cutlist::turned` leaves them out (`box_board`). Apply settings makes a box's worktop again
   (`_remake`) after the cabinets, with the settings. `_cabinet` and `_params` are not remembered.
   Its boards' material is Worktop's `material` (#397), refused unless in `material::SHEETS`.
+  The dialog hides what a torsion box refuses or ignores (`wing`, so its length and support;
+  `joint`; `thickness`; the stock sizes: visible-when on `construction`), and `material`'s
+  default is Birch plywood with it (an `x-solidcraft-defaults` rule on `construction`, the hook's
+  `worktop_fields`, and a run with no `material`); Oak and None stay refused (a choice can't be
+  hidden alone), and so do a wing or mitre a script still sends.
 - Materials (#397): Worktop's `material`, `thickness`, `stock_depth`, `stock_length` are its
   dialog's (saved in its file); the hook starts them at the old settings' (`worktop_fields`)
   under a picked worktop's saved values. Material's All of it (`lib.rs` `whole`): a worktop's
