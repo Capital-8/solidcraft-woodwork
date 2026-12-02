@@ -50,7 +50,7 @@ takes `develop` at a release, and release tags are on `main`.
 
 ## Done
 You own the PR until it is green, then stop. Done is: `python build.py`, fmt and clippy green;
-PR checks green; every CodeRabbit thread answered; the body has the issue line and the picture
+PR checks green; CodeRabbit's findings about crashes, wrong results, data loss or security fixed; the body has the issue line and the picture
 line; `docs/usage.md` updated for a visible change. Report it as "open, not merged".
 
 ## Design rules

@@ -32,6 +32,9 @@ reviews:
     ignore_usernames:
       - "dependabot[bot]"
   path_instructions:
+    - path: "**"
+      instructions: |
+        Comment only on crashes, wrong results, data loss, security, or a missing test for a behaviour change. No comments on style, naming, wording, formatting, refactoring or optional improvements: keep the review short.
     - path: "src/**"
       instructions: |
         Every fix and every function has a test that fails without it: a unit test in the module's tests.rs, and a case in tests/ when it shows in real geometry. Flag a change without one.

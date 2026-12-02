@@ -1,6 +1,6 @@
 ---
 name: woodwork-review-loop
-description: Use after pushing a Woodwork pull request - waiting for CI and CodeRabbit, fixing failures, answering every review thread, until the maintainer merges.
+description: Use after pushing a Woodwork pull request - waiting for CI and CodeRabbit, fixing failures and real review findings, until the maintainer merges.
 ---
 
 # CI and review until it is merged
@@ -17,24 +17,22 @@ description: Use after pushing a Woodwork pull request - waiting for CI and Code
   `develop`; merge it in when there is a conflict.
 
 ## CodeRabbit
-- It reviews when the PR is opened or marked ready, not on later pushes
-  (`auto_incremental_review: false` in `.coderabbit.yaml`): after your fixes, comment
-  `@coderabbitai review`. Its pre-merge checks (docs updated, test for the change,
-  fulfils the issue, help links) are warnings worth fixing.
-- Answer every thread: fix it, or reply in one line why not (it learns from the reply). Check
-  each finding against the current code yourself; a push doesn't resolve an old one.
-- Fix wrong results, crashes and missing tests. Decline extras the issue doesn't need and say
-  they can be a follow-up.
-- One round of fixes, then one more review at most. A finding from a later round blocks the
-  merge only when it is Major or Critical and the maintainer agrees it is real; anything else can be
-  answered "noted, follow-up" and resolved. Don't chase a review loop.
-- Post replies from a file (`gh api ... --input reply.json`), then read the post back.
+- It reviews once, when the PR is opened or marked ready (`auto_incremental_review: false`
+  in `.coderabbit.yaml`). Don't ask for another review after your fixes. Its pre-merge checks
+  (docs updated, test for the change, fulfils the issue, help links) are warnings worth fixing.
+- Act only on findings about crashes, wrong results, data loss, security, or a missing test
+  for the change. Check each one against the current code yourself, fix it, and resolve the
+  thread. No reply is needed.
+- Everything else (style, naming, wording, refactoring, extras the issue doesn't need):
+  resolve it without a reply. Each reply makes another comment, and the PR gets hard to read.
+- Reply only to decline a crash, wrong-result or data-loss finding: one line why, posted from a
+  file (`gh api ... --input reply.json`), then read the post back.
 
 ## Conflicts
 Merge the latest `origin/develop` into the branch, or rebase and push with
 `--force-with-lease`. Never force-push someone else's branch.
 
 ## Done
-The done gate in `AGENTS.md`: green, every thread answered, description still true. Report
+The done gate in `AGENTS.md`: green, real findings fixed, description still true. Report
 "open, not merged" and stop: the maintainer merges. Don't merge, label or approve your own PR,
 and post no status comments ("still waiting").
