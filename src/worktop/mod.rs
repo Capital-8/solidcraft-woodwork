@@ -900,6 +900,8 @@ struct Torsion {
     params: Value,
     /// how far a rib reaches into the board it ends at: the inside's dado depth, else 0
     dado: f64,
+    /// the worktop's name's length, which a piece's box's cabinet adds to
+    name_len: usize,
 }
 
 impl Torsion {
@@ -953,6 +955,7 @@ impl Torsion {
             },
             cabinet,
             params: p["_params"].clone(),
+            name_len: kit.name.len(),
         })
     }
 
@@ -979,9 +982,14 @@ impl Torsion {
         // the cabinet's most dividers (`cabinet::input`): more would be past a run anyway
         check(nx <= 40, "too many parts for one run")?;
         let name = format!("{body} box");
+        let extra = name.len() - self.name_len;
         check(
             name.len() <= 40,
-            &format!("name: a torsion box's cabinet `{name}` would be over 40 characters; choose a shorter name"),
+            &format!(
+                "name: at most {} characters for a torsion box (its cabinet `{name}` adds `{}`)",
+                40 - extra,
+                &name[self.name_len..]
+            ),
         )?;
         let prefix = format!("{}_", crate::kit::prefix(&name));
         let existing: serde_json::Map<String, Value> = (self.params.as_array().into_iter())

@@ -254,7 +254,16 @@ fn apply(
             // a worktop's torsion box (#380): its worktop made again with the settings, at
             // the end; as made, it is left as it is
             let side = format!("{name} Side L");
-            match (worktop::owners(&side, &components).first(), settings) {
+            // its worktop: the first owner by name that remembers being a worktop
+            let mut top = None;
+            for owner in worktop::owners(&side, &components) {
+                let about = run("component.metadata", json!({"component": owner}))?;
+                if about["metadata"][edit::KEY]["entry"] == "worktop" {
+                    top = Some(owner);
+                    break;
+                }
+            }
+            match (top, settings) {
                 (Some(top), true) => {
                     if !retopped.iter().any(|r| r == top) {
                         retopped.push(top.to_string());

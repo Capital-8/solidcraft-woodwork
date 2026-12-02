@@ -3491,6 +3491,27 @@ fn cross_dividers_with_no_divider_take_the_inside_joint() {
 }
 
 #[test]
+fn the_dividers_depth_check_counts_the_front_board() {
+    // 200 deep, a frame back: 182 behind the back's front, 164 behind a front board too
+    let p = json!({"depth": 200, "shelves": 0, "dividers": 1, "joints_inner": "dowels",
+                   "joint_edge": 80, "back": "frame", "back_thickness": 18});
+    assert!(build(&p).is_ok());
+    let mut p = p;
+    p["_front"] = json!(true);
+    let err = build(&p).unwrap_err();
+    assert!(err.starts_with("`joint_edge` leaves no room"), "{err}");
+}
+
+#[test]
+fn a_slot_as_long_as_it_is_high_is_none() {
+    // a 190 mm box: 114 mm high, as long as a 174 mm compartment's slot would be
+    let (commands, _) = build(&torsion(json!({"height": 190, "_openings": "front"}))).unwrap();
+    assert!(commands
+        .iter()
+        .all(|c| c.1["name"] != "Bench box Front slot 1"));
+}
+
+#[test]
 fn the_lowest_box_has_no_room_for_a_slot() {
     // 76 mm: 40 mm between the skins, nothing left after 20 mm at the top and the bottom
     let (commands, _) = build(&torsion(json!({"height": 76, "_openings": "front"}))).unwrap();
@@ -3508,5 +3529,10 @@ fn cross_dividers_on_both_sides_of_a_divider_refuse_what_would_meet() {
         err.starts_with("biscuits can't join cross dividers"),
         "{err}"
     );
+    // a row of them too, with a small joint edge
+    let more = json!({"joints_inner": "biscuit", "joint_edge": 5});
+    assert!(build(&torsion(more))
+        .unwrap_err()
+        .starts_with("biscuits can't"));
     assert!(build(&torsion(json!({"joints_inner": "dado"}))).is_ok());
 }

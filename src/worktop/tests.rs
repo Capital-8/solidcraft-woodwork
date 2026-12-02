@@ -1465,7 +1465,10 @@ fn a_torsion_box_refuses() {
         .starts_with("a torsion box takes no finger joints yet"));
     let (p, m) = torsion(json!({"name": "Workbench top with a long name, 38 ch"}));
     let err = refused(p, &["A"], &m);
-    assert!(err.starts_with("name: a torsion box's cabinet"), "{err}");
+    assert!(
+        err.starts_with("name: at most 36 characters for a torsion box"),
+        "{err}"
+    );
     let (p, m) = torsion(json!({"dog_holes": "zone", "zone_x": 10, "zone_y": 100}));
     assert!(refused(p, &["A"], &m)
         .starts_with("the dog hole zone must be inside the torsion box's frame"));

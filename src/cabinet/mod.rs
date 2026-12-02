@@ -125,8 +125,8 @@ impl Inside {
             "`dado_depth`: cross dividers on both sides of a divider would groove it through; at most (thickness - 3 mm) / 2",
         )?;
         check(
-            !opposed || !short || inside != "biscuit",
-            "biscuits can't join cross dividers this low on both sides of a divider: choose another inside joint",
+            !opposed || inside != "biscuit",
+            "biscuits can't join cross dividers on both sides of a divider, where the slots would meet: choose another inside joint",
         )?;
         Ok(Inside {
             front,
@@ -1201,7 +1201,7 @@ impl Cabinet<'_> {
         let high = input.clear_h - 2.0 * SLOT_EDGE;
         let widths = self.cell_mm();
         // and room for a slot at all: the lowest box leaves none between the edges
-        let fits = |w: f64| w >= 120.0 && high > 0.0 && w - 2.0 * SLOT_SIDE >= high;
+        let fits = |w: f64| w >= 120.0 && high > 0.0 && w - 2.0 * SLOT_SIDE > high;
         let h = format!("({ech} - {})", mm(2.0 * SLOT_EDGE));
         let z = format!("{epl} + {et} + {}", mm(SLOT_EDGE));
         let target = [format!("{} {part}", kit.name)];
