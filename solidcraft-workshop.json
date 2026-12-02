@@ -52,11 +52,31 @@
       "role": "image"
     },
     {
-      "path": "docs/workshop/see-through.png",
+      "path": "docs/workshop/base.png",
       "role": "image"
     },
     {
-      "path": "docs/workshop/drawer.png",
+      "path": "docs/workshop/island.png",
+      "role": "image"
+    },
+    {
+      "path": "docs/workshop/drawers.png",
+      "role": "image"
+    },
+    {
+      "path": "docs/workshop/rails.png",
+      "role": "image"
+    },
+    {
+      "path": "docs/workshop/fronts.png",
+      "role": "image"
+    },
+    {
+      "path": "docs/workshop/cut-list.png",
+      "role": "image"
+    },
+    {
+      "path": "docs/workshop/see-through.png",
       "role": "image"
     },
     {
