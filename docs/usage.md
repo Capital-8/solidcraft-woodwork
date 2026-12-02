@@ -1017,6 +1017,9 @@ stands them on it:
   line as floor to top: its height is the line less the lift, and follows the line's dimension.
   A cabinet that was matched to another keeps following it: its height is the run's parameter
   less the lift (`B_height = Run_A_height - 208 mm`), so the two grow together.
+  A height with an expression of your own keeps it too: the base takes the lift off the
+  expression (`A_height = Tall - 100 mm - 170 mm`), so the cabinet still follows what it
+  followed.
   Under a worktop, the box is lower by the worktop's thickness too and the worktop is made again
   on it, so the height you typed is the finished height (worktop + base + box).
   Editing the base (pick one of its boards) leaves the worktop as it is: it is made again over its

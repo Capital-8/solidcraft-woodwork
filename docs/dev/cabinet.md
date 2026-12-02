@@ -74,6 +74,22 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   expression, the group's parameter on its own or less the lift a base took off, `base_lift`),
   and `Kit::parameter_as` writes it. A size the user gave a value of its own is out of the run,
   so it is a number as before.
+- A height with an expression of the user's own keeps it when a base lowers it (#346): the
+  expression less the lift (`Tall - 100 mm - 170 mm`), not a number, so the cabinet follows what
+  it followed. `edit::merge` reads the design's expression for the height (`_own`; `kit::own`
+  takes the plugin's own term off again, by its text) and `Kit::parameter_as` writes it. The
+  line's case and the run's case come first: a height from a line keeps the line's expression,
+  and a height of a run keeps the group's parameter. The run's vocabulary is the shared
+  parameter's name: that alone is not kept, but an expression over it (`Run_A_height + 100 mm`)
+  is the user's own and is kept like any other. A height the user gave a value of its own
+  (Edit) is a number, as before. The plugin's own term is found by its text (`kit::own`'s
+  `ponytail:`): an expression the user edited by hand so that its last term is the same number
+  as the lift is taken for the plugin's, and the user's own term is not kept. When the term is
+  not there at all (the expression was rewritten, the terms folded into one, `Tall - 270 mm`
+  for `Tall - 100 mm - 170 mm`), the expression is derived from the height the cabinet was made
+  with (`kit::derived`), so the height the base asks for is right: its last term is changed, or
+  the lift is added as a term of its own when that term is not a length the plugin can read
+  (`Tall + Offset`).
 - The lift is in each member's expression, not in the group's parameter (`kit::group`'s
   `ponytail:`), and two things follow: the group's value stays the height from before the base
   took its part off (`Run_A_height` reads the line's 910 while the cabinets are 702), and the

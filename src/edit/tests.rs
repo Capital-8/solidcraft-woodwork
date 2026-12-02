@@ -646,3 +646,46 @@ fn a_line_is_attached_changed_and_merged_into_what_the_cabinet_remembers() {
     moved.sort();
     assert_eq!(moved, ["line", "offset", "start_at", "width_from_line"]);
 }
+
+#[test]
+fn the_expression_the_height_follows_is_not_a_change_of_its_own() {
+    // #346: `_own` is the plugin's own bookkeeping: the height's expression, the one the user
+    // wrote. It is not a change: a rebuild whose only difference is it builds nothing, and a
+    // height given another value is a change by itself.
+    let base = json!({"height": 900.0, "_own": {"height": "Tall - 100 mm"}});
+    assert!(changed(&base, &base).is_empty());
+    // the expression is another one: still the plugin's own bookkeeping, not a change
+    let other = json!({"height": 900.0, "_own": {"height": "Tall - 208 mm"}});
+    assert!(changed(&other, &base).is_empty());
+    // the height given another value: the expression is not kept, and that is the change
+    let typed = json!({"height": 800.0});
+    assert_eq!(changed(&typed, &base), ["height"]);
+}
+
+#[test]
+fn a_cabinet_does_not_remember_the_expression_its_height_follows() {
+    // #346: `_own` is the plugin's own bookkeeping, not a value of the user's: it is not
+    // remembered on the component.
+    let params = json!({"width": 600, "_own": {"height": "Tall - 100 mm"}});
+    let kept = remember("cabinet", &params, "A");
+    assert_eq!(kept[KEY]["params"], json!({"width": 600, "name": "A"}));
+}
+
+#[test]
+fn the_height_keeps_the_expression_the_user_wrote() {
+    // #346: the design's expression for the height is the user's own: it is kept, so that a
+    // base which lowers the height lowers the expression and not the number.
+    let design = json!({"params": [
+        {"name": "Tall", "value": 1000.0, "expression": "1000 mm"},
+        {"name": "A_height", "value": 900.0, "expression": "Tall - 100 mm"},
+    ]});
+    let remembered = json!({"entry": "cabinet", "params": {"name": "A"}});
+    let (_, params) = merge(&remembered, &json!({}), &design).unwrap();
+    assert_eq!(params["_own"], json!({"height": "Tall - 100 mm"}));
+    // a height with no expression of its own: nothing to keep
+    let plain = json!({"params": [
+        {"name": "A_height", "value": 900.0, "expression": "900 mm"},
+    ]});
+    let (_, params) = merge(&remembered, &json!({}), &plain).unwrap();
+    assert_eq!(params.get("_own"), None);
+}

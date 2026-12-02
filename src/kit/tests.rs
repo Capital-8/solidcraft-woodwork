@@ -548,3 +548,210 @@ fn holes_drilled_into_a_board_are_cut_by_one_combine_at_the_end() {
         .get("operation")
         .is_none());
 }
+
+#[test]
+fn a_rebuilt_height_keeps_the_users_own_expression() {
+    // #346: a base with Keep overall height lowers the height (#303): the cabinet keeps the
+    // expression the user wrote, less what the base took off, and not a plain number.
+    let design = json!({"params": [
+        {"name": "Tall", "value": 1000.0, "expression": "1000 mm"},
+        {"name": "A_height", "value": 900.0, "expression": "Tall - 100 mm"},
+    ]});
+    let remembered = json!({"entry": "cabinet", "params": {"name": "A"}});
+    let (_, mut params) = crate::edit::merge(&remembered, &json!({}), &design).unwrap();
+    // the base with Keep overall height took 170 mm off the height (`base::fitted`)
+    assert!(crate::base::fitted(&mut params, 170.0, true));
+    let commands = crate::cabinet::build(&params).unwrap().0;
+    let change = commands.iter().find(|c| c.1["name"] == "A_height").unwrap();
+    assert_eq!(change.1["expression"], "Tall - 100 mm - 170 mm");
+}
+
+#[test]
+fn a_height_keeps_the_users_own_expression_when_the_base_goes() {
+    // #346: the base is gone: the height gets its lift back, and the expression the user
+    // wrote, with the term the plugin wrote taken off again.
+    let design = json!({"params": [
+        {"name": "Tall", "value": 1000.0, "expression": "1000 mm"},
+        {"name": "A_height", "value": 730.0, "expression": "Tall - 100 mm - 170 mm"},
+    ]});
+    let remembered = json!({"entry": "cabinet", "params": {"name": "A", "base_lift": 170}});
+    let (_, mut params) = crate::edit::merge(&remembered, &json!({}), &design).unwrap();
+    // the base is gone (`fitted` with lift 0, as `lib.rs` does)
+    assert!(crate::base::fitted(&mut params, 0.0, false));
+    let commands = crate::cabinet::build(&params).unwrap().0;
+    let change = commands.iter().find(|c| c.1["name"] == "A_height").unwrap();
+    assert_eq!(change.1["expression"], "Tall - 100 mm");
+}
+
+#[test]
+fn a_height_whose_expression_the_app_rewrote_keeps_the_height_the_base_asks_for() {
+    // #346: the expression the design has was rewritten — the terms folded into one (`Tall
+    // - 100 mm - 170 mm` as `Tall - 270 mm`) — so the plugin's own term cannot be told from
+    // the user's own: the expression is derived from the height the cabinet was made with, so
+    // the height the base asks for is 720 and not 550.
+    let design = json!({"params": [
+        {"name": "Tall", "value": 1000.0, "expression": "1000 mm"},
+        {"name": "A_height", "value": 730.0, "expression": "Tall - 270 mm"},
+    ]});
+    let remembered = json!({"entry": "cabinet", "params": {"name": "A", "base_lift": 170}});
+    let (_, mut params) = crate::edit::merge(&remembered, &json!({}), &design).unwrap();
+    // the base lifts by 180 now (`base::fitted`)
+    assert!(crate::base::fitted(&mut params, 180.0, true));
+    assert_eq!(params["height"], json!(720.0));
+    let commands = crate::cabinet::build(&params).unwrap().0;
+    let change = commands.iter().find(|c| c.1["name"] == "A_height").unwrap();
+    assert_eq!(change.1["expression"], "Tall - 100 mm - 180 mm");
+}
+
+#[test]
+fn the_expression_a_height_follows_is_derived_when_the_plugin_term_is_not_in_it() {
+    // #346: the plugin's own term is not in the expression the design has: the expression was
+    // rewritten, so the term the plugin wrote is in the user's own. The expression is derived
+    // from the height the cabinet was made with: the height the design has, plus the lift the
+    // base took off.
+    // the terms folded into one: `Tall - 100 mm - 170 mm` came back as `Tall - 270 mm`
+    assert_eq!(derived("Tall - 270 mm", 170.0), "Tall - 100 mm");
+    // the user's own term is in the middle: the last term is the folded one
+    assert_eq!(
+        derived("Tall - 100 mm - 270 mm", 170.0),
+        "Tall - 100 mm - 100 mm"
+    );
+    // the user's own term is added: the folded term is one too (`Tall + 300 mm - 170 mm`)
+    assert_eq!(derived("Tall + 130 mm", 170.0), "Tall + 300 mm");
+    // no term at all: the lift is one of its own
+    assert_eq!(derived("Tall", 170.0), "Tall + 170 mm");
+    // no lift: the expression is the user's own, as it is
+    assert_eq!(derived("Tall - 270 mm", 0.0), "Tall - 270 mm");
+    // a term in inches: the lift is in mm
+    assert_eq!(derived("Tall - 3 in", 170.0), "Tall + 3.692913 in");
+    // the last term is not a length the plugin can read (`Tall + Offset`): the lift is a term
+    // of its own, so the expression is still worth the height without the base
+    assert_eq!(derived("Tall + Offset", 170.0), "Tall + Offset + 170 mm");
+    // a number without a unit: the app reads it in the design's unit, and the lift is in mm
+    assert_eq!(derived("Tall + 10", 170.0), "Tall + 10 + 170 mm");
+}
+
+#[test]
+fn a_height_whose_last_term_the_plugin_cannot_read_keeps_the_height_the_base_asks_for() {
+    // #346, CodeRabbit: the cabinet is on a base already (the remembered lift is 170) and its
+    // expression is live, with no term the plugin can read (`Tall + Offset`). When the lift
+    // changes the expression must be worth the height the base asks for, not one old lift
+    // short: 730 + 170 - 180 = 720.
+    let design = json!({"params": [
+        {"name": "Tall", "value": 1000.0, "expression": "1000 mm"},
+        {"name": "Offset", "value": -270.0, "expression": "-270 mm"},
+        {"name": "A_height", "value": 730.0, "expression": "Tall + Offset"},
+    ]});
+    let remembered = json!({"entry": "cabinet", "params": {"name": "A", "base_lift": 170}});
+    let (_, mut params) = crate::edit::merge(&remembered, &json!({}), &design).unwrap();
+    // the base lifts by 180 now (`base::fitted`)
+    assert!(crate::base::fitted(&mut params, 180.0, true));
+    assert_eq!(params["height"], json!(720.0));
+    let commands = crate::cabinet::build(&params).unwrap().0;
+    let change = commands.iter().find(|c| c.1["name"] == "A_height").unwrap();
+    assert_eq!(change.1["expression"], "Tall + Offset + 170 mm - 180 mm");
+}
+
+#[test]
+fn a_height_whose_last_term_the_plugin_cannot_read_gets_its_lift_back() {
+    // #346, CodeRabbit: the same expression with the base gone: the plugin's term is taken off
+    // again, so the height is the one the design has plus the lift, 730 + 170 = 900.
+    let design = json!({"params": [
+        {"name": "Tall", "value": 1000.0, "expression": "1000 mm"},
+        {"name": "Offset", "value": -270.0, "expression": "-270 mm"},
+        {"name": "A_height", "value": 730.0, "expression": "Tall + Offset"},
+    ]});
+    let remembered = json!({"entry": "cabinet", "params": {"name": "A", "base_lift": 170}});
+    let (_, mut params) = crate::edit::merge(&remembered, &json!({}), &design).unwrap();
+    // the base is gone (`fitted` with lift 0, as `lib.rs` does)
+    assert!(crate::base::fitted(&mut params, 0.0, false));
+    assert_eq!(params["height"], json!(900.0));
+    let commands = crate::cabinet::build(&params).unwrap().0;
+    let change = commands.iter().find(|c| c.1["name"] == "A_height").unwrap();
+    assert_eq!(change.1["expression"], "Tall + Offset + 170 mm");
+}
+
+#[test]
+fn a_height_with_no_expression_of_its_own_keeps_its_number() {
+    // #346: the plugin does not invent an expression where the user wrote none: a plain
+    // height stays a plain number, as it did before.
+    let design = json!({"params": [
+        {"name": "A_height", "value": 900.0, "expression": "900 mm"},
+    ]});
+    let remembered = json!({"entry": "cabinet", "params": {"name": "A"}});
+    let (_, mut params) = crate::edit::merge(&remembered, &json!({}), &design).unwrap();
+    assert!(crate::base::fitted(&mut params, 170.0, true));
+    let commands = crate::cabinet::build(&params).unwrap().0;
+    let change = commands.iter().find(|c| c.1["name"] == "A_height").unwrap();
+    assert_eq!(change.1["expression"], "730 mm");
+}
+
+#[test]
+fn the_expression_a_height_follows_of_its_own_is_recognised() {
+    // #346: `kit::own` reads the expression the user wrote: the plugin's own term (the number
+    // the base took off) is taken off again, and a plain length and the run's vocabulary are
+    // refused (the run's case is `group`'s).
+    assert_eq!(own("Tall - 100 mm", 170.0), Some("Tall - 100 mm".into()));
+    assert_eq!(
+        own("Tall - 100 mm - 170 mm", 170.0),
+        Some("Tall - 100 mm".into())
+    );
+    // another lift: the term is not the plugin's, so the expression is kept whole
+    assert_eq!(
+        own("Tall - 100 mm - 208 mm", 170.0),
+        Some("Tall - 100 mm - 208 mm".into())
+    );
+    // a plain length: nothing to keep
+    assert_eq!(own("900 mm", 170.0), None);
+    assert_eq!(own("900", 170.0), None);
+    // the run's shared parameter: `group`'s case, not the user's
+    assert_eq!(own("Run_A_height", 170.0), None);
+}
+
+#[test]
+fn an_expression_over_the_runs_parameter_is_the_users_own() {
+    // #346: the run's vocabulary is the shared parameter's name (`Run_A_height`): that is the
+    // run's, not the user's. An expression over it is the user's own, like any other
+    // expression over a parameter of the design.
+    assert_eq!(own("Run_A_height", 170.0), None);
+    assert_eq!(
+        own("Run_A_height + 100 mm", 170.0),
+        Some("Run_A_height + 100 mm".into())
+    );
+    // the run's own form, less the lift a base took off: `group`'s case
+    assert_eq!(own("Run_A_height - 170 mm", 170.0), None);
+}
+
+#[test]
+fn a_rebuilt_height_keeps_an_expression_over_the_runs_parameter() {
+    // #346: the height follows the run's shared parameter plus what the user wrote over it:
+    // the base takes the lift off the expression, and the cabinet keeps following the run.
+    let design = json!({"params": [
+        {"name": "Run_A_height", "value": 900.0, "expression": "900 mm"},
+        {"name": "B_height", "value": 1000.0, "expression": "Run_A_height + 100 mm"},
+    ]});
+    let remembered = json!({"entry": "cabinet", "params": {"name": "B"}});
+    let (_, mut params) = crate::edit::merge(&remembered, &json!({}), &design).unwrap();
+    // the base with Keep overall height took 170 mm off the height (`base::fitted`)
+    assert!(crate::base::fitted(&mut params, 170.0, true));
+    let commands = crate::cabinet::build(&params).unwrap().0;
+    let change = commands.iter().find(|c| c.1["name"] == "B_height").unwrap();
+    assert_eq!(change.1["expression"], "Run_A_height + 100 mm - 170 mm");
+}
+
+#[test]
+fn a_height_given_another_value_is_not_the_users_own_expression() {
+    // #346: the user's new value wins: a height the Edit gave another value is a plain number,
+    // as it was before, and the expression the user wrote is not kept.
+    let design = json!({"params": [
+        {"name": "Tall", "value": 1000.0, "expression": "1000 mm"},
+        {"name": "A_height", "value": 900.0, "expression": "Tall - 100 mm"},
+    ]});
+    let remembered = json!({"entry": "cabinet", "params": {"name": "A"}});
+    let (_, mut params) =
+        crate::edit::merge(&remembered, &json!({"height": 800}), &design).unwrap();
+    assert!(crate::base::fitted(&mut params, 170.0, true));
+    let commands = crate::cabinet::build(&params).unwrap().0;
+    let change = commands.iter().find(|c| c.1["name"] == "A_height").unwrap();
+    assert_eq!(change.1["expression"], "630 mm");
+}

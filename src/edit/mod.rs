@@ -411,7 +411,7 @@ pub fn changed(params: &Value, base: &Value) -> Vec<String> {
     let mut keys: Vec<&String> = p
         .keys()
         .chain(b.keys())
-        .filter(|k| *k != "_existing" && *k != "_run")
+        .filter(|k| *k != "_existing" && *k != "_run" && *k != "_own")
         .collect();
     keys.sort();
     keys.dedup();
@@ -436,6 +436,7 @@ pub fn remember(entry: &str, params: &Value, name: &str) -> Value {
         "_match",
         "_existing",
         "_run",
+        "_own",
         "mode",
         "_line",
     ] {
@@ -469,6 +470,7 @@ pub fn merge(
     let prefix = kit::prefix(params["name"].as_str().unwrap_or_default());
     let mut existing = Map::new();
     let mut run = Map::new();
+    let mut own = Map::new();
     // the height the design has, and the expression it has it by
     let mut designed = Value::Null;
     let mut expression = None;
@@ -587,6 +589,8 @@ pub fn merge(
     // height was given another value (Edit): that cabinet leaves the run, as it does today.
     // ponytail: the run's owner leaves the run when a base lowers its height: its parameter is
     // the line's expression, so the group's parameter drives the matched members only.
+    // The height's own expression, the one the user wrote (#346): a base that keeps the overall
+    // height lowers the height, and the expression follows, less what the base took off.
     if let Some(expression) = expression {
         let lift = params
             .get("base_lift")
@@ -596,12 +600,25 @@ pub fn merge(
         if same_size(&height, &designed) {
             if let Some(group) = kit::group(expression, design, lift) {
                 run.insert("height".into(), json!(group));
+            } else if let Some(kept) = kit::own(expression, lift) {
+                // The plugin's own term is not in the expression the design has (`kit::own`
+                // kept it whole): the expression was rewritten, so the term the plugin wrote
+                // cannot be told from the user's own. The expression is derived from the
+                // height the cabinet was made with, the height without the base (#346).
+                let kept = match kept == expression.trim() {
+                    true => kit::derived(expression, lift),
+                    false => kept,
+                };
+                own.insert("height".into(), json!(kept));
             }
         }
     }
     params.insert("_existing".into(), Value::Object(existing));
     if !run.is_empty() {
         params.insert("_run".into(), Value::Object(run));
+    }
+    if !own.is_empty() {
+        params.insert("_own".into(), Value::Object(own));
     }
     Ok((entry.into(), Value::Object(params)))
 }

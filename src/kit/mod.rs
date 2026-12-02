@@ -238,6 +238,7 @@ pub struct Kit {
     scale: f64, // mm per unit
     lift: f64,  // `base_lift`: what a base took off the height, in mm (#303)
     run: Value, // `_run`: a size's expression over its run's shared parameter (#137, #332)
+    own: Value, // `_own`: a size's own expression, the one the user wrote (#346)
     centre: RefCell<[String; 2]>,
     commands: RefCell<Commands>,
     bodies: RefCell<Vec<String>>,
@@ -286,6 +287,7 @@ impl Kit {
             link: p.get("_match").cloned().unwrap_or_default(),
             line: p.get("_line").cloned().unwrap_or_default(),
             run: p.get("_run").cloned().unwrap_or_default(),
+            own: p.get("_own").cloned().unwrap_or_default(),
             existing: p.get("_existing").cloned().unwrap_or_default(),
             labels: p.get("labels").and_then(Value::as_bool).unwrap_or(false),
             models,
@@ -350,7 +352,12 @@ impl Kit {
                     // cabinet, which is what the base's keep-height would take away.
                     None => match self.run[key].as_str() {
                         Some(group) => self.lowered(group),
-                        None => length,
+                        // A size with an expression of the user's own keeps it (#346): less what
+                        // a base took off it, so it follows whatever it followed.
+                        None => match self.own[key].as_str() {
+                            Some(own) => self.lowered(own),
+                            None => length,
+                        },
                     },
                 };
                 self.push((
@@ -384,13 +391,14 @@ impl Kit {
     }
 
     /// The run's shared parameter less what a base took off the height (`base_lift`, mm): the
-    /// cabinet keeps following the run (#332).
+    /// cabinet keeps following the run (#332). A size's own expression, the one the user wrote,
+    /// less the same (#346).
     // ponytail: the lift is in the member's expression, not in the group's parameter: the
     // group's value stays the height from before the base took its part off (`kit::group`).
-    fn lowered(&self, group: &str) -> String {
+    fn lowered(&self, over: &str) -> String {
         match self.lift > 0.0 {
-            true => format!("{group} - {} mm", (self.lift * 1e6).round() / 1e6),
-            false => group.to_string(),
+            true => format!("{over} - {} mm", round(self.lift)),
+            false => over.to_string(),
         }
     }
 
@@ -785,4 +793,117 @@ pub fn cut_into(commands: &[(&str, Value)], feature: &str) -> Value {
         (Some(c), None) => c.1["targets"].clone(),
         _ => Value::Null,
     }
+}
+
+/// The height's own expression (#346): the one the user wrote, less what a base took off
+/// (`lift` mm — the term the plugin itself wrote, which it takes off again). None for a plain
+/// length (there is nothing to keep: the height is the cabinet's own), and for the run's
+/// shared parameter's name (`Run_...`: `group`'s case, not the user's). An expression over
+/// that name (`Run_A_height + 100 mm`) is the user's own, and is kept.
+// ponytail: the plugin's own term is found by its text: an expression the user edited by hand
+// so that its last term is the same number as the lift is taken for the plugin's, and the
+// user's own term is not kept (the expression is the plugin's again, worth the height the
+// design had plus the difference in the lift).
+pub fn own(expression: &str, lift: f64) -> Option<String> {
+    let expression = expression.trim();
+    // the term the plugin wrote: `... - 170 mm`
+    let own = match expression.rsplit_once(" - ") {
+        Some((before, off)) => match off
+            .trim()
+            .strip_suffix(" mm")
+            .and_then(|n| n.trim().parse::<f64>().ok())
+        {
+            Some(off) if (off - lift).abs() <= 1e-6 => before.trim(),
+            _ => expression,
+        },
+        None => expression,
+    };
+    // a plain length: nothing to keep
+    if plain(own) {
+        return None;
+    }
+    // the run's shared parameter: `group`'s case. Only the name itself is the run's: an
+    // expression over it is the user's own, like any other expression over a parameter.
+    if run_parameter(own) {
+        return None;
+    }
+    Some(own.to_string())
+}
+
+/// The height's own expression when the plugin's own term is not in the expression the design
+/// has (#346): the expression was rewritten — the terms folded into one (`Tall - 100 mm` and
+/// the plugin's `- 170 mm` read as `Tall - 270 mm`), by the app or by the user — and the term
+/// the plugin wrote cannot be told from the user's own. The lift the base took off is in it all
+/// the same: the expression is derived from the height the cabinet was made with, the height
+/// without the base, so that it is worth what it was worth before the base took its part off.
+/// Its last term is changed; when that term is not a length it can read (`Tall + Offset`), none
+/// of it is changed: the lift is a term of its own.
+// ponytail: only a term with a unit is changed or added: the app reads a bare number in the
+// design's unit, which the plugin does not know here, so a bare number's term is left alone and
+// the lift is added in mm.
+pub fn derived(expression: &str, lift: f64) -> String {
+    let expression = expression.trim();
+    if lift <= 0.0 {
+        return expression.to_string();
+    }
+    // the last term: `- 270 mm` or `+ 100 mm`
+    let (before, sign, term) = match (expression.rfind(" - "), expression.rfind(" + ")) {
+        (Some(at), Some(plus)) if plus > at => (&expression[..plus], 1.0, &expression[plus + 3..]),
+        (Some(at), _) => (&expression[..at], -1.0, &expression[at + 3..]),
+        (None, Some(at)) => (&expression[..at], 1.0, &expression[at + 3..]),
+        // no term at all: the lift is a term of its own
+        (None, None) => return lifted(expression, lift),
+    };
+    let term = term.trim();
+    // the unit of the term: the lift is in mm
+    let (number, unit, mm) = match term.strip_suffix(" mm") {
+        Some(number) => (number.trim(), "mm", 1.0),
+        None => match term.strip_suffix(" in") {
+            Some(number) => (number.trim(), "in", 25.4),
+            // the last term is not a length the plugin can read (`Offset`, a bare number the
+            // app reads in the design's unit): the lift is a term of its own
+            None => return lifted(expression, lift),
+        },
+    };
+    let Ok(number) = number.parse::<f64>() else {
+        return lifted(expression, lift);
+    };
+    // the term takes the lift off: the expression is worth the height without the base
+    let value = round(sign * number + lift / mm);
+    let (sign, number) = match value < 0.0 {
+        true => ("-", -value),
+        false => ("+", value),
+    };
+    format!("{before} {sign} {number} {unit}")
+}
+
+/// The expression with the lift as a term of its own, worth the height without the base: the
+/// last term is one the plugin cannot read, so none of it is changed (`kit::derived`).
+fn lifted(expression: &str, lift: f64) -> String {
+    format!("{expression} + {} mm", round(lift))
+}
+
+/// A length in mm, rounded as the plugin writes it.
+fn round(mm: f64) -> f64 {
+    (mm * 1e6).round() / 1e6
+}
+
+/// Whether an expression is the run's shared parameter's name (`Run_A_height`), and not an
+/// expression over it: the run's vocabulary, which `group` reads and the user does not write.
+fn run_parameter(expression: &str) -> bool {
+    let Some(name) = expression.strip_prefix("Run_") else {
+        return false;
+    };
+    !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// Whether an expression is a plain length (`900 mm`, `35.4331 in`, `900`): the size's own
+/// number, with nothing to keep.
+fn plain(expression: &str) -> bool {
+    let expression = expression.trim();
+    let number = expression
+        .strip_suffix(" mm")
+        .or_else(|| expression.strip_suffix(" in"))
+        .unwrap_or(expression);
+    number.trim().parse::<f64>().is_ok()
 }

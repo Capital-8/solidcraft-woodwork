@@ -40,7 +40,14 @@ Base (`base`, `bolts`), screws, and the removed Frame function. The full `src/ba
   (`along_line` puts it in `_line`), so the cabinet follows the line and not the run. A
   cabinet of a run (Match selected) keeps following the
   run: its height is the run's shared parameter less the lift (`Run_A_height - 208 mm`), not a
-  number, so it grows with the run (#332). The lift is in each member's expression, not in the
+  number, so it grows with the run (#332). A height with an expression of the user's own keeps
+  it too (#346): the expression less the lift (`Tall - 100 mm - 170 mm`), not a number, so the
+  cabinet follows what it followed. When the expression the design has no longer shows the
+  plugin's own term (the terms folded into one, `Tall - 100 mm - 170 mm` as `Tall - 270 mm`),
+  the expression is derived from the height the cabinet was made with (`kit::derived`): its
+  last term is changed, or the lift is added as a term of its own when that term is not a
+  length the plugin can read (`Tall + Offset`), so the cabinet is the height the base asks for.
+  The lift is in each member's expression, not in the
   group's parameter: `Run_A_height` keeps the height from before the base took its part off,
   and the run's owner, whose height the line gives, leaves the run and follows the line, so the
   group's parameter drives the matched members only. A cabinet matched after the base joins

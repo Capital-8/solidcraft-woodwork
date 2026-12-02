@@ -537,6 +537,80 @@ def test_a_base_keeps_the_overall_height(approval):
     assert params["B_height"] == "900 mm", params["B_height"]
 
 
+def test_a_base_keeps_the_users_own_expression(approval):
+    # #346: A's height carries an expression the user wrote (`Tall - 100 mm`): a base with Keep
+    # overall height lowers the height, and the expression follows it, less the lift. Tall made
+    # 1200: the cabinet is 930 tall on the base, its top at 1100.
+    results = designed(approval, NONE, [
+        plugin(approval, "cabinet", {"name": "A", "width": 600, "height": 900, "shelves": 0, "doors": 0}),
+        {"command": "parameters.add", "params": {"name": "Tall", "expression": "1000 mm"}},
+        {"command": "parameters.change", "params": {"name": "A_height", "expression": "Tall - 100 mm"}},
+        pick("A Side L"), plugin(approval, "base", {"name": "Bench", "under": "casters", "keep_height": "yes"}),
+        MEASURE,
+        {"command": "parameters.change", "params": {"name": "Tall", "expression": "1200 mm"}},
+        plugin(approval, "rebuild", {}), MEASURE,
+        {"command": "document.inspect", "params": {"bodies": False, "timeline": False}}])
+    side = boxes(results[5])["A Side L"]
+    assert side[2] == 170 and side[5] == 900, side
+    params = {p["name"]: p.get("expression") for p in results[-1]["params"]}
+    assert params["A_height"] == "Tall - 100 mm - 170 mm", params["A_height"]
+    side = boxes(results[-2])["A Side L"]
+    assert side[2] == 170 and side[5] == 1100, side
+
+
+def test_a_base_keeps_the_height_of_an_expression_the_app_folded(approval):
+    # #346: the expression the design has was rewritten — the terms folded into one, so
+    # `Tall - 100 mm - 170 mm` came back as `Tall - 270 mm` — and the plugin's own term cannot
+    # be told from the user's own. The expression is derived from the height the cabinet was
+    # made with: the base lifts by 180 now, so the cabinet is 720 tall on it, its top at 900.
+    results = designed(approval, NONE, [
+        plugin(approval, "cabinet", {"name": "A", "width": 600, "height": 900, "shelves": 0, "doors": 0}),
+        {"command": "parameters.add", "params": {"name": "Tall", "expression": "1000 mm"}},
+        {"command": "parameters.change", "params": {"name": "A_height", "expression": "Tall - 100 mm"}},
+        pick("A Side L"), plugin(approval, "base", {"name": "Bench", "under": "casters", "keep_height": "yes"}),
+        MEASURE,
+        # the terms of the expression the plugin wrote, folded into one
+        {"command": "parameters.change", "params": {"name": "A_height", "expression": "Tall - 270 mm"}},
+        pick(), plugin(approval, "base", {"name": "Bench", "under": "casters", "keep_height": "yes",
+                                          "caster_height": 110}),
+        MEASURE,
+        {"command": "document.inspect", "params": {"bodies": False, "timeline": False}}])
+    side = boxes(results[5])["A Side L"]
+    assert side[2] == 170 and side[5] == 900, side
+    params = {p["name"]: p.get("expression") for p in results[-1]["params"]}
+    assert params["A_height"] == "Tall - 100 mm - 180 mm", params["A_height"]
+    side = boxes(results[-2])["A Side L"]
+    assert side[2] == 180 and side[5] == 900, side
+
+
+def test_a_base_keeps_an_expression_over_the_runs_parameter(approval):
+    # #346: the run's vocabulary is the shared parameter's name (`Run_A_height`): that is the
+    # run's, not the user's. An expression over it is the user's own, and is kept like any
+    # other: B is 100 mm taller than the run, and a base with Keep overall height lowers the
+    # expression, not the number. The run moves and B follows it.
+    results = designed(approval, NONE, [
+        plugin(approval, "cabinet", {"name": "A", "width": 600, "height": 900, "shelves": 0, "doors": 0}),
+        select("A Top"),
+        plugin(approval, "cabinet", {"name": "B", "match": "selected", "place": "right"}),
+        {"command": "parameters.change",
+         "params": {"name": "B_height", "expression": "Run_A_height + 100 mm"}},
+        pick("A Side L", "B Side L"),
+        plugin(approval, "base", {"name": "Bench", "under": "casters", "keep_height": "yes"}),
+        MEASURE,
+        {"command": "parameters.change", "params": {"changes": {"Run_A_height": "950 mm"}}},
+        plugin(approval, "rebuild", {}), MEASURE,
+        {"command": "document.inspect", "params": {"bodies": False, "timeline": False}}])
+    params = {p["name"]: p.get("expression") for p in results[-1]["params"]}
+    assert params["B_height"] == "Run_A_height + 100 mm - 170 mm", params["B_height"]
+    assert params["A_height"] == "Run_A_height - 170 mm", params["A_height"]
+    side = boxes(results[6])["B Side L"]
+    assert side[2] == 170 and side[5] == 1000, side
+    # the run moves: B follows it, 100 mm taller than A
+    side = boxes(results[-2])["B Side L"]
+    assert side[2] == 170 and side[5] == 1050, side
+    assert boxes(results[-2])["A Side L"][5] == 950, boxes(results[-2])["A Side L"]
+
+
 def test_height_from_a_line_on_a_base_is_floor_to_top(approval):
     # #293: Height from a 900 mm line, then a riser 100 mm high: the top at 900 (the cabinet 800,
     # its height the line less 100), after Apply settings too, and the line made 1000 takes it
