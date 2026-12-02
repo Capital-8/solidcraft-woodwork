@@ -898,6 +898,8 @@ struct Torsion {
     /// the design's parameters (`_params`), which a box made again keeps (`Kit`'s `_existing`)
     cabinet: Value,
     params: Value,
+    /// how far a rib reaches into the board it ends at: the inside's dado depth, else 0
+    dado: f64,
 }
 
 impl Torsion {
@@ -945,6 +947,10 @@ impl Torsion {
             spacing,
             openings: openings.to_string(),
             sheet: [sheet(0), sheet(1)],
+            dado: match cabinet["joints_inner"] == "dado" {
+                true => cabinet["dado_depth"].as_f64().unwrap_or(6.0),
+                false => 0.0,
+            },
             cabinet,
             params: p["_params"].clone(),
         })
@@ -973,6 +979,10 @@ impl Torsion {
         // the cabinet's most dividers (`cabinet::input`): more would be past a run anyway
         check(nx <= 40, "too many parts for one run")?;
         let name = format!("{body} box");
+        check(
+            name.len() <= 40,
+            &format!("name: a torsion box's cabinet `{name}` would be over 40 characters; choose a shorter name"),
+        )?;
         let prefix = format!("{}_", crate::kit::prefix(&name));
         let existing: serde_json::Map<String, Value> = (self.params.as_array().into_iter())
             .flatten()
@@ -1084,12 +1094,13 @@ impl Torsion {
             }
         }
         for cell in 0..=nx {
-            let x0 = if cell == 0 { t } else { centre(cell) + t / 2.0 };
+            // a cross divider in dados reaches into the side or divider at each end
+            let x0 = if cell == 0 { t } else { centre(cell) + t / 2.0 } - self.dado;
             let x1 = if cell == nx {
                 l - t
             } else {
                 centre(cell + 1) - t / 2.0
-            };
+            } + self.dado;
             for j in 0..ny {
                 let y = fy + py * j as f64;
                 if overlaps(outer, [x0, y - t / 2.0, x1, y + t / 2.0]) {
@@ -1098,7 +1109,8 @@ impl Torsion {
             }
         }
         if !ribs.is_empty() {
-            cut("tool opening ribs", outer, t, high - 2.0 * t, ribs);
+            // the whole height: a rib in dados reaches into the skins
+            cut("tool opening ribs", outer, 0.0, high, ribs);
         }
         let linings = [
             [outer[0], outer[1], outer[2], o[1]],
@@ -1332,6 +1344,12 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
                     first.fits(zone),
                     &format!("the dog hole zone does not fit on `{target}`"),
                 )?;
+                // on a torsion box, inside its frame: every hole into a cell (#380)
+                let t = boxed.as_ref().map_or(0.0, |b| b.t);
+                check(
+                    zx >= t && zy >= t && zone[2] <= first.length() - t && zone[3] <= first.depth - t,
+                    &format!("the dog hole zone must be inside the torsion box's frame, {} from the edges", mm(t)),
+                )?;
                 (zone, DOG / 2.0)
             }
         };
@@ -1365,7 +1383,7 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
             let (commands, bodies, layout) = match boxed.cabinet(piece, body, at, boxed.spacing) {
                 Ok(b) => b,
                 Err(e) if e.starts_with("too many parts") => {
-                    return Err(boxed.too_many(&pieces, &names, &rows, usize::MAX));
+                    return Err(boxed.too_many(&pieces, &names, &rows, LIMIT));
                 }
                 Err(e) => return Err(e),
             };

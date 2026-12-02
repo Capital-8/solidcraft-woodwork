@@ -1416,6 +1416,11 @@ fn a_tool_goes_through_the_box_lined_with_boards() {
         cut.contains(&"Worktop box Divider 6") && cut.contains(&"Worktop box Cross divider 7.4"),
         "{cut:?}"
     );
+    // the ribs cut the whole height, in case they reach into the skins
+    assert_eq!(
+        (ribs["corner"][2].as_str(), ribs["height"].as_str()),
+        (Some("0 mm"), Some("120 mm"))
+    );
     let lining = named(&commands, "Worktop box Tool lining front");
     assert_eq!(lining["height"], "84 mm");
     assert!(summary["bodies"]
@@ -1458,6 +1463,12 @@ fn a_torsion_box_refuses() {
     p["_cabinet"]["joints"] = json!("finger");
     assert!(refused(p, &["A"], &torsion(json!({})).1)
         .starts_with("a torsion box takes no finger joints yet"));
+    let (p, m) = torsion(json!({"name": "Workbench top with a long name, 38 ch"}));
+    let err = refused(p, &["A"], &m);
+    assert!(err.starts_with("name: a torsion box's cabinet"), "{err}");
+    let (p, m) = torsion(json!({"dog_holes": "zone", "zone_x": 10, "zone_y": 100}));
+    assert!(refused(p, &["A"], &m)
+        .starts_with("the dog hole zone must be inside the torsion box's frame"));
     // so many ribs that the box is past one run: the spacing that fits named
     let (p, m) = torsion(json!({"rib_spacing_x": 54, "rib_spacing_y": 54}));
     let err = refused(p, &["A"], &m);

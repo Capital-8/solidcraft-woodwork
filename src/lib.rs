@@ -240,13 +240,6 @@ fn apply(
         .filter_map(|c| c["name"].as_str())
         .collect();
     for name in names {
-        let side = format!("{name} Side L");
-        if let Some(top) = worktop::owners(&side, &components).first() {
-            if settings && !retopped.iter().any(|r| r == top) {
-                retopped.push(top.to_string());
-            }
-            continue;
-        }
         let about = run("component.metadata", json!({"component": name}))?;
         // on a base (#281): Apply settings gives it no plinth
         let on_base = reached_base(&about, &tree, run);
@@ -258,7 +251,20 @@ fn apply(
             .as_str()
             .filter(|e| matches!(*e, "cabinet" | "corner"))
         else {
-            skipped.push(json!({"cabinet": name, "why": "not a box or corner cabinet"}));
+            // a worktop's torsion box (#380): its worktop made again with the settings, at
+            // the end; as made, it is left as it is
+            let side = format!("{name} Side L");
+            match (worktop::owners(&side, &components).first(), settings) {
+                (Some(top), true) => {
+                    if !retopped.iter().any(|r| r == top) {
+                        retopped.push(top.to_string());
+                    }
+                }
+                (Some(_), false) => skipped.push(
+                    json!({"cabinet": name, "why": "a worktop's torsion box: it takes the settings, not as made"}),
+                ),
+                _ => skipped.push(json!({"cabinet": name, "why": "not a box or corner cabinet"})),
+            }
             continue;
         };
         let entry = entry.to_string();

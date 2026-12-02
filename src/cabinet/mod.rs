@@ -115,6 +115,19 @@ impl Inside {
             "finger joints can't join a front board or a frame back yet, where three boards meet in a corner: choose another carcass joint",
         )?;
         let edge = kit.size(p, "joint_edge", 50.0)?;
+        let short = input.clear_h <= 2.0 * edge + 10.0;
+        // cross dividers meet a divider from both sides at the same place: two dados there
+        // must leave 3 mm, and two single biscuits there would meet
+        let opposed = cross.is_some_and(|(_, n)| n > 0) && input.dividers > 0.0;
+        let inside = p["joints_inner"].as_str().unwrap_or("none");
+        check(
+            !opposed || inside != "dado" || 2.0 * kit.size(p, "dado_depth", 6.0)? <= input.t - 3.0,
+            "`dado_depth`: cross dividers on both sides of a divider would groove it through; at most (thickness - 3 mm) / 2",
+        )?;
+        check(
+            !opposed || !short || inside != "biscuit",
+            "biscuits can't join cross dividers this low on both sides of a divider: choose another inside joint",
+        )?;
         Ok(Inside {
             front,
             slots: [
@@ -137,7 +150,7 @@ impl Inside {
                 ([start, pitch], n as u32)
             }),
             skins: p["_skins"] == true,
-            short: input.clear_h <= 2.0 * edge + 10.0,
+            short,
             pitch_mm,
         })
     }
@@ -243,13 +256,23 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
     let et = parameter("thickness", input.t, "panel thickness");
     // Dividers, the rail between drawers and doors and fixed shelves take the second method.
     let inner = input.dividers > 0.0 || input.mixed || (input.fixed && input.shelves > 0.0);
+    // cross dividers (#380) are joined by the inside's method too, with no divider
+    let crossed = p["_cross"].get(2).and_then(Value::as_u64).unwrap_or(0) > 0;
+    let inner = inner || crossed;
     // The sides reach the floor below a raised bottom (not on legs or casters).
     let closed = input.plinth > 0.0 && !matches!(input.plinth_type, "legs" | "casters");
     let joinery = Joinery::new(&kit, p, (input.t, &et), inner, closed)?;
     let side_mm = if back == "overlay" { d - input.bt } else { d };
     joinery.fits(CARCASS, side_mm, p, "the sides")?;
     joinery.fits(BOTTOM, side_mm, p, "the sides")?;
-    joinery.fits(INNER, input.shelf_d, p, "the dividers and the rail")?;
+    // behind a front board (#380) the dividers are a panel shallower
+    let front_t = if p["_front"] == true { input.t } else { 0.0 };
+    joinery.fits(
+        INNER,
+        input.shelf_d - front_t,
+        p,
+        "the dividers and the rail",
+    )?;
     // a top rail's single joints: the sides' over its depth, a divider's behind inset fronts
     if input.rails {
         joinery.slot_fits(CARCASS, RAIL_D, "a top rail")?;
@@ -1177,7 +1200,8 @@ impl Cabinet<'_> {
         } = self;
         let high = input.clear_h - 2.0 * SLOT_EDGE;
         let widths = self.cell_mm();
-        let fits = |w: f64| w >= 120.0 && w - 2.0 * SLOT_SIDE >= high;
+        // and room for a slot at all: the lowest box leaves none between the edges
+        let fits = |w: f64| w >= 120.0 && high > 0.0 && w - 2.0 * SLOT_SIDE >= high;
         let h = format!("({ech} - {})", mm(2.0 * SLOT_EDGE));
         let z = format!("{epl} + {et} + {}", mm(SLOT_EDGE));
         let target = [format!("{} {part}", kit.name)];

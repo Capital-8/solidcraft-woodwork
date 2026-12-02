@@ -1233,8 +1233,9 @@ length will do, but a wing longer than the worktop is high hits the floor when f
 
 With **Construction: Torsion box** each piece is a light, stiff box instead of a solid board: a top
 and a bottom skin over a frame and a grid of ribs, the way a Paulk-style workbench top is made.
-It is a regular cabinet, `<piece> box` (for example `Worktop box`), placed where the solid
-piece would be, its top skin's top where the solid top's would be:
+It is a regular cabinet, `<piece> box` (for example `Worktop box`), standing on the cabinets
+where the solid piece would: its underside where the solid top's is, so the work surface is the
+whole Box height above the cabinets (120 mm, not a solid top's 38):
 
 - **Skins**: its `Top` and `Bottom`, the whole piece, over the frame.
 - **Frame**: its `Side L` and `Side R`, a `Front` board and a `Back` board, between the skins.
@@ -1251,20 +1252,25 @@ worktop material's sheets and priced with them; ribs of one length are counted t
 
 **Dog holes** and the **cut-out** go through the top skin only. With dog holes, each rib spacing
 is rounded to a whole number of hole spacings (96, 192, 288 mm...) and every rib stands midway
-between two rows of holes, so each hole opens into a cell, at least 29 mm clear of a rib; the
+between two rows of holes, so each hole opens into a cell, 48 mm from the rib's centre (29 mm
+clear of its face with 18 mm boards, 26 mm with 24 mm boards). In a zone, the zone must be inside
+the frame, a board in from the edges. The
 run's message says when a spacing was rounded. A **tool**'s opening goes through the whole box, its
 ribs cut back and a board round the opening between the skins (`Tool lining front`, `back`,
 `L`, `R`); it must be a board clear of the frame.
 
 **Openings** cut a slot with round ends through the front board (and the back) into each cell
 between two ribs: the cell's width less 30 mm each side, the height between the skins less
-20 mm at the top and the bottom. A cell narrower than 120 mm inside gets none.
+20 mm at the top and the bottom. A cell narrower than 120 mm inside gets none, and so does one
+whose slot would be shorter than it is high, too short for its round ends: a 240 mm box of 18 mm
+boards leaves a 164 mm high slot, which a 174 mm cell (114 mm of slot) can't take. A higher box
+needs wider cells for its slots.
 
 Refused, with what to change: a Box height under twice Panel thickness and 40 mm (76 mm for 18 mm
 boards); a rib spacing under three times Panel thickness (54 mm); a piece bigger than the sheet
 (Cut list and worktop settings, less its trim: 2420 x 1200 mm by default), as skins are not
 joined yet; Worktop material Oak (a torsion box is sheet material); a mitred corner (choose
-Corner joint Butt); a side wing; Joinery Finger joints (three boards meet in each corner of the
+Corner joint Butt); a side wing; a name too long for the box's cabinet (40 characters with the piece's number and ` box`); Joinery Finger joints (three boards meet in each corner of the
 frame: choose another joint); and ribs so close that the box would need more than one run
 can do, which names the spacings that fit.
 

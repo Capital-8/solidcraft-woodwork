@@ -3481,3 +3481,32 @@ fn finger_joints_are_refused_where_three_boards_meet() {
     // skins alone, or ribs: two boards a corner, as in any cabinet
     assert!(build(&json!({"shelves": 0, "joints": "finger", "_skins": true})).is_ok());
 }
+
+#[test]
+fn cross_dividers_with_no_divider_take_the_inside_joint() {
+    let p = json!({"shelves": 0, "joints_inner": "dowels", "_cross": [150, 150, 2]});
+    let (commands, _) = build(&p).unwrap();
+    named(&commands, "Cabinet joint Side L Cross divider 1.1 dowels");
+    assert!(commands.iter().any(|c| c.1["name"] == "Cabinet_dowels"));
+}
+
+#[test]
+fn the_lowest_box_has_no_room_for_a_slot() {
+    // 76 mm: 40 mm between the skins, nothing left after 20 mm at the top and the bottom
+    let (commands, _) = build(&torsion(json!({"height": 76, "_openings": "front"}))).unwrap();
+    assert!(commands
+        .iter()
+        .all(|c| c.1["name"] != "Bench box Front slot 1"));
+}
+
+#[test]
+fn cross_dividers_on_both_sides_of_a_divider_refuse_what_would_meet() {
+    let err = build(&torsion(json!({"joints_inner": "dado", "dado_depth": 8}))).unwrap_err();
+    assert!(err.starts_with("`dado_depth`: cross dividers"), "{err}");
+    let err = build(&torsion(json!({"joints_inner": "biscuit"}))).unwrap_err();
+    assert!(
+        err.starts_with("biscuits can't join cross dividers"),
+        "{err}"
+    );
+    assert!(build(&torsion(json!({"joints_inner": "dado"}))).is_ok());
+}
