@@ -1709,18 +1709,31 @@ fn dog_holes_of_another_size_and_spacing() {
     // stand between
     let (p, m) = torsion(json!({"dog_holes": "all", "dog_d": 4}));
     assert_eq!(refused(p, &["A"], &m), "Dog hole diameter: at least 5 mm");
-    let (p, m) = torsion(json!({"dog_holes": "all", "dog_spacing": 25}));
+    let (p, m) = torsion(json!({"dog_holes": "all", "dog_spacing": 79}));
     assert_eq!(
         refused(p, &["A"], &m),
-        "Dog hole spacing: at least the diameter and 10 mm (30 mm)"
+        "Dog hole spacing: at least 80 mm (3 in)"
     );
-    let (p, m) = torsion(json!({"dog_holes": "all", "dog_spacing": 40}));
+    let (p, m) = torsion(json!({"dog_holes": "all", "dog_d": 75, "dog_spacing": 82}));
     assert_eq!(
         refused(p, &["A"], &m),
-        "Dog hole spacing: at least 48 mm for a torsion box's ribs to stand clear between the rows"
+        "Dog hole spacing: at least the diameter and 10 mm (85 mm)"
     );
-    // a solid top takes a close grid, and one made before has 20 on 96
-    let mut solid = torsion(json!({"dog_holes": "all", "dog_spacing": 40})).0;
+    let (p, m) = torsion(json!({"dog_holes": "all", "dog_d": 60, "dog_spacing": 85}));
+    assert_eq!(
+        refused(p, &["A"], &m),
+        "Dog hole spacing: at least 88 mm for a torsion box's ribs to stand clear between the rows"
+    );
+    // 3 in in an inch design
+    let mut inch = torsion(
+        json!({"dog_holes": "all", "units": "in", "dog_spacing": 3, "dog_d": 0.75,
+                                  "box_height": 4.75, "front_overhang": 25.196850393700785}),
+    )
+    .0;
+    inch["thickness"] = json!(1.5);
+    assert!(build(&inch, &names(&["A"]), &torsion(json!({})).1).is_ok());
+    // a solid top takes 80 mm, and one made before has 20 on 96
+    let mut solid = torsion(json!({"dog_holes": "all", "dog_spacing": 80})).0;
     solid["construction"] = json!("solid");
     solid["material"] = json!("Oak");
     assert!(build(&solid, &names(&["A"]), &torsion(json!({})).1).is_ok());

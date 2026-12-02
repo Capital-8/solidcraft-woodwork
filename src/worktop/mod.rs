@@ -1459,6 +1459,12 @@ pub fn build(p: &Value, cabinets: &[String], measure: &Value) -> Result<(Command
     let (dog, spacing) = (size("dog_d", 20.0)?, size("dog_spacing", 96.0)?);
     if dogs != "none" {
         check(dog >= 5.0 - 1e-6, "Dog hole diameter: at least 5 mm")?;
+        // a small grid makes many holes and a slow run: at least 80 mm (3 in in an inch design)
+        let least = if kit.unit == "in" { 76.2 } else { 80.0 };
+        check(
+            spacing >= least - 1e-6,
+            "Dog hole spacing: at least 80 mm (3 in)",
+        )?;
         check(
             spacing >= dog + 10.0 - 1e-6,
             &format!(

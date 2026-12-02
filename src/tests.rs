@@ -1726,3 +1726,13 @@ fn material_all_of_it_refuses_what_would_not_build_again() {
     assert!(err.unwrap_err().contains("has a timber frame"));
     assert!(written.is_empty());
 }
+
+#[test]
+fn the_worktop_hook_leaves_the_dog_holes_alone() {
+    // its reply names only the material, thickness and stock (and a picked worktop's saved
+    // values): a dog hole size being typed is never refilled (#380)
+    let reply = worktop_hook(&[], &[]);
+    for key in ["dog_d", "dog_spacing", "box_height", "opening_margin"] {
+        assert!(reply.get(key).is_none(), "{key}: {reply}");
+    }
+}
