@@ -839,3 +839,15 @@ fn a_corner_cabinet_is_finger_jointed_where_its_corners_are_open() {
     let right = finger(json!({"corner": "right"}));
     assert!(fingered(&right, "Back", "Side L") && fingered(&right, "Bottom", "Side R"));
 }
+
+#[test]
+fn a_long_count_counts_alike_rows_once() {
+    // under the app's 4096 characters: each row, as before
+    assert_eq!(summed(&["a", "b", "a"]), "a + b + a");
+    // past it (a torsion box's many ribs, #380): each alike row once, times how many
+    let long = "x".repeat(300);
+    let rows: Vec<&str> = (0..20)
+        .map(|i| if i < 14 { long.as_str() } else { "5" })
+        .collect();
+    assert_eq!(summed(&rows), format!("14*({long}) + 6*(5)"));
+}

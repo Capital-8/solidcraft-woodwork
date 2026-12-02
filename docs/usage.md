@@ -1120,6 +1120,10 @@ the picked cabinets, whichever way each faces (back to back, one turned across t
 | **Units** | The sizes in the dialog in mm or inches. Inches puts inch sizes in the fields you have not changed. |
 | **Layout** | **Kitchen runs**: runs along the walls, joined in corners. **Island or bench**: one rectangular top round all the picked cabinets (as Base frames them), its front the way the first picked cabinet faces, at the highest cabinet's top; a lower cabinet (for a table saw, say) and gaps are bridged, and the reply names them (`not_under_top`, and `uncovered`, the share of the rectangle round the cabinets, overhangs left out, that no cabinet stands on). Cabinets covering less than half of that rectangle are refused. |
 | **Corner joint** | Kitchen runs only. **Butt**: the longer run's piece goes through to the wall, the other stops against its front edge. **Mitre**: both go to the walls and are cut on the line from the inside corner to the outside one (45 degrees when both are equally deep). |
+| **Construction** | **Solid**: one board a piece, as always. **Torsion box**: skins over a grid of ribs, built as a cabinet a piece (see [Torsion box](#torsion-box)). |
+| **Box height** | Torsion box: from the bottom skin's underside to the top skin's top, 120 mm by default. It takes the place of Worktop thickness. |
+| **Rib spacing along**, **Rib spacing across** | Torsion box: between the ribs' centres, along the piece and front to back, 192 mm by default. |
+| **Openings** | Torsion box: **None**, or a rounded slot into each cell through the **Front** (or **Front and back**). |
 | **Thickness** | In Woodwork settings (Worktop thickness), 38 mm by default. |
 | **Front overhang** | Past the front of the deepest cabinet of the run (doors stand about 20 mm proud). |
 | **Back overhang** | Past the back of the cabinets, for a bench that stands free (0, flush with the wall, by default). In an L or a U every run's back edge moves out by it. |
@@ -1220,6 +1224,52 @@ worktop's end, so it folds down out of the way when it is not needed. It is a pa
 straight down. Drive the joint to fold it. Hold it up with a pair of folding shelf brackets
 under it; they and the hinges are not drawn or counted in the cut list's hardware. Any wing
 length will do, but a wing longer than the worktop is high hits the floor when folded.
+
+### Torsion box
+
+![A 2420 x 1200 torsion box bench top of birch plywood, with dog holes between the ribs and a slot into each cell in the front.](images/torsion-box.png)
+
+*A 2420 x 1200 torsion box bench top of birch plywood, with dog holes between the ribs and a slot into each cell in the front.*
+
+With **Construction: Torsion box** each piece is a light, stiff box instead of a solid board: a top
+and a bottom skin over a frame and a grid of ribs, the way a Paulk-style workbench top is made.
+It is a regular cabinet, `<piece> box` (for example `Worktop box`), placed where the solid
+piece would be, its top skin's top where the solid top's would be:
+
+- **Skins**: its `Top` and `Bottom`, the whole piece, over the frame.
+- **Frame**: its `Side L` and `Side R`, a `Front` board and a `Back` board, between the skins.
+- **Ribs**: front to back, its dividers (`Divider 1`, `Divider 2`, ...), their centres **Rib
+  spacing along** apart from the left side's; across, its cross dividers between them
+  (`Cross divider 2.1` is the first from the front in the second cell), **Rib spacing across**
+  apart from the front board's.
+
+Every board is Panel thickness (Woodwork settings, 18 mm by default), and the joints are the
+design's joinery, as for any cabinet: the carcass's method for the frame and the skins, the
+inside's for the ribs. With Joinery Dado the ribs sit in grooves in both skins, as deep as Dado
+depth. The joints' fasteners are on the cut list's hardware, and the boards are laid out on the
+worktop material's sheets and priced with them; ribs of one length are counted together.
+
+**Dog holes** and the **cut-out** go through the top skin only. With dog holes, each rib spacing
+is rounded to a whole number of hole spacings (96, 192, 288 mm...) and every rib stands midway
+between two rows of holes, so each hole opens into a cell, at least 29 mm clear of a rib; the
+run's message says when a spacing was rounded. A **tool**'s opening goes through the whole box, its
+ribs cut back and a board round the opening between the skins (`Tool lining front`, `back`,
+`L`, `R`); it must be a board clear of the frame.
+
+**Openings** cut a slot with round ends through the front board (and the back) into each cell
+between two ribs: the cell's width less 30 mm each side, the height between the skins less
+20 mm at the top and the bottom. A cell narrower than 120 mm inside gets none.
+
+Refused, with what to change: a Box height under twice Panel thickness and 40 mm (76 mm for 18 mm
+boards); a rib spacing under three times Panel thickness (54 mm); a piece bigger than the sheet
+(Cut list and worktop settings, less its trim: 2420 x 1200 mm by default), as skins are not
+joined yet; Worktop material Oak (a torsion box is sheet material); a mitred corner (choose
+Corner joint Butt); a side wing; and ribs so close that the box would need more than one run
+can do, which names the spacings that fit.
+
+Picking any board of the box and opening Worktop starts the dialog at its values, as for a
+solid top. **Apply settings** makes the worktop again with the joinery and Panel thickness of the
+settings. A worktop made before this version is Solid.
 
 ## Cut list
 

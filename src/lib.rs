@@ -234,7 +234,19 @@ fn apply(
     // follows a cabinet that changed size, whether or not the settings change the cabinet.
     let tree = run("component.list", json!({}))?;
     let mut rebased: Vec<String> = Vec::new();
+    // the worktops whose torsion box (#380) is among them: each made again at the end
+    let mut retopped: Vec<String> = Vec::new();
+    let components: Vec<&str> = (tree["components"].as_array().into_iter().flatten())
+        .filter_map(|c| c["name"].as_str())
+        .collect();
     for name in names {
+        let side = format!("{name} Side L");
+        if let Some(top) = worktop::owners(&side, &components).first() {
+            if settings && !retopped.iter().any(|r| r == top) {
+                retopped.push(top.to_string());
+            }
+            continue;
+        }
         let about = run("component.metadata", json!({"component": name}))?;
         // on a base (#281): Apply settings gives it no plinth
         let on_base = reached_base(&about, &tree, run);
@@ -318,6 +330,16 @@ fn apply(
         again["selection"] = json!([]);
         run("select.clear", json!({}))?;
         execute("base", &again, run)?;
+    }
+    // A torsion box's worktop, as Worktop run again by its name: with the joinery and Panel
+    // thickness of the settings (#380).
+    for (i, top) in retopped.iter().enumerate() {
+        let fraction = (count + i) as f64 / (count + retopped.len()) as f64;
+        run("_progress", json!({"fraction": fraction, "message": top}))?;
+        run("select.clear", json!({}))?;
+        let again = json!({"name": top, "_remake": true, "selection": []});
+        execute("worktop", &again, run)?;
+        applied.push(top.clone());
     }
     let with = if settings {
         "with the settings"
@@ -2182,6 +2204,10 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 "occurrence.ground",
                 json!({"occurrence": made["occurrence"], "grounded": true}),
             )?;
+            // what the run adds for a torsion box is not remembered: the settings are read again
+            for key in ["_cabinet", "_params"] {
+                params.as_object_mut().map(|all| all.remove(key));
+            }
             let mut values = edit::remember("worktop", &params, &name);
             values[edit::KEY]["cabinets"] = json!(cabinets);
             run(
@@ -2640,7 +2666,7 @@ pub fn dialog(entry: &str, values: &Value, run: Run) -> Result<Value, String> {
             return Ok(json!({}));
         };
         // only a worktop that is still in the design (a deleted or renamed one leaves its
-        // file): its body, or its first piece, is there
+        // file): its body, or its first piece, is there, or their torsion box's top (#380)
         let design = run(
             "document.inspect",
             json!({"bodies": "names", "timeline": false}),
@@ -2655,7 +2681,9 @@ pub fn dialog(entry: &str, values: &Value, run: Run) -> Result<Value, String> {
                     .any(|b| *b == body)
             };
             (picked.iter()).any(|b| worktop::piece_of(b, name))
-                && (there(name.to_string()) || there(format!("{name} 1")))
+                && [name.to_string(), format!("{name} 1")]
+                    .into_iter()
+                    .any(|piece| there(format!("{piece} box Top")) || there(piece))
         };
         let kept = run("_get_blob", json!({"name": file}));
         return Ok(match kept {

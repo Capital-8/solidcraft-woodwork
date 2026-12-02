@@ -72,3 +72,27 @@ Worktop over selected cabinets, and boards bought to length.
   measures it by mesh, so at any angle (`cutlist::turned` always takes a worktop name ending ` Wing`). That cut is not remembered: Edit cabinet drops it, and a tool moved on a run again
   leaves the old one. `piece_of` counts the three tool parts as the worktop's, so a run again
   replaces them and picking one makes the worktop again.
+- Torsion box (#380, `construction: torsion`, `worktop::Torsion`): each piece is a regular cabinet,
+  `<piece> box`, built by `cabinet::build` (no boards of the worktop's own): `_cabinet` (Woodwork
+  settings as a new cabinet takes them, in mm, set by `lib.rs`) under the size (the piece's length
+  and depth, `box_height`), `dividers` and the internal options `_skins`, `_front`, `_openings`,
+  `back: frame`, `_divider_pitch` and `_cross` (`docs/dev/cabinet.md`), `_existing` from the
+  design's parameters with its prefix (`_params`), so a box made again changes them. Ribs
+  (`worktop::ribs`): from the frame board's centre inward, `spacing` apart, up to half a pitch
+  before the far one's; with dog holes the pitch a whole number of `GRID` and the ribs on the
+  lines midway between rows (from the grid's first centre on that piece), the rounding said in
+  `summary.message`. In the worktop's commands each box is `component.create` (the cabinet's
+  commands, back with `component.activate`); dog holes and the cut-out (`targets` `<box> Top`, a
+  skin thick) and the tool (`Torsion::tool`: skins cut, the ribs it crosses cut a board wider,
+  `<box> Tool lining front|back|L|R` between the skins) are cut in its frame (`in_box`: from the
+  piece's middle, X along, Y to the wall), activating it again; then, last, `occurrence.move`
+  with `_component` (`lib.rs`'s `component` puts in the occurrence `component.create` gave) and
+  the matrix that turns X to the piece's `right`, Y to its `back`, and moves it to the piece's
+  middle at the top's underside. Moved first, what is made in a component after it moved is not
+  placed (0.53). Refused: `_sheet` smaller than a piece, a mitred piece, a material not in
+  `material::SHEETS`, `wing`, the sizes in the plan, and past `LIMIT` (230 commands) the
+  spacings, a step (`GRID` or 16 mm) wider at a time, that fit (`Torsion::too_many`). `piece_of`
+  and `file_owner` take the box's boards (`box_part`: ` box Top`, ` 2 box Divider 3`, ...), and the
+  run checks a picked body for a worktop's piece before a cabinet's (its boards have a `Side L`);
+  `cutlist::turned` leaves them out (`box_board`). Apply settings makes a box's worktop again
+  (`_remake`) after the cabinets, with the settings. `_cabinet` and `_params` are not remembered.

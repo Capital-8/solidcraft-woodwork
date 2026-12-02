@@ -966,7 +966,8 @@ impl Torsion {
         )?;
         let layout = [0, 1].map(|i| ribs([l, d][i], t, spacing[i], rows.map(|r| r[i])));
         let [(fx, px, nx), (fy, py, ny)] = layout;
-        let prefix = format!("{}_", crate::kit::prefix(body));
+        let name = format!("{body} box");
+        let prefix = format!("{}_", crate::kit::prefix(&name));
         let existing: serde_json::Map<String, Value> = (self.params.as_array().into_iter())
             .flatten()
             .filter_map(|q| {
@@ -976,7 +977,7 @@ impl Torsion {
             .collect();
         let mut c = self.cabinet.clone();
         let fields = json!({
-            "name": format!("{body} box"), "units": "mm", "width": round(l), "height": self.height,
+            "name": name, "units": "mm", "width": round(l), "height": self.height,
             "depth": round(d), "dividers": nx, "doors": 0, "drawers": 0, "shelves": 0,
             "plinth": 0, "top": "full", "wall_mount": "none", "shelf_pins": false,
             "back": "frame", "back_thickness": t, "labels": false, "double_dividers": false,
@@ -1145,6 +1146,13 @@ fn box_part(rest: &str, sep: char) -> bool {
         _ => rest,
     };
     rest.strip_prefix(&word("box ")).is_some_and(part)
+}
+
+/// Whether `body` is a board of a worktop's torsion box (#380), whatever the worktop's name:
+/// it stands square, turned only by quarter turns, so the cut list measures it by its box.
+pub fn box_board(body: &str) -> bool {
+    body.match_indices(" box ")
+        .any(|(i, _)| box_part(&body[i..], ' '))
 }
 
 /// The worktop's commands, made in its own component that stays on the origin, and its

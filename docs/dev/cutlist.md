@@ -6,7 +6,10 @@ Cut list, edge banding and grain, door clashes, hardware list, cutting layouts, 
   otherwise (an open door, a turned cabinet) by `model.mesh` in the body's own component: one
   extra command per such board, so about 250 of them at most. A board turned inside its own
   component (a sketch drawn at an angle) is measured by its smallest enclosing box, its
-  thickness across its largest flat faces (`cutlist::extents`).
+  thickness across its largest flat faces (`cutlist::extents`). A worktop's torsion box's board
+  (`worktop::box_board`, #380) stands square, turned by quarter turns, so it goes by its box
+  whatever its dog holes or slots take out (its top skin's mesh is over the app's 16384
+  triangles).
 - Door clashes (`cutlist::clashes`, #140, the reply's `clashes` and `Clash` CSV lines): a box
   cabinet's edge door (the one nearest a side with `<Side> hinge plate` features) and any other
   cabinet's ` Door`, ` Front` or integrated ` Box front` (its drawer has no `Front`) body within

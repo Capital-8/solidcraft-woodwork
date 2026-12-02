@@ -279,6 +279,13 @@ SHOTS = [
                               "zone_y": 100, "zone_length": 800, "zone_width": 400, "cutout": "rebated",
                               "cutout_length": 300, "cutout_width": 200, "cutout_x": 1400, "cutout_y": 300})],
      cam([0, 0, 450], 3200, pitch=0.5)),
+    ("torsion-box", "A 2420 x 1200 torsion box bench top of birch plywood, with dog holes between the ribs and a "
+                    "slot into each cell in the front.",
+     [lambda: run("cabinet", {"name": "A", "width": 1200, "doors": 2}), pick("A Top"),
+      lambda: run("worktop", {"name": "Bench", "material": "Birch plywood", "layout": "island", "left_overhang": 610,
+                              "right_overhang": 610, "front_overhang": 320, "back_overhang": 320,
+                              "construction": "torsion", "dog_holes": "all", "openings": "front"})],
+     cam([0, 0, 450], 3600, pitch=0.5)),
 ]
 
 

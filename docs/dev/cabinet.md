@@ -111,6 +111,23 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   - A group's parameter the user wrote with a subtraction of their own (`Top_l1 - 50 mm`) keeps
     its members in the run, and the base lowers them as it lowers any other
     (`Run_A_height - 208 mm`), so they keep following what they followed (#354).
+- **Torsion box options** (#380, `Inside` in `cabinet/mod.rs`): internal keys a worktop's torsion
+  box passes, not dialog fields, off by default (a cabinet without them builds as before):
+  `_skins` (top and bottom the whole width over the sides, the sides between them, their ends
+  joined into the skins by the carcass's and bottom's method: `Cabinet::between`), `_front` (a
+  `Front` board a panel thick between the sides and skins, as `back: frame`'s `Back`:
+  `Cabinet::frame_board`, joined to all four by the carcass's method; the dividers start behind
+  it, `ein` a panel), `_openings` (`front`/`both`: `Cabinet::slots`, per compartment at least
+  120 mm wide inside a box and two cylinders, `SLOT_SIDE` 30 and `SLOT_EDGE` 20 mm in, a pattern
+  over the next compartments as wide), `_divider_pitch` (`[start, pitch]` mm: the parameters
+  `<Prefix>_divider_start`, `_divider_pitch`; `cell_x` and `cell_w` follow; up to 40 dividers
+  then) and `_cross` (`[start, pitch, count]`: `Cross divider <cell>.<n>` in each compartment,
+  `<Prefix>_cross_start`, `_cross_pitch`, each end into the side or divider by the inside's
+  method as fixed shelves, `Joinery::stack_along` one cut and a pattern front to back, dados
+  and single fasteners too). Joints whose run (the clear height) has no room for a row
+  (`2*joint_edge + 10`) take one fastener in the middle (`Joint::single`); one right of a
+  board with one on its left goes a quarter along (`between`). A count's parameter past the
+  app's 4096 characters counts alike rows once (`joint::summed`).
 - **Joinery at build** (`src/joint/`): the cabinet's `joints` (a Woodwork setting, filled in by
   `settings::design`; carcass: sides to bottom and top, a `top: rails` cabinet's rails one fastener each,
   `Joint::single`) is `none`, `dowels` (the default), `confirmat` or `screws` (4 x 50 mm, a thinner confirmat: `SCREW`), `cam` (thread hole in the face board, cam housing and shank in the end board from the face
