@@ -1454,6 +1454,13 @@ fn a_torsion_box_refuses() {
         refused(p, &["K", "A", "C"], &kitchen()),
         "a torsion box needs square ends: choose Corner joint Butt"
     );
+    // so many ribs that the box is past one run: the spacing that fits named
+    let (p, m) = torsion(json!({"rib_spacing_x": 54, "rib_spacing_y": 54}));
+    let err = refused(p, &["A"], &m);
+    assert!(
+        err.starts_with("too many ribs for one run: Rib spacing along "),
+        "{err}"
+    );
     // too many joints for one run: the spacing that fits named
     let mut p = torsion(json!({})).0;
     p["_cabinet"]["joints"] = json!("cam");
@@ -1510,4 +1517,21 @@ fn a_torsion_box_board_is_a_piece_of_its_worktop() {
         .unwrap()
         .push(body("Worktop box Side L", [0.0; 3], [1.0; 3]));
     assert!(build(&p, &names(&["A"]), &m).is_ok());
+}
+
+#[test]
+fn a_torsion_box_in_inches() {
+    // the dialog's inch defaults: 4.75 in high, ribs 7.5 in apart; the box's sizes in mm
+    let (mut p, m) = torsion(
+        json!({"units": "in", "box_height": 4.75, "rib_spacing_x": 7.5,
+                                    "rib_spacing_y": 7.5, "front_overhang": 25.196850393700785}),
+    );
+    p["thickness"] = json!(1.5);
+    let (commands, summary) = build(&p, &names(&["A"]), &m).unwrap();
+    assert_eq!(summary["thickness"], 120.65);
+    assert_eq!(summary["ribs"][0]["along"], json!([199.5, 190.5, 12]));
+    assert_eq!(
+        named(&commands, "Worktop_box_height")["expression"],
+        "120.65 mm"
+    );
 }

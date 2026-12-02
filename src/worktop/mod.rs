@@ -833,7 +833,7 @@ pub fn owners<'a>(body: &str, components: &[&'a str]) -> Vec<&'a str> {
 /// The most commands a worktop's run may send, as a cabinet's (`cabinet::build`): the run
 /// itself takes the rest of the app's 256.
 const LIMIT: usize = 230;
-/// A torsion box's slot clear of... see `cabinet`; the boards round a tool's opening (#380).
+/// The boards round a tool's opening through a torsion box (#380).
 const LININGS: [&str; 4] = ["front", "back", "L", "R"];
 
 /// A torsion box's ribs one way (#380): the first one's centre from the frame board's outside
@@ -909,15 +909,15 @@ impl Torsion {
         )?;
         let cabinet = p["_cabinet"].clone();
         let t = cabinet["thickness"].as_f64().unwrap_or(18.0);
-        let height = kit.size(p, "box_height", 120.0)?;
+        let height = round(kit.size(p, "box_height", 120.0)?);
         let least = 2.0 * t + 40.0;
         check(
             height >= least - 1e-6,
             &format!("Box height: at least {} for {} boards", mm(least), mm(t)),
         )?;
         let spacing = [
-            kit.size(p, "rib_spacing_x", 192.0)?,
-            kit.size(p, "rib_spacing_y", 192.0)?,
+            round(kit.size(p, "rib_spacing_x", 192.0)?),
+            round(kit.size(p, "rib_spacing_y", 192.0)?),
         ];
         for (s, what) in spacing.iter().zip(["along", "across"]) {
             check(
@@ -966,6 +966,8 @@ impl Torsion {
         )?;
         let layout = [0, 1].map(|i| ribs([l, d][i], t, spacing[i], rows.map(|r| r[i])));
         let [(fx, px, nx), (fy, py, ny)] = layout;
+        // the cabinet's most dividers (`cabinet::input`): more would be past a run anyway
+        check(nx <= 40, "too many parts for one run")?;
         let name = format!("{body} box");
         let prefix = format!("{}_", crate::kit::prefix(&name));
         let existing: serde_json::Map<String, Value> = (self.params.as_array().into_iter())
