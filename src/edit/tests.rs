@@ -757,6 +757,9 @@ fn the_drawer_builder_refuses_a_place_or_a_drawer_the_stack_has_not() {
         refused(json!({"remove_drawer": 4})),
         "Remove drawer: the stack has 3 drawers"
     );
+    // Drawers beside a stack follows the stack
+    let (_, p) = merge(&made[KEY], &json!({"drawers": 5}), &json!({})).unwrap();
+    assert_eq!(p["drawers"], 3);
     // a corner cabinet has no drawer stack
     let corner = remember("corner", &json!({}), "C");
     assert!(merge(&corner[KEY], &json!({"add_drawer": 100}), &json!({})).is_err());

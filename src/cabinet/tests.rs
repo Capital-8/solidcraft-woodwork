@@ -3160,7 +3160,7 @@ fn a_drawer_stack_puts_each_front_at_its_own_height() {
     assert_eq!(front(2)["height"], "160 mm");
     assert_eq!(
         front(3)["corner"][2],
-        "0 mm + 0 mm + Cabinet_reveal + 400 mm + 2*Cabinet_reveal"
+        "0 mm + 0 mm + Cabinet_reveal + (240 mm + Cabinet_reveal) * 1 + (160 mm + Cabinet_reveal) * 1"
     );
     // the joint's point: the front's lower edge, 2 + 240 + 2 + 160 + 2
     let slides: Vec<&Value> = (commands.iter())
@@ -3253,4 +3253,25 @@ fn a_drawer_stack_refuses_what_does_not_fit() {
     assert!(checked(&stacked(three, json!({"doors": 1})))
         .unwrap_err()
         .contains("takes no doors"));
+}
+
+#[test]
+fn drawers_without_a_stack_build_from_the_one_their_fields_give() {
+    // #393: one path. Drawers 3 with a 140 mm top front: the stack worked out from the two
+    // fields, all box, the same expressions as before (the lower two share what is left)
+    let (commands, _) = build(&json!({"drawers": 3, "drawer_height": 140})).unwrap();
+    let share = "((Cabinet_height - 0 mm - 2*0 mm - 4*Cabinet_reveal - Cabinet_drawer_height) / 2)";
+    let front = |n: usize| named(&commands, &format!("Cabinet Drawer {n} Front"));
+    assert_eq!(front(1)["height"], share);
+    assert_eq!(front(3)["height"], "Cabinet_drawer_height");
+    assert_eq!(
+        front(3)["corner"][2],
+        format!("0 mm + 0 mm + Cabinet_reveal + ({share} + Cabinet_reveal) * 2")
+    );
+    let p = json!({"drawers": 3, "drawer_height": 140});
+    let input = input::read(&Kit::new(&p).unwrap(), &p).unwrap();
+    assert_eq!(
+        input.fronts(),
+        vec![(286.0, false), (286.0, false), (140.0, false)]
+    );
 }

@@ -58,9 +58,15 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   each front at least the drawer front height's floor, the fronts with a reveal under each and one
   over the top within the room (`open_above`, the open space, which `cabinet::stack_message` says
   after an Edit), no doors beside it, a sled only on runners (`slide_type` is in Edit's file,
-  `edit::shown`, for the hook's check). `drawers` builds each drawer from `places` (front height,
-  lower edge as an expression and in mm, sled): the stack's fronts as `mm` constants from
-  `edraw` up, a reveal between, the space above open; the per-drawer code is the same for both.
+  `edit::shown`, for the hook's check). One path for every drawer cabinet: `drawers::stack` gives the
+  drawers bottom up (front height as an expression and in mm, sled), the remembered stack's
+  fronts as `mm` constants, else the stack Drawers and Drawer front height give, all box (the
+  height rules are there: alike, the top one `drawer_height` and the rest sharing what is left,
+  or `drawer_height` beside doors; in mm `Input::fronts`), so a cabinet without a stack builds
+  exactly as before and follows those fields and their parameters. `places` puts each front's
+  lower edge at `edraw` plus the fronts below in runs of one height, `(height + reveal) * n`
+  (the same expressions as before for drawers alike); the space above a remembered stack is
+  open.
   A stack's top drawer on strips has its box as the others' (pitch less the strip), not up to
   the top. A **sled** is no box: `Drawer <n> Bottom` (`<Prefix>_sled_bottom`, from the front's
   back less `et/2` to the box's back) and its front; on dado runners `Bottom rabbet L|R` cut it

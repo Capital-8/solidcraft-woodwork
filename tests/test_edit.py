@@ -227,3 +227,15 @@ def test_the_drawer_builder_on_metal_slides_and_an_older_cabinet(approval):
     older = cli([plugin(approval, "cabinet", {"drawers": 2}), *edit(remove_drawer=1, add_drawer=140), MEASURE])
     box = boxes(older[3])
     assert [box[f"Cabinet Drawer {n} Front"][2:6:3] for n in (1, 2)] == [[2, 359], [361, 501]], sorted(box)
+    # Drawers 3 builds as before, from the stack its fields give: three alike in 720 mm, and the
+    # builder works on it: full, a drawer added is refused; drawer 2 replaced by a 140 mm one
+    three = cli([plugin(approval, "cabinet", {"drawers": 3}), MEASURE, *edit(remove_drawer=2, add_drawer=140, add_at=2), MEASURE])
+    box = boxes(three[1])
+    fronts = [box[f"Cabinet Drawer {n} Front"][2:6:3] for n in (1, 2, 3)]
+    assert fronts == [[2, 239.333], [241.333, 478.667], [480.667, 718]], fronts
+    assert len([n for n in box if " Drawer " in n]) == 3 * 6, sorted(box)
+    box = boxes(three[4])
+    fronts = [box[f"Cabinet Drawer {n} Front"][2:6:3] for n in (1, 2, 3)]
+    assert fronts == [[2, 239.333], [241.333, 381.333], [383.333, 620.667]], fronts
+    why = refused([plugin(approval, "cabinet", {"drawers": 3}), *edit(add_drawer=140)])
+    assert "Add a drawer: 140 mm doesn't fit; 0 mm is left" in why, why

@@ -26,6 +26,54 @@ pub const STOP: f64 = 20.0;
 pub const SLIDE_EDGE: f64 = 5.0;
 const HANDLE_EDGE: f64 = 40.0; // a handle at the top or bottom: from the front's edge
 
+/// A cabinet's drawers bottom up (#393): each front's height as an expression and in mm, and
+/// whether it is a sled. The remembered stack, each its own height; else the one Drawers and
+/// Drawer front height give, all box drawers: alike, or the top one `drawer_height` and the rest
+/// sharing what is left, or beside doors all `drawer_height` (`Input::fronts`, in mm).
+fn stack(cabinet: &Cabinet) -> Vec<(String, f64, bool)> {
+    let Cabinet {
+        eh,
+        epl,
+        ein,
+        er,
+        edh,
+        ..
+    } = cabinet;
+    let fronts = cabinet.input.fronts();
+    if cabinet.input.stack.is_some() {
+        return (fronts.into_iter())
+            .map(|(front, sled)| (mm(front), front, sled))
+            .collect();
+    }
+    let count = fronts.len();
+    // The fronts' room: the height above the plinth, less the panels round inset fronts.
+    let room = format!("{eh} - {epl} - 2*{ein}");
+    // The fronts below the top one, and the top one.
+    // ponytail: `_drawer_height` set to 0 in Parameters gives fronts of 0 and the rebuild
+    // fails; all alike, or 150 beside doors, is chosen through Edit cabinet.
+    let (front_h, top_h) = match edh {
+        Some(edh) if cabinet.input.mixed => (edh.clone(), edh.clone()),
+        Some(edh) => (
+            format!(
+                "(({room} - {}*{er} - {edh}) / {})",
+                count + 1,
+                count.max(2) - 1
+            ),
+            edh.clone(),
+        ),
+        None => {
+            let equal = format!("(({room} - {}*{er}) / {})", count + 1, count.max(1));
+            (equal.clone(), equal)
+        }
+    };
+    (fronts.into_iter().enumerate())
+        .map(|(i, (front, sled))| {
+            let expression = if i + 1 == count { &top_h } else { &front_h };
+            (expression.clone(), front, sled)
+        })
+        .collect()
+}
+
 /// A stack of drawers: a front, overlay or inset, and behind it a box that runs on slides. They
 /// are alike, or the top one is `drawer_height` and the rest share what is left, or beside
 /// doors all are `drawer_height`; or each its own height and kind, from a drawer stack (#393),
@@ -36,7 +84,6 @@ pub fn build(cabinet: &Cabinet) {
         ew,
         eh,
         et,
-        epl,
         eiw,
         eshelf_d,
         er,
@@ -44,7 +91,6 @@ pub fn build(cabinet: &Cabinet) {
         efront,
         eback,
         edraw,
-        edh,
         ..
     } = cabinet;
     let Input {
@@ -64,7 +110,7 @@ pub fn build(cabinet: &Cabinet) {
         under,
         box_fingers: fingers,
         integrated,
-        stack,
+        stack: remembered,
         ..
     } = cabinet.input;
     let panel =
@@ -74,49 +120,29 @@ pub fn build(cabinet: &Cabinet) {
     // integrated: the width less the panels round inset fronts and the reveals.
     let framed = cabinet.input.framed_drawers;
     let gap_mm = er;
-    // The fronts' room: the height above the plinth, less the panels round inset fronts.
-    let room = format!("{eh} - {epl} - 2*{ein}");
-    // The fronts below the top one, and the top one.
-    // ponytail: `_drawer_height` set to 0 in Parameters gives fronts of 0 and the rebuild
-    // fails; all alike, or 150 beside doors, is chosen through Edit cabinet.
-    let (front_h, top_h) = match edh {
-        Some(edh) if mixed => (edh.clone(), edh.clone()),
-        Some(edh) => (
-            format!(
-                "(({room} - {}*{gap_mm} - {edh}) / {})",
-                count + 1,
-                count.max(2) - 1
-            ),
-            edh.clone(),
-        ),
-        None => {
-            let equal = format!("(({room} - {}*{gap_mm}) / {})", count + 1, count.max(1));
-            (equal.clone(), equal)
-        }
-    };
     // Each drawer's front height and lower edge, as expressions and the edge in mm, and whether
-    // it is a sled: a stack's (#393) each its own height, from the lowest front up with a reveal
-    // between; else as above.
-    let fronts = cabinet.input.fronts();
-    let mut below = 0.0;
-    let places: Vec<(String, String, f64, bool)> = (fronts.iter().enumerate())
-        .map(|(i, &(front, sled))| {
-            let place = match stack {
-                Some(_) => (
-                    mm(front),
-                    format!("{edraw} + {} + {i}*{gap_mm}", mm(below)),
-                    drawer_z + below + reveal * i as f64,
-                    sled,
-                ),
-                None => (
-                    if i + 1 == count { &top_h } else { &front_h }.clone(),
-                    format!("{edraw} + ({front_h} + {gap_mm}) * {i}"),
-                    drawer_z + (front_mm + reveal) * i as f64,
-                    sled,
+    // it is a sled, from the cabinet's stack (`stack`): bottom up, a reveal under each. The
+    // fronts below are counted in runs of the same height, `(height + reveal) * n`.
+    let all = stack(cabinet);
+    let places: Vec<(String, String, f64, bool)> = (all.iter().enumerate())
+        .map(|(i, (front, _, sled))| {
+            let mut runs: Vec<(&String, f64, usize)> = Vec::new();
+            for (below, below_mm, _) in &all[..i] {
+                match runs.last_mut() {
+                    Some(run) if run.0 == below => run.2 += 1,
+                    _ => runs.push((below, *below_mm, 1)),
+                }
+            }
+            let (z, z_mm) = match runs.is_empty() {
+                true => (format!("{edraw} + ({front} + {gap_mm}) * 0"), drawer_z),
+                false => (
+                    (runs.iter())
+                        .map(|(h, _, n)| format!(" + ({h} + {gap_mm}) * {n}"))
+                        .fold(edraw.clone(), |z, run| z + &run),
+                    (runs.iter()).fold(drawer_z, |z, (_, h, n)| z + (h + reveal) * *n as f64),
                 ),
             };
-            below += front;
-            place
+            (front.clone(), z, z_mm, *sled)
         })
         .collect();
     // Wooden runners: the box stands `play` clear of each side, on a bottom wider than it that
@@ -146,7 +172,7 @@ pub fn build(cabinet: &Cabinet) {
         None => format!("{et} - {depth} + {play}"),
     });
     // A sled's bottom (#393): a parameter while there is a sled.
-    let sb = (fronts.iter().any(|f| f.1)).then(|| {
+    let sb = (places.iter().any(|p| p.3)).then(|| {
         kit.parameter(
             "sled_bottom",
             cabinet.input.sled_bottom,
@@ -332,7 +358,7 @@ pub fn build(cabinet: &Cabinet) {
         // the rail. The front's height stays as it is.
         // A stack's top drawer has the open space above it (#393): its box as the others'.
         let box_h = match &strip {
-            Some([_, sh]) => match i + 1 == count && stack.is_none() {
+            Some([_, sh]) => match i + 1 == count && remembered.is_none() {
                 true => format!("({limit} - {play}) - ({bz})"),
                 false => format!("({pitch} - {sh} - {play} - {bb})"),
             },

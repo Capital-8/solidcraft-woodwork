@@ -677,6 +677,14 @@ fn stack(
         number("remove_drawer"),
     );
     if add <= 0.0 && remove <= 0.0 {
+        // a Drawers changed beside a stack changes nothing: the stack's count stays
+        if let Some(n) = params
+            .get("drawer_stack")
+            .and_then(Value::as_array)
+            .map(Vec::len)
+        {
+            params.insert("drawers".into(), json!(n));
+        }
         return Ok(());
     }
     let mut stack = match params.get("drawer_stack").and_then(Value::as_array) {

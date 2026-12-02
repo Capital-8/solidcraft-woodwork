@@ -160,8 +160,9 @@ space above the top drawer stays open, with no front. The run says the stack:
 `Drawers from the bottom: 240 box, 160 sled, 140 box; 172 mm open above.` A drawer too tall for
 what is left is refused (`Add a drawer: 300 mm doesn't fit; 158 mm is left`), as are a place or a
 drawer the stack doesn't have, and doors beside a stack. Edit of other fields and Apply settings
-keep the stack; Match selected doesn't take it. A cabinet made with Drawers keeps them until its
-first Add or Remove, which takes its drawers as they are (all boxes) as the stack.
+keep the stack; Match selected doesn't take it. Every drawer cabinet is built from a stack: one made with
+Drawers and Drawer front height gets it from those two fields (exactly the drawers they give, all
+boxes), which it follows until its first Add or Remove; from then on its stack is remembered.
 
 A **sled** is a flat bottom and a front, no sides or back, for a tool: the bottom is **Sled bottom
 thickness** (Woodwork settings, Drawer settings: 18 mm by default, 6 to 40; the parameter
