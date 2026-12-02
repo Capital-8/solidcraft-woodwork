@@ -800,25 +800,24 @@ pub fn kept(params: &Value) -> Value {
 }
 
 /// The boards of a worktop with a material of their own (#397): `measure` (`inspect.measure` of
-/// its bodies) grouped by material, but the one most of them have, and one not ours.
-pub fn own_materials(measure: &Value) -> Vec<(String, Vec<String>)> {
+/// its bodies) grouped by material, but the worktop's own (`made_of`, what it remembers), and
+/// one not ours.
+pub fn own_materials(measure: &Value, made_of: &str) -> Vec<(String, Vec<String>)> {
+    let ours = |look: &str| crate::material::BOARDS.iter().any(|m| m.0 == look);
     let mut by: Vec<(String, Vec<String>)> = Vec::new();
     for b in measure["bodies"].as_array().into_iter().flatten() {
         let (Some(name), Some(look)) = (b["name"].as_str(), b["material"].as_str()) else {
             continue;
         };
+        if look == made_of || !ours(look) {
+            continue;
+        }
         match by.iter_mut().find(|g| g.0 == look) {
             Some(g) => g.1.push(name.to_string()),
             None => by.push((look.to_string(), vec![name.to_string()])),
         }
     }
-    let most = by.iter().map(|g| g.1.len()).max().unwrap_or(0);
-    let main = by.iter().position(|g| g.1.len() == most);
-    let ours = |look: &str| crate::material::BOARDS.iter().any(|m| m.0 == look);
-    (by.into_iter().enumerate())
-        .filter(|(i, g)| Some(*i) != main && ours(&g.0))
-        .map(|(_, g)| g)
-        .collect()
+    by
 }
 
 /// The stock length and depth a worktop's saved values `kept` give, in mm (#397): none for one

@@ -1622,8 +1622,16 @@ fn a_worktops_stock_and_its_boards_own_materials() {
         {"name": "W box Front", "material": "MDF"},
         {"name": "W box Back", "material": "Default"},
     ]});
+    let front = vec![("MDF".to_string(), vec!["W box Front".to_string()])];
+    assert_eq!(own_materials(&measure, "Birch plywood"), front);
+    // by what the worktop remembers, not by how many: a one-board worktop changed alone
+    let one = json!({"bodies": [{"name": "W", "material": "MDF"}]});
     assert_eq!(
-        own_materials(&measure),
-        vec![("MDF".to_string(), vec!["W box Front".to_string()])]
+        own_materials(&one, "Oak"),
+        vec![("MDF".to_string(), vec!["W".to_string()])]
     );
+    // its material changed in the dialog: the old boards are all its old one, nothing kept
+    let all_oak =
+        json!({"bodies": [{"name": "W 1", "material": "Oak"}, {"name": "W 2", "material": "Oak"}]});
+    assert!(own_materials(&all_oak, "Oak").is_empty());
 }

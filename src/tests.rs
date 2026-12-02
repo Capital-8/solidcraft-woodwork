@@ -1647,6 +1647,12 @@ fn the_worktop_hook_starts_at_the_picked_worktops_values() {
 /// Material's All of it (#397) on `body` in a design with a cabinet A, a torsion box worktop
 /// Bench and a base B: the bodies it gives `MDF`, and the metadata it writes.
 fn all_of_it(body: &str) -> (Vec<String>, Vec<Value>) {
+    let (bodies, written) = all_of(body, "MDF", json!({"material": "Oak"}));
+    (bodies.unwrap(), written)
+}
+
+/// `all_of_it` giving `board`, the worktop and base remembering `params`.
+fn all_of(body: &str, board: &str, params: Value) -> (Result<Vec<String>, String>, Vec<Value>) {
     let names = [
         "A Side L",
         "A Side R",
@@ -1673,7 +1679,7 @@ fn all_of_it(body: &str) -> (Vec<String>, Vec<Value>) {
                 Some("B") => "base",
                 _ => "cabinet",
             };
-            Ok(json!({"metadata": {edit::KEY: {"entry": entry, "params": {"material": "Oak"}}}}))
+            Ok(json!({"metadata": {edit::KEY: {"entry": entry, "params": params}}}))
         }
         "component.metadata.set" | "_put_blob" => {
             written.push(args);
@@ -1682,7 +1688,7 @@ fn all_of_it(body: &str) -> (Vec<String>, Vec<Value>) {
         "_get_blob" => Ok(json!({"name": "x", "material": "Oak"})),
         _ => Ok(json!({})),
     };
-    let bodies = whole(body, "MDF", &mut run).unwrap();
+    let bodies = whole(body, board, &mut run);
     (bodies, written)
 }
 
@@ -1703,5 +1709,20 @@ fn material_all_of_it_takes_a_worktop_a_base_or_a_cabinet() {
     // a cabinet's: its parts, nothing remembered
     let (bodies, written) = all_of_it("A Top");
     assert_eq!(bodies, ["A Side L", "A Side R", "A Top"]);
+    assert!(written.is_empty());
+}
+
+#[test]
+fn material_all_of_it_refuses_what_would_not_build_again() {
+    // a torsion box in oak, refused before anything is remembered
+    let torsion = json!({"material": "Birch plywood", "construction": "torsion"});
+    let (err, written) = all_of("Bench box Top", "Oak", torsion);
+    assert!(err
+        .unwrap_err()
+        .starts_with("a torsion box is made of sheet"));
+    assert!(written.is_empty());
+    // a timber frame stays timber
+    let (err, written) = all_of("B Frame front", "MDF", json!({"frame_material": "timber"}));
+    assert!(err.unwrap_err().contains("has a timber frame"));
     assert!(written.is_empty());
 }

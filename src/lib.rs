@@ -29,8 +29,8 @@ use serde_json::{json, Map, Value};
 pub type Commands = Vec<(&'static str, Value)>;
 
 /// Material's All of it (#397) for the part `body` belongs to: a worktop's pieces (its torsion
-/// box's boards too; not its tool's shelf and battens or a wing's legs), a base's boards (not its
-/// feet; a timber frame's kick boards only), or a cabinet's parts. A worktop or base remembers
+/// box's boards too, in a sheet material only; not its tool's shelf and battens or a wing's
+/// legs), a base's boards (not its feet; a timber frame refused), or a cabinet's parts. A worktop or base remembers
 /// `board` as its material (its metadata and saved dialog values), so Base, Apply settings and
 /// Worktop run again keep it. The bodies to give it.
 fn whole(body: &str, board: &str, run: Run) -> Result<Vec<String>, String> {
@@ -54,8 +54,18 @@ fn whole(body: &str, board: &str, run: Run) -> Result<Vec<String>, String> {
         if ours["entry"] != kind {
             return Ok(false);
         }
-        // a timber frame stays timber: what it remembers is its boards' material
-        if !(kind == "base" && ours["params"]["frame_material"] == "timber") {
+        // refused before anything is written: what it remembers must build again
+        check(
+            ours["params"]["construction"] != "torsion" || material::SHEETS.contains(&board),
+            "a torsion box is made of sheet: choose Birch plywood, MDF or White melamine as Material",
+        )?;
+        // a timber frame stays timber, and its kick boards take the cabinets' look when it is
+        // made again
+        check(
+            !(kind == "base" && ours["params"]["frame_material"] == "timber"),
+            &format!("`{component}` has a timber frame, which stays timber: change single boards with Selected parts"),
+        )?;
+        {
             ours["params"]["material"] = json!(board);
             let values = json!({ edit::KEY: ours });
             run(
@@ -92,12 +102,9 @@ fn whole(body: &str, board: &str, run: Run) -> Result<Vec<String>, String> {
             Some(n) => remembers(n, file.clone(), "base")?,
             None => false,
         };
-        if let Some(name) = name.filter(|_| is_base) {
-            let about = run("component.metadata", json!({"component": name}))?;
-            let timber = about["metadata"][edit::KEY]["params"]["frame_material"] == "timber";
+        if is_base {
             return Ok((all.iter())
                 .filter(|b| base::owner(b, &[file.as_str()]).is_some() && !fittings::is_foot(b))
-                .filter(|b| !timber || b.contains(" Kick "))
                 .cloned()
                 .collect());
         }
@@ -2274,7 +2281,15 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                     json!({"bodies": theirs, "names_only": false}),
                 )?,
             };
-            let own = worktop::own_materials(&looks);
+            // what the worktop remembers being made of (the first one replaced)
+            let made_of = match old.first() {
+                Some(top) => {
+                    let about = run("component.metadata", json!({"component": top}))?;
+                    about["metadata"][edit::KEY]["params"]["material"].clone()
+                }
+                None => Value::Null,
+            };
+            let own = worktop::own_materials(&looks, made_of.as_str().unwrap_or("Oak"));
             for component in &old {
                 run("component.delete", json!({"component": component}))?;
             }

@@ -801,8 +801,9 @@ Gives a whole part, or only the selected parts (the doors, say), a board materia
 plywood, MDF, white melamine or oak. Each part gets one in its own dialog when it is made
 (Cabinet, Worktop, Base); this changes it afterwards. **Apply to**: **All of it** takes the part
 the picked board belongs to: a cabinet, a worktop (all its pieces, every board of a torsion box
-from any one of them; not a tool's shelf and battens or a wing's legs) or a base (its boards,
-not its casters or legs; of a timber frame only the kick boards). A worktop or base then
+from any one of them, in birch plywood, MDF or white melamine; not a tool's shelf and battens or
+a wing's legs) or a base (its boards, not its casters or legs; a timber frame stays timber:
+change its single boards with Selected parts). A worktop or base then
 remembers it: Base, Apply settings and running Worktop again keep it, and the Worktop dialog
 opened on it starts at it. **Selected parts** changes only those boards; a worktop's board
 changed that way keeps its material when the worktop is made again, as a cabinet's does on

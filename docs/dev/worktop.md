@@ -107,6 +107,7 @@ Worktop over selected cabinets, and boards bought to length.
   dialog's (saved in its file); the hook starts them at the old settings' (`worktop_fields`)
   under a picked worktop's saved values. Material's All of it (`lib.rs` `whole`): a worktop's
   pieces (`piece_of`, not the tool's shelf and battens or `fittings::is_leg`), a base's boards
-  (`base::owner`, not `is_foot`; a timber frame's ` Kick ` boards only), else the cabinet's
-  parts; a worktop or base gets `material` in its metadata and file. Made again, a worktop's
-  boards that had another material than most of them get it back (`worktop::own_materials`).
+  (`base::owner`, not `is_foot`; a timber frame refused), else the cabinet's parts; a worktop
+  or base gets `material` in its metadata and file, checked first (a torsion box only in a
+  sheet). Made again, a worktop's boards with another material than the one it remembers get
+  theirs back (`worktop::own_materials`).
