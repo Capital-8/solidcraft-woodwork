@@ -1129,7 +1129,7 @@ the picked cabinets, whichever way each faces (back to back, one turned across t
 |---|---|
 | **Units** | The sizes in the dialog in mm or inches. Inches puts inch sizes in the fields you have not changed. |
 | **Layout** | **Kitchen runs**: runs along the walls, joined in corners. **Island or bench**: one rectangular top round all the picked cabinets (as Base frames them), its front the way the first picked cabinet faces, at the highest cabinet's top; a lower cabinet (for a table saw, say) and gaps are bridged, and the reply names them (`not_under_top`, and `uncovered`, the share of the rectangle round the cabinets, overhangs left out, that no cabinet stands on). Cabinets covering less than half of that rectangle are refused. |
-| **Corner joint** | Kitchen runs only. **Butt**: the longer run's piece goes through to the wall, the other stops against its front edge. **Mitre**: both go to the walls and are cut on the line from the inside corner to the outside one (45 degrees when both are equally deep). |
+| **Corner joint** | Kitchen runs with Solid only (a torsion box is always butted). **Butt**: the longer run's piece goes through to the wall, the other stops against its front edge. **Mitre**: both go to the walls and are cut on the line from the inside corner to the outside one (45 degrees when both are equally deep). |
 | **Construction** | **Solid**: one board a piece, as always. **Torsion box**: skins over a grid of ribs, built as a cabinet a piece (see [Torsion box](#torsion-box)). |
 | **Box height** | Torsion box: from the bottom skin's underside to the top skin's top, 120 mm by default. It takes the place of Worktop thickness. |
 | **Compartments along**, **Compartments across** | Torsion box: how many cells along the piece and front to back, the ribs between them spaced evenly: 6 and 3 by default (about 400 mm cells on a 2420 x 1200 top, deep enough at the front to store things). |
@@ -1142,8 +1142,8 @@ the picked cabinets, whichever way each faces (back to back, one turned across t
 | **Dog holes** | 20 mm holes through the first piece on a 96 mm grid, for bench dogs: **All over** (centred, at least 60 mm from the edges) or **In a zone** (Zone from left, Zone from front, Zone length, Zone width, measured from the piece's left end and front edge; the grid is centred in it). |
 | **Cut-out** | An opening through the first piece: **Plain**, or **Rebated** with a shallow ledge all round at the top (Ledge width and Ledge depth), so a router plate or a sink rim sits flush. Opening length and width, and its middle from the piece's left end and front edge. |
 | **Tool** | **Benchtop tool, flush**: an opening in the first piece for a table saw, mitre saw, planer or router table, which stands on a shelf inside the cabinet below so its table is flush with the top. Tool width (along the piece) and Tool depth are the tool's outline where it passes through the top (its table if that is wider than its base); Tool height is from where it stands to its table; Tool from left and Tool from front put its middle, as for the cut-out; Tool clearance is the gap all round in the opening (3 mm). |
-| **Material** | Oak by default; a torsion box takes birch plywood, MDF or white melamine. A worktop made again keeps what it was made with; [Material](#material) changes it afterwards. |
-| **Stock depth**, **Stock length** | With Oak: the worktop you buy, 610 and 3000 mm. An island top is split to fit, and the cut list counts the lengths to buy. |
+| **Material** | Oak by default, Birch plywood for a torsion box (the default follows Construction until you change it); a torsion box takes birch plywood, MDF or white melamine. A worktop made again keeps what it was made with; [Material](#material) changes it afterwards. |
+| **Stock depth**, **Stock length** | With Oak and Solid: the worktop you buy, 610 and 3000 mm. An island top is split to fit, and the cut list counts the lengths to buy. |
 | **Name** | One piece is named `Worktop`; more are `Worktop 1`, `Worktop 2`, the longest first (an island's front to back, then left to right). |
 
 An island top bigger than what you buy is split into pieces that fit. In oak (worktop stock) that is
@@ -1218,7 +1218,7 @@ moved on a run again leaves the old opening in the top.
 
 *A side wing: the worktop carried on 600 mm past the run's right end, on two legs.*
 
-**Side wing** (Left end or Right end) carries the worktop on past that end of the run, as deep
+**Side wing** (Left end or Right end; Solid only) carries the worktop on past that end of the run, as deep
 and as thick, **Wing length** long, for long stock beside a tool such as a mitre saw. It stands
 on two 40 mm square legs at its free end, from the floor the cabinets stand on (or their legs) to
 its underside. The wing is `<Name> Wing`, bought to length with the worktop; its legs are
@@ -1286,10 +1286,11 @@ Refused, with what to change: a Box height under twice Panel thickness and 40 mm
 boards); Compartments along or across that leave a cell under three times Panel thickness
 (54 mm), or put two ribs in one gap between dog holes; a piece bigger than the sheet
 (Cut list settings, less its trim: 2420 x 1200 mm by default), as skins are not
-joined yet; Material Oak or None; a mitred corner (choose
-Corner joint Butt); a side wing; a name too long for the box's cabinet (40 characters with the piece's number and ` box`); Joinery Finger joints (three boards meet in each corner of the
+joined yet; Material Oak or None; a name too long for the box's cabinet (40 characters with the piece's number and ` box`); Joinery Finger joints (three boards meet in each corner of the
 frame: choose another joint); and ribs so close that the box would need more than one run
-can do, which names the spacings that fit.
+can do, which names the counts that fit. With Torsion box the dialog hides what it can't
+have: Side wing (and its length and support), Corner joint (butted), Thickness (Box height
+instead) and the worktop stock; a script that still sends a side wing or a mitre is refused.
 
 Picking any board of the box and opening Worktop starts the dialog at its values, as for a
 solid top. **Apply settings** makes the worktop again with the joinery and Panel thickness of the

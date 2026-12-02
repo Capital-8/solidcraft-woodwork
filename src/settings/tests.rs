@@ -689,3 +689,19 @@ fn the_worktop_dialog_starts_at_what_the_settings_stored() {
         assert!(SECTIONS.iter().all(|s| !s.1.contains(&key)), "{key}");
     }
 }
+
+#[test]
+fn a_torsion_box_starts_at_birch_plywood() {
+    // the dialog's own default for a torsion box, as the manifest's for Construction (#380)
+    let torsion = worktop_fields(&json!({"construction": "torsion"}), &json!({}));
+    assert_eq!(torsion["material"]["default"], "Birch plywood");
+    // a sheet stored before stays
+    let stored = json!({"document": {"settings": {"worktop_material": "MDF"}}});
+    let mdf = worktop_fields(&json!({"construction": "torsion"}), &stored);
+    assert_eq!(mdf["material"]["default"], "MDF");
+    // solid: oak
+    assert_eq!(
+        worktop_fields(&json!({"construction": "solid"}), &json!({}))["material"]["default"],
+        "Oak"
+    );
+}

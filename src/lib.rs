@@ -2190,7 +2190,13 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 _ => params.clone(),
             };
             params.as_object_mut().map(|all| all.remove("_remake"));
-            // its material and thickness from Woodwork settings, unless it remembers them
+            // its material and thickness from Woodwork settings, unless it remembers them; a
+            // torsion box given none is Birch plywood, as the dialog's default (#380)
+            if params["construction"] == "torsion" && params.get("material").is_none() {
+                let stored_one = stored["document"]["settings"]["worktop_material"].as_str();
+                let sheet = stored_one.filter(|m| material::SHEETS.contains(m));
+                params["material"] = json!(sheet.unwrap_or("Birch plywood"));
+            }
             settings::design(entry, &mut params, stored);
             let name = params["name"]
                 .as_str()

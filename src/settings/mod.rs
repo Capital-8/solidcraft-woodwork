@@ -685,6 +685,11 @@ pub fn fields(entry: &str, values: &Value, stored: &Value) -> Value {
 pub fn worktop_fields(values: &Value, stored: &Value) -> Value {
     let mut filled = json!({"units": values["units"].as_str().unwrap_or("mm")});
     design("worktop", &mut filled, stored);
+    // a torsion box is sheet: its own default, as the dialog's (#380)
+    let sheet = |m: &Value| crate::material::SHEETS.iter().any(|s| m == s);
+    if values["construction"] == "torsion" && !sheet(&filled["material"]) {
+        filled["material"] = json!("Birch plywood");
+    }
     let mut reply = Map::new();
     for key in ["material", "thickness", "stock_depth", "stock_length"] {
         reply.insert(key.into(), json!({"default": filled[key]}));

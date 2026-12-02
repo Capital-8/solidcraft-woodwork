@@ -80,7 +80,7 @@ def test_choices_have_titles(approval):
             # and a value the field can have.
             for rule in field.get("x-solidcraft-defaults", []):
                 for leaf, _ in conditions(rule["when"]):
-                    assert leaf["field"] in ("units", "shape", "under") and leaf["field"] in schema["properties"], (at, rule)
+                    assert leaf["field"] in ("units", "shape", "under", "construction") and leaf["field"] in schema["properties"], (at, rule)
                 assert fits(field, rule["value"]), (at, rule)
             # Its description is the field's hover tooltip: every field explains itself.
             assert field.get("description", "").strip(), at
@@ -202,3 +202,25 @@ def test_fuel_covers_apply_settings_on_a_bench(approval):
     manifest = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
     fuel = manifest["runtime"]["limits"]["fuel"]
     assert 10_000_000_000 <= fuel <= 100_000_000_000, fuel
+
+
+def test_a_torsion_box_shows_nothing_it_refuses(approval):
+    """With Construction Torsion box the Worktop dialog hides what a torsion box refuses or
+    ignores (a side wing, the corner joint's mitre, a solid top's thickness, worktop stock), the
+    torsion box's fields hide for Solid, and Material starts at Birch plywood (#380)."""
+    from build import holds
+    manifest = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
+    fields = next(e for e in manifest["runtime"]["entries"] if e["name"] == "worktop")["input_schema"]["properties"]
+    shown = lambda key, values: holds(fields[key].get(WHEN, {"all": []}), values)
+    torsion = {"construction": "torsion", "layout": "runs", "material": "Oak", "wing": "none"}
+    for key in ("joint", "thickness", "stock_depth", "stock_length", "wing"):
+        assert not shown(key, torsion), key
+    # Side wing hidden matches nothing: its length and support hide with it
+    for key in ("wing_length", "wing_support"):
+        assert not shown(key, {**torsion, "wing": None}), key
+    solid = {**torsion, "construction": "solid"}
+    for key in ("box_height", "compartments", "compartments_y", "openings", "opening_margin"):
+        assert shown(key, torsion) and not shown(key, solid), key
+    rule = fields["material"]["x-solidcraft-defaults"][0]
+    assert holds(rule["when"], torsion) and rule["value"] == "Birch plywood"
+    assert not holds(rule["when"], solid) and fields["material"]["default"] == "Oak"
