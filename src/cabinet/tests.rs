@@ -3311,53 +3311,94 @@ fn cross_dividers_run_between_the_dividers() {
     );
 }
 
+/// How many slots each of `boards` gets: a slot box's own and its pattern's copies, for each
+/// slot whose targets name the board (a pattern copy cuts another compartment's cross divider,
+/// but the same front, back or side).
+fn slots_in(commands: &[(&str, Value)], boards: &[&str]) -> Vec<usize> {
+    let slots: Vec<&Value> = (commands.iter())
+        .filter(|c| c.0 == "solid.box" && c.1["operation"] == "cut")
+        .map(|c| &c.1)
+        .filter(|a| {
+            a["name"]
+                .as_str()
+                .is_some_and(|n| n.contains("lot ") && !n.contains("end"))
+        })
+        .collect();
+    let copies = |name: &str| {
+        (commands.iter())
+            .filter(|c| c.0 == "solid.pattern.rectangular")
+            .find(|c| c.1["features"][0] == name)
+            .map_or(1, |c| c.1["count1"].as_u64().unwrap_or(1) as usize)
+    };
+    (boards.iter())
+        .map(|b| {
+            let board = json!(format!("Bench box {b}"));
+            (slots.iter())
+                .filter(|a| a["targets"].as_array().unwrap().contains(&board))
+                .map(|a| copies(a["name"].as_str().unwrap()))
+                .sum()
+        })
+        .collect()
+}
+
 #[test]
-fn slots_in_the_frame_one_per_wide_compartment() {
-    let (commands, _) = build(&torsion(json!({"_openings": "both"}))).unwrap();
-    // compartments 1 to 12, 174 mm inside, as one slot and its pattern; 13 (2402 - 2322 = 80 mm)
-    // is too narrow: through the front and the back
-    for board in ["Front", "Back"] {
-        let slot = named(&commands, &format!("Bench box {board} slot 1"));
-        assert_eq!(slot["operation"], "cut");
-        assert_eq!(slot["targets"], json!([format!("Bench box {board}")]));
-        // the clear height less the margin (20 mm by default) at the bottom and the top
+fn openings_tunnel_through_the_ribs() {
+    // 13 compartments (12 of 174 mm inside, the last 80 mm, too narrow), 6 rows between the
+    // 5 cross dividers (5 of 174, the last 204): front, back, sides
+    let boards = ["Front", "Back", "Side L", "Side R"];
+    for (choice, counts) in [
+        ("none", [0, 0, 0, 0]),
+        ("front", [12, 0, 0, 0]),
+        ("back", [0, 12, 0, 0]),
+        ("sides", [0, 0, 6, 6]),
+        ("both", [12, 12, 0, 0]),
+        ("front_sides", [12, 0, 6, 6]),
+        ("back_sides", [0, 12, 6, 6]),
+        ("all", [12, 12, 6, 6]),
+    ] {
+        let (commands, _) = build(&torsion(json!({"_openings": choice}))).unwrap();
+        assert_eq!(slots_in(&commands, &boards), counts, "{choice}");
+        // a front or back tunnel goes on through every cross divider, a side one through every
+        // divider
+        let open = |name: &str, board: &str| {
+            (commands.iter()).any(|c| {
+                c.1["name"] == name && c.1["targets"].as_array().unwrap().contains(&json!(board))
+            })
+        };
         assert_eq!(
-            slot["height"],
-            "((Bench_box_height - 0 mm - 2*Bench_box_thickness) - 2*Bench_box_opening_margin)"
+            open("Bench box Slot 1", "Bench box Cross divider 7.3"),
+            counts[0] + counts[1] > 0,
+            "{choice}"
         );
-        let end = named(&commands, &format!("Bench box {board} slot 1 end R"));
-        assert_eq!(end["diameter"], slot["height"]);
-        let pattern = named(&commands, &format!("Bench box {board} slots 1"));
-        assert_eq!(pattern["count1"], 12);
-        assert_eq!(pattern["features"].as_array().unwrap().len(), 3);
-        assert!(commands
-            .iter()
-            .all(|c| c.1["name"] != format!("Bench box {board} slot 13")));
+        assert_eq!(
+            open("Bench box Side slot 1", "Bench box Divider 5"),
+            counts[2] > 0,
+            "{choice}"
+        );
     }
-    // front only
-    let (commands, _) = build(&torsion(json!({"_openings": "front"}))).unwrap();
-    assert!(commands
-        .iter()
-        .all(|c| c.1["name"] != "Bench box Back slot 1"));
-    // a compartment narrower than 120 mm inside gets none
-    let (commands, _) = build(&torsion(
-        json!({"_openings": "front", "_divider_at": (0..12).map(|k| 201 + 80 * k).collect::<Vec<_>>()}),
-    ))
-    .unwrap();
-    assert!(commands
-        .iter()
-        .all(|c| c.1["name"] != "Bench box Front slots 1"));
+    let (commands, _) = build(&torsion(json!({"_openings": "all"}))).unwrap();
+    let slot = named(&commands, "Bench box Slot 1");
+    // through the whole depth, the clear height less the margin at the bottom and the top
+    assert_eq!(slot["width"], "Bench_box_depth");
+    assert_eq!(
+        slot["height"],
+        "((Bench_box_height - 0 mm - 2*Bench_box_thickness) - 2*Bench_box_opening_margin)"
+    );
+    assert_eq!(
+        named(&commands, "Bench box Slot 1 end R")["diameter"],
+        slot["height"]
+    );
+    assert_eq!(named(&commands, "Bench box Slots 1")["count1"], 12);
+    let side = named(&commands, "Bench box Side slot 1");
+    assert_eq!(side["length"], "Bench_box_width");
+    assert_eq!(
+        named(&commands, "Bench box Side slots 1")["dir1"],
+        json!([0, 1, 0])
+    );
+    named(&commands, "Bench box Side slot 6");
     // a wider last compartment gets its own
-    let (commands, _) = build(&torsion(
-        json!({"_openings": "front", "_divider_at": (0..12).map(|k| 154 + 192 * k).collect::<Vec<_>>()}),
-    ))
-    .unwrap();
-    named(&commands, "Bench box Front slot 13");
-    // none by default
-    let (commands, _) = build(&torsion(json!({}))).unwrap();
-    assert!(commands
-        .iter()
-        .all(|c| c.1["name"] != "Bench box Front slot 1"));
+    let wider = json!({"_openings": "front", "_divider_at": (0..12).map(|k| 154 + 192 * k).collect::<Vec<_>>()});
+    named(&build(&torsion(wider)).unwrap().0, "Bench box Slot 13");
 }
 
 #[test]
@@ -3403,7 +3444,7 @@ fn a_front_board_alone_closes_the_front() {
     let front = named(&commands, "Cabinet Front");
     assert_eq!(front["length"], "(Cabinet_width - 2*Cabinet_thickness)");
     // its slot: the one compartment, 564 mm wide inside
-    named(&commands, "Cabinet Front slot 1");
+    named(&commands, "Cabinet Slot 1");
     // the shelves' depth starts behind it
     let (commands, _) = build(&json!({"_front": true})).unwrap();
     assert_eq!(
@@ -3509,18 +3550,16 @@ fn the_dividers_depth_check_counts_the_front_board() {
 fn a_slot_as_long_as_it_is_high_is_none() {
     // a 214 mm box: 138 mm high, longer than a 174 mm compartment's slot (134) would be
     let (commands, _) = build(&torsion(json!({"height": 214, "_openings": "front"}))).unwrap();
-    assert!(commands
-        .iter()
-        .all(|c| c.1["name"] != "Bench box Front slot 1"));
+    assert!(commands.iter().all(|c| c.1["name"] != "Bench box Slot 1"));
 }
 
 #[test]
 fn the_lowest_box_has_no_room_for_a_slot() {
     // 76 mm: 40 mm between the skins, nothing left after 20 mm at the top and the bottom
-    let (commands, _) = build(&torsion(json!({"height": 76, "_openings": "front"}))).unwrap();
+    let (commands, _) = build(&torsion(json!({"height": 76, "_openings": "all"}))).unwrap();
     assert!(commands
         .iter()
-        .all(|c| c.1["name"] != "Bench box Front slot 1"));
+        .all(|c| !c.1["name"].as_str().unwrap_or("").contains("lot 1")));
 }
 
 #[test]
@@ -3548,15 +3587,13 @@ fn the_opening_margin_sets_the_slots_gap() {
         named(&commands, "Bench_box_opening_margin")["expression"],
         "15 mm"
     );
-    let slot = named(&commands, "Bench box Front slot 1");
+    let slot = named(&commands, "Bench box Slot 1");
     assert!(slot["corner"][2]
         .as_str()
         .unwrap()
         .contains("+ Bench_box_opening_margin"));
     // the last compartment, 80 mm: a 50 mm slot, shorter than its 54 mm height: none
-    assert!(commands
-        .iter()
-        .all(|c| c.1["name"] != "Bench box Front slot 13"));
+    assert!(commands.iter().all(|c| c.1["name"] != "Bench box Slot 13"));
     // no slots, no parameter
     let (commands, _) = build(&torsion(json!({}))).unwrap();
     assert!(commands

@@ -85,8 +85,9 @@ Worktop over selected cabinets, and boards bought to length.
   remembered with `rib_spacing_x` (before `compartments`) gets `round((length - t) / spacing)`
   (`Torsion::count`). Ribs across (`worktop::ribs`): from the front board's centre inward,
   `rib_spacing_y` apart, up to half a pitch before the back's; with dog holes the pitch a whole
-  number of `GRID`, the rounding said in `summary.message`. Slots under 20 mm either way
-  (`opening_margin`) are refused. In the worktop's commands each box is `component.create` (the cabinet's
+  number of `GRID`, the rounding said in `summary.message`. Openings (`OPENINGS`: `fs` and `bs`
+  spelt out as `front_sides`, `back_sides` for the cabinet): refused with a margin under
+  `MARGIN` 5 mm, or slots under 20 mm either way (along for front and back, across for sides). In the worktop's commands each box is `component.create` (the cabinet's
   commands, back with `component.activate`); dog holes and the cut-out (`targets` `<box> Top`, a
   skin thick) and the tool (`Torsion::tool`: skins cut, the ribs it crosses cut a board wider,
   `<box> Tool lining front|back|L|R` between the skins) are cut in its frame (`in_box`: from the

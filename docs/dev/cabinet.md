@@ -120,8 +120,11 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   joined into the skins by the carcass's and bottom's method: `Cabinet::between`), `_front` (a
   `Front` board a panel thick between the sides and skins, as `back: frame`'s `Back`:
   `Cabinet::frame_board`, joined to all four by the carcass's method; the dividers start behind
-  it, `ein` a panel), `_openings` (`front`/`both`: `Cabinet::slots`, per compartment whose slot is
-  longer than high a box and two cylinders, `_opening_margin` in (mm, 20 by default; the
+  it, `ein` a panel), `_openings` (none, front, back, sides, both, front_sides, back_sides, all:
+  `Cabinet::tunnels` and `tunnel`: per compartment (front or back) or row between cross
+  dividers (sides) whose slot is longer than high a box and two cylinders through the whole
+  depth or width, cutting only the open outer boards and every cross divider (or both sides and
+  every divider), `_opening_margin` in (mm, 20 by default; the
   parameter `<Prefix>_opening_margin` while there are slots) from the compartment's sides and
   the inside top and bottom, a pattern over the next compartments as wide), `_divider_at`
   (each divider's centre from the left, mm: the parameters `<Prefix>_divider_<k>`; `cell_x` and

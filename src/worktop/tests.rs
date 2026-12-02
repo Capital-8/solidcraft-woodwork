@@ -1635,3 +1635,30 @@ fn a_worktops_stock_and_its_boards_own_materials() {
         json!({"bodies": [{"name": "W 1", "material": "Oak"}, {"name": "W 2", "material": "Oak"}]});
     assert!(own_materials(&all_oak, "Oak").is_empty());
 }
+
+#[test]
+fn every_openings_choice_builds_in_one_run() {
+    for choice in OPENINGS {
+        let (p, m) = torsion(json!({"dog_holes": "all", "openings": choice}));
+        let (commands, _) = build(&p, &names(&["A"]), &m).unwrap();
+        // All round on the 2420 x 1200 example: 110 commands
+        assert!(commands.len() <= 110, "{choice}: {}", commands.len());
+        let sent = commands.iter().find(|c| c.1["name"] == "Worktop_box_opening_margin");
+        assert_eq!(sent.is_some(), choice != "none", "{choice}");
+    }
+    // the cabinet takes the short names spelt out
+    let (p, m) = torsion(json!({"openings": "fs"}));
+    let (commands, _) = build(&p, &names(&["A"]), &m).unwrap();
+    assert!(commands.iter().any(|c| c.1["name"] == "Worktop box Side slot 1"));
+    // a margin that would cut the boards through, and side slots too short
+    let (p, m) = torsion(json!({"openings": "all", "opening_margin": 3}));
+    assert_eq!(
+        refused(p, &["A"], &m),
+        "Opening margin: at least 5 mm, or a slot would cut its boards through to their edges"
+    );
+    let (p, m) = torsion(json!({"openings": "sides", "rib_spacing_y": 60}));
+    assert_eq!(
+        refused(p, &["A"], &m),
+        "Opening margin: the side slots would be under 20 mm long; make it smaller or Rib spacing across wider"
+    );
+}

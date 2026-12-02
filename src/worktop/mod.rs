@@ -853,6 +853,12 @@ pub fn owners<'a>(body: &str, components: &[&'a str]) -> Vec<&'a str> {
 /// The most commands a worktop's run may send, as a cabinet's (`cabinet::build`): the run
 /// itself takes the rest of the app's 256.
 const LIMIT: usize = 230;
+/// Openings (#380): none, front, back, sides, both (front and back), fs (front and sides), bs
+/// (back and sides), all; the cabinet's `_openings` spells the last two out.
+const OPENINGS: [&str; 8] = ["none", "front", "back", "sides", "both", "fs", "bs", "all"];
+/// The least Opening margin, so a slot leaves every board it goes through whole round it.
+const MARGIN: f64 = 5.0;
+
 /// The boards round a tool's opening through a torsion box (#380).
 const LININGS: [&str; 4] = ["front", "back", "L", "R"];
 
@@ -1001,8 +1007,8 @@ impl Torsion {
         let margin = round(kit.size(p, "opening_margin", 20.0)?);
         let openings = p["openings"].as_str().unwrap_or("none");
         check(
-            ["none", "front", "both"].contains(&openings),
-            "openings must be one of none, front, both",
+            OPENINGS.contains(&openings),
+            &format!("openings must be one of {}", OPENINGS.join(", ")),
         )?;
         check(
             p["wing"].as_str().is_none_or(|w| w == "none"),
@@ -1067,24 +1073,38 @@ impl Torsion {
         let (fy, py, ny) = layout.across;
         // the slots, at least 20 mm each way
         if self.openings != "none" {
+            check(
+                self.margin >= MARGIN - 1e-6,
+                "Opening margin: at least 5 mm, or a slot would cut its boards through to their edges",
+            )?;
             let high = self.height - 2.0 * t - 2.0 * self.margin;
             check(
                 high >= 20.0 - 1e-6,
                 "Opening margin: the slots would be under 20 mm high; make it smaller or Box height higher",
             )?;
-            let edges = [
-                vec![t],
-                layout
-                    .along
-                    .iter()
-                    .flat_map(|x| [x - t / 2.0, x + t / 2.0])
-                    .collect(),
-                vec![l - t],
-            ]
-            .concat();
+            // each cell between ribs: the compartments along, the rows across
+            let cells = |len: f64, at: &[f64]| {
+                let edges = [
+                    vec![t],
+                    at.iter().flat_map(|x| [x - t / 2.0, x + t / 2.0]).collect(),
+                    vec![len - t],
+                ]
+                .concat();
+                edges
+                    .chunks(2)
+                    .all(|c| c[1] - c[0] - 2.0 * self.margin >= 20.0 - 1e-6)
+            };
+            let (fy, py, ny) = layout.across;
+            let rows: Vec<f64> = (0..ny).map(|j| fy + py * j as f64).collect();
+            let along = self.openings != "sides";
+            let across = ["sides", "fs", "bs", "all"].contains(&self.openings.as_str());
             check(
-                edges.chunks(2).all(|c| c[1] - c[0] - 2.0 * self.margin >= 20.0 - 1e-6),
+                !along || cells(l, &layout.along),
                 "Opening margin: the slots would be under 20 mm long; make it smaller or Compartments fewer",
+            )?;
+            check(
+                !across || cells(d, &rows),
+                "Opening margin: the side slots would be under 20 mm long; make it smaller or Rib spacing across wider",
             )?;
         }
         let name = format!("{body} box");
@@ -1111,7 +1131,12 @@ impl Torsion {
             "depth": round(d), "dividers": n - 1, "doors": 0, "drawers": 0, "shelves": 0,
             "plinth": 0, "top": "full", "wall_mount": "none", "shelf_pins": false,
             "back": "frame", "back_thickness": t, "labels": false, "double_dividers": false,
-            "_front": true, "_openings": self.openings, "_skins": true,
+            "_front": true, "_skins": true,
+            "_openings": match self.openings.as_str() {
+                "fs" => "front_sides",
+                "bs" => "back_sides",
+                other => other,
+            },
             "_divider_at": layout.along, "_cross": [fy, py, ny], "_existing": existing,
             "_opening_margin": self.margin,
         });

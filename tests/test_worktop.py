@@ -106,12 +106,13 @@ def test_an_island_in_an_inch_design(approval):
     # it sends the app carries its unit, so an inch design reads it as mm (#323).
     results = cli([{"command": "document.units", "params": {"units": "in"}},
                    *mobile_bench(approval),
-                   plugin(approval, "worktop", {"layout": "island", "back_overhang": 40 / 25.4, "units": "in"}),
+                   # the sizes in inches, as the dialog's hook gives them (#397)
+                   plugin(approval, "worktop", {"layout": "island", "back_overhang": 40 / 25.4, "units": "in",
+                                                "thickness": 1.5, "stock_depth": 24, "stock_length": 120}),
                    MEASURE])
     box = boxes(results[-1])
     # the rectangle round them all, 40 past the back and 1.5 in (38.1 mm) past the front, in
-    # two pieces of 24 in (609.6 mm) stock meeting on the back-to-back line, 1.5 in thick (the
-    # dialog's inch defaults, #397)
+    # two pieces of 24 in (609.6 mm) stock meeting on the back-to-back line, 1.5 in thick
     assert box["Worktop 1"] == [-300, -318.1, 720, 1460, 280, 758.1], box["Worktop 1"]
     assert box["Worktop 2"] == [-300, 280, 720, 1460, 880, 758.1], box["Worktop 2"]
 
@@ -537,3 +538,32 @@ def test_material_on_a_solid_worktop_kept_when_made_again(approval):
     assert materials(results[5], "Worktop")["Worktop"] == "MDF", materials(results[5], "Worktop")
     # run again from its piece: the dialog starts at MDF, which it now remembers
     assert materials(results[8], "Worktop")["Worktop"] == "MDF", materials(results[8], "Worktop")
+
+
+def test_openings_tunnel_through_the_ribs(approval):
+    # Front and sides: each front slot goes on through the cross dividers behind it, the back
+    # stays closed; each side slot through both sides and every divider. The slots' round ends
+    # (22 mm radius) line up: the same axes in each board.
+    def ends(result, axis):
+        """The (across, up) of each slot end's axis, round to the mm, in a model.faces reply."""
+        found = set()
+        for face in result["faces"]:
+            c = face.get("cylinder")
+            if c and abs(c["radius"] - 22) < 0.01 and abs(abs(c["axis"][axis]) - 1) < 1e-6:
+                o = c["origin"]
+                found.add((round(o[1 - axis]), round(o[2])))
+        return found
+    results = cli([plugin(approval, "cabinet", {"name": "A", "width": 1200}), pick("A Top"),
+                   plugin(approval, "worktop", {**TORSION, "dog_holes": "all", "openings": "fs"}), MEASURE,
+                   faces("Bench box Front"), faces("Bench box Cross divider 2.1"), faces("Bench box Back"),
+                   faces("Bench box Side L"), faces("Bench box Divider 2")])
+    front, cross, back = ends(results[4], 1), ends(results[5], 1), ends(results[6], 1)
+    assert len(front) == 12 and len(cross) == 2 and cross <= front and not back, (front, cross, back)
+    side, divider = ends(results[7], 0), ends(results[8], 0)
+    assert len(side) == 6 and divider == side, (side, divider)
+    # a cross divider has its slot: the box less the slot's 44 x 326 with round ends (the
+    # compartment's 366 less the 20 mm margin each side)
+    slot = (366 - 40 - 44) * 44 + math.pi * 22 ** 2
+    full = 366 * 18 * 84
+    cross = volume(results[3], "Bench box Cross divider 2.1")
+    assert abs(full - slot * 18 - cross) < 0.01 * slot * 18, (cross, full - slot * 18)

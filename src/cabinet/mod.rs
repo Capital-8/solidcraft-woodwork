@@ -73,9 +73,14 @@ struct Inside {
     /// A fixed front board, a panel thick between the sides, bottom and top, joined as the
     /// carcass (`_front`).
     front: bool,
-    /// Rounded slots through the front board and the frame back, one per compartment
-    /// (`_openings`: front, or both).
-    slots: [bool; 2],
+    /// Rounded slots, a tunnel per compartment through the front board, every cross divider and
+    /// the frame back, and one per row between cross dividers through the sides and every
+    /// divider (`_openings`: none, front, back, sides, both (front and back), front_sides,
+    /// back_sides, all): whether the front, the back and the sides are open. A closed outer
+    /// board keeps none.
+    openings: [bool; 3],
+    /// `cross` in mm: the first centre, the pitch and how many.
+    cross_mm: Option<[f64; 3]>,
     /// The dividers' centres from the left, each a parameter `<Prefix>_divider_<k>`
     /// (`_divider_at`, mm), instead of evenly spaced.
     at: Option<Vec<String>>,
@@ -102,7 +107,17 @@ impl Inside {
             Some([v.first()?.as_f64()?, v.get(1)?.as_f64()?])
         };
         let front = p["_front"] == true;
-        let both = p["_openings"] == "both";
+        let openings = match p["_openings"].as_str().unwrap_or("none") {
+            "none" => [false; 3],
+            "front" => [true, false, false],
+            "back" => [false, true, false],
+            "sides" => [false, false, true],
+            "both" => [true, true, false],
+            "front_sides" => [true, false, true],
+            "back_sides" => [false, true, true],
+            "all" => [true; 3],
+            _ => return Err("`_openings` must be none, front, back, sides, both, front_sides, back_sides or all".into()),
+        };
         let at_mm: Option<Vec<f64>> =
             (p["_divider_at"].as_array()).map(|all| all.iter().filter_map(Value::as_f64).collect());
         let cross = pair("_cross").zip(p["_cross"].get(2).and_then(Value::as_u64));
@@ -140,10 +155,8 @@ impl Inside {
         )?;
         Ok(Inside {
             front,
-            slots: [
-                front && (both || p["_openings"] == "front"),
-                both && input.back == "frame",
-            ],
+            openings,
+            cross_mm: cross.map(|([a, b], n)| [a, b, n as f64]),
             at: at_mm.as_ref().map(|at| {
                 (at.iter().enumerate())
                     .map(|(k, x)| {
@@ -166,7 +179,7 @@ impl Inside {
             at_mm,
             margin: {
                 let mm_value = kit.size(p, "_opening_margin", 20.0)?;
-                let made = (front && (both || p["_openings"] == "front")) || both;
+                let made = openings.contains(&true);
                 let id = match made {
                     true => kit.parameter("opening_margin", mm_value, "slots' gap all round"),
                     false => mm(mm_value),
@@ -811,6 +824,7 @@ impl Cabinet<'_> {
             "frame" => self.frame_board("Back", &format!("{ed} - {et}"), 1),
             _ => {}
         }
+        self.tunnels();
         match (input.pins, input.pilasters) {
             (true, true) => self.strips(&dividers, &ebase, &ezone),
             (true, false) => self.pins(&dividers, &elast, &ebase),
@@ -1189,19 +1203,103 @@ impl Cabinet<'_> {
             };
             self.joinery.joint(scope, &joint);
         }
-        if self.inside.slots[usize::from(out > 0)] {
-            self.slots(part, y);
-        }
     }
 
-    /// Rounded slots through a frame board at `y` (#380), one per compartment: the compartment
-    /// less the margin each side, the clear height less it at the bottom and the top, with fully
-    /// round ends; none where it would be no longer than high. A box and a cylinder at each end,
-    /// and a pattern of the three over the next compartments as wide.
-    fn slots(&self, part: &str, y: &str) {
+    /// The openings' tunnels (#380): from the front or the back, a slot per compartment through
+    /// the front board, every cross divider and the frame back, the open ones of the two; from
+    /// the sides, a slot per row between cross dividers through both sides and every divider.
+    fn tunnels(&self) {
         let Cabinet {
             kit,
             input,
+            et,
+            ein,
+            eshelf_d,
+            ..
+        } = self;
+        let [front, back, sides] = self.inside.openings;
+        let board = |part: &str| format!("{} {part}", kit.name);
+        let n = input.dividers as u32;
+        if front || back {
+            let mut targets = Vec::new();
+            if front && self.inside.front {
+                targets.push(board("Front"));
+            }
+            if back && input.back == "frame" {
+                targets.push(board("Back"));
+            }
+            if !targets.is_empty() {
+                if let Some((_, count)) = &self.inside.cross {
+                    for cell in 0..=n {
+                        for j in 0..*count {
+                            targets.push(board(&format!("Cross divider {}.{}", cell + 1, j + 1)));
+                        }
+                    }
+                }
+                let cells = (0..=n)
+                    .zip(self.cell_mm())
+                    .map(|(k, mm)| (self.cell_x(k), self.cell_w(k), mm))
+                    .collect();
+                self.tunnel("Slot", cells, 0, &targets);
+            }
+        }
+        if sides {
+            let mut targets = vec![board("Side L"), board("Side R")];
+            targets.extend(self.dividers().into_iter().map(|d| board(&d.0)));
+            // the rows: from the front board (or the front) to the first cross divider, between
+            // cross dividers, and from the last to the back's front face (`ein + eshelf_d`)
+            let t = input.t;
+            let behind = self.inside.front || input.inset;
+            let lo = if behind { t } else { 0.0 };
+            let depth = input.shelf_d - if self.inside.front { t } else { 0.0 };
+            let [first, pitch, count] = self.inside.cross_mm.unwrap_or([0.0; 3]);
+            let count = count as u32;
+            let cross = self.inside.cross.as_ref().map(|c| &c.0);
+            let edge = |r: u32| -> (String, f64) {
+                match (cross, r) {
+                    (Some([start, step]), r) if r > 0 => (
+                        format!("{start} + {step}*{} + {et}/2", r - 1),
+                        first + pitch * (r - 1) as f64 + t / 2.0,
+                    ),
+                    _ => (ein.clone(), lo),
+                }
+            };
+            let end = |r: u32| -> (String, f64) {
+                match (cross, r < count) {
+                    (Some([start, step]), true) => (
+                        format!("{start} + {step}*{r} - {et}/2"),
+                        first + pitch * r as f64 - t / 2.0,
+                    ),
+                    _ => (format!("{ein} + {eshelf_d}"), lo + depth),
+                }
+            };
+            let rows = (0..=count)
+                .map(|r| {
+                    let ((y, y_mm), (y1, y1_mm)) = (edge(r), end(r));
+                    (y.clone(), format!("({y1} - ({y}))"), y1_mm - y_mm)
+                })
+                .collect();
+            self.tunnel("Side slot", rows, 1, &targets);
+        }
+    }
+
+    /// Slots, one per cell (its start, width and width in mm) along X (`along` 0) or Y (1),
+    /// through the whole cabinet the other way, cutting only `targets`: the cell less the margin
+    /// each side, the clear height less it at the bottom and the top, with fully round ends; none
+    /// where it would be no longer than high. A box and a cylinder at each end, and a pattern of
+    /// the three over the next cells as wide.
+    fn tunnel(
+        &self,
+        part: &str,
+        cells: Vec<(String, String, f64)>,
+        along: usize,
+        targets: &[String],
+    ) {
+        let Cabinet {
+            kit,
+            input,
+            ew,
+            ed,
             et,
             epl,
             ech,
@@ -1209,47 +1307,58 @@ impl Cabinet<'_> {
         } = self;
         let (m, m_mm) = &self.inside.margin;
         let high = input.clear_h - 2.0 * m_mm;
-        let widths = self.cell_mm();
         let fits = |w: f64| high > 0.0 && w - 2.0 * m_mm > high;
         let h = format!("({ech} - 2*{m})");
         let z = format!("{epl} + {et} + {m}");
-        let target = [format!("{} {part}", kit.name)];
+        let centre = format!("{z} + {h}/2");
+        let zero = mm(0.0);
+        // through: the depth for a slot along X, the width for one along Y
+        let (through, dir, axis) = match along {
+            0 => (ed, [1, 0, 0], [0, 1, 0]),
+            _ => (ew, [0, 1, 0], [1, 0, 0]),
+        };
         let mut k = 0;
-        while k < widths.len() {
-            // the compartments from `k` as wide as it
-            let same = (widths[k..].iter())
-                .take_while(|w| (**w - widths[k]).abs() < 1e-6)
+        while k < cells.len() {
+            // the cells from `k` as wide as it
+            let same = (cells[k..].iter())
+                .take_while(|c| (c.2 - cells[k].2).abs() < 1e-6)
                 .count();
-            if !fits(widths[k]) {
+            if !fits(cells[k].2) {
                 k += same;
                 continue;
             }
-            let cell = k as u32;
-            let (x, w) = (self.cell_x(cell), self.cell_w(cell));
-            let x0 = format!("{x} + {m} + {h}/2");
+            let (lo, w, _) = &cells[k];
+            let s0 = format!("{lo} + {m} + {h}/2");
             let long = format!("{w} - 2*{m} - {h}");
-            let slot = format!("{part} slot {}", k + 1);
-            kit.panel(&slot, [&x0, y, &z], [&long, et, &h], Some(&target));
+            let slot = format!("{part} {}", k + 1);
+            let (corner, size) = match along {
+                0 => ([s0.as_str(), &zero, &z], [long.as_str(), through, &h]),
+                _ => ([zero.as_str(), &s0, &z], [through.as_str(), &long, &h]),
+            };
+            kit.panel(&slot, corner, size, Some(targets));
             let mut features = vec![format!("{} {slot}", kit.name)];
-            let centre = format!("{z} + {h}/2");
-            for (end, at) in [("L", x0.clone()), ("R", format!("{x0} + {long}"))] {
-                let name = format!("{} {slot} end {end}", kit.name);
+            for (side, at) in [("L", s0.clone()), ("R", format!("{s0} + {long}"))] {
+                let name = format!("{} {slot} end {side}", kit.name);
+                let base = match along {
+                    0 => kit.at(&at, &zero, &centre),
+                    _ => kit.at(&zero, &at, &centre),
+                };
                 kit.push((
                     "solid.cylinder",
                     json!({
-                        "base": kit.at(&at, y, &centre), "axis": [0, 1, 0], "diameter": h,
-                        "height": et, "operation": "cut", "targets": target, "name": name,
+                        "base": base, "axis": axis, "diameter": h, "height": through,
+                        "operation": "cut", "targets": targets, "name": name,
                     }),
                 ));
                 features.push(name);
             }
             if same > 1 {
-                let spacing = format!("{} - ({x})", self.cell_x(cell + 1));
+                let spacing = format!("{} - ({lo})", cells[k + 1].0);
                 kit.push((
                     "solid.pattern.rectangular",
                     json!({
-                        "features": features, "name": format!("{} {part} slots {}", kit.name, k + 1),
-                        "dir1": [1, 0, 0], "count1": same, "spacing1": spacing,
+                        "features": features, "name": format!("{} {part}s {}", kit.name, k + 1),
+                        "dir1": dir, "count1": same, "spacing1": spacing,
                     }),
                 ));
             }

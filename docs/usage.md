@@ -1134,8 +1134,8 @@ the picked cabinets, whichever way each faces (back to back, one turned across t
 | **Box height** | Torsion box: from the bottom skin's underside to the top skin's top, 120 mm by default. It takes the place of Worktop thickness. |
 | **Compartments** | Torsion box: how many cells along the piece, the ribs between them spaced evenly, 6 by default (about 400 mm cells on a 2420 mm top). |
 | **Rib spacing across** | Torsion box: between the ribs' centres front to back, 384 mm by default, so the front cells are deep enough to store things in. |
-| **Openings** | Torsion box: **None**, or a rounded slot into each cell through the **Front** (or **Front and back**). |
-| **Opening margin** | With openings: the gap from each slot to the ribs either side and to the skins, 20 mm by default. |
+| **Openings** | Torsion box: rounded slots that run through the box as tunnels, from **Front**, **Back**, **Sides**, **Front and back**, **Front and sides**, **Back and sides** or **All round**; **None** by default. |
+| **Opening margin** | Torsion box: the gap from each slot to the ribs either side and to the skins, 20 mm by default, at least 5 mm. |
 | **Thickness** | Solid: 38 mm by default. |
 | **Front overhang** | Past the front of the deepest cabinet of the run (doors stand about 20 mm proud). |
 | **Back overhang** | Past the back of the cabinets, for a bench that stands free (0, flush with the wall, by default). In an L or a U every run's back edge moves out by it. |
@@ -1273,11 +1273,17 @@ run's message says. In a zone, the zone must be inside the frame, a board in fro
 ribs cut back and a board round the opening between the skins (`Tool lining front`, `back`,
 `L`, `R`); it must be a board clear of the frame.
 
-**Openings** cut a slot with round ends through the front board (and the back) into each cell
-between two ribs: the cell's width less **Opening margin** each side, the height between the
-skins less it at the top and the bottom. A cell whose slot would be no longer than it is high,
-too short for its round ends, gets none: a higher box needs wider cells for its slots. A margin
-that leaves a slot under 20 mm long or high is refused.
+**Openings** cut slots with round ends that run through the box as tunnels, so whatever is put
+in a cell at the back can be reached. From the front or the back: one per compartment, through
+the front board, every cross divider behind it and the back board, the outer boards that are
+open (Front: the back stays closed; Back: the front; Front and back: right through). From the
+sides: one per row between cross dividers, through both sides and every divider. All round does
+both; where the two kinds of tunnel cross, each board keeps its own slot, a margin clear of the
+boards it meets. A slot is the cell's width (or a row's depth) less **Opening margin** each
+side, and the height between the skins less it at the top and the bottom. A cell whose slot
+would be no longer than it is high, too short for its round ends, gets none: a higher box needs
+wider cells for its slots. Refused: a margin under 5 mm (a slot would cut its boards through to
+their edges), and one that leaves a slot under 20 mm long or high, naming what to change.
 
 Refused, with what to change: a Box height under twice Panel thickness and 40 mm (76 mm for 18 mm
 boards); Compartments that leave a cell under three times Panel thickness (54 mm), or put two ribs
