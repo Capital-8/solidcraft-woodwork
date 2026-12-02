@@ -3,7 +3,13 @@
     python build.py            build dist/woodwork/ and dist/woodwork-<version>.zip, then test
     python build.py --install  also install the zip into SolidCraft
     python build.py corner     only the end-to-end tests with "corner" in their file or name
+    python build.py --no-test  only build and package
+    python build.py --no-build --shard 2/4   only the 2nd of 4 shares of the tests, on the dist/ built before
+    python build.py --write-timings          also store each test's seconds in tests/timings.json
 
+A shard is a share of the tests balanced by the seconds in tests/timings.json (CI runs 4 shards).
+A test missing there counts as the median; refresh the file with --write-timings when tests
+were added or got much slower.
 The end-to-end tests run in parallel, min(4, CPUs) at a time; WOODWORK_TEST_JOBS=1 runs them one by one.
 
 The end-to-end tests are in tests/, one file per function of the plugin.
@@ -13,11 +19,13 @@ in SOLIDCRAFT_CLI).
 """
 import json
 import os
+import statistics
 import shutil
 import subprocess
 import sys
 import tempfile
 import threading
+import time
 import traceback
 import zipfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -285,7 +293,24 @@ def build():
     return archive
 
 
-def test(only=()):
+def shard(tests, spec):
+    """The labels of share i of n (`"i/n"`): longest tests first, each to the share with the least
+    time so far, by tests/timings.json (a test it lacks counts as the median)."""
+    i, n = map(int, spec.split("/"))
+    assert 1 <= i <= n, f"bad shard {spec}"
+    path = ROOT / "tests" / "timings.json"
+    known = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    guess = statistics.median(known.values()) if known else 1
+    loads, shares = [0.0] * n, [[] for _ in range(n)]
+    for label in sorted(tests, key=lambda label: (-known.get(label, guess), label)):
+        k = loads.index(min(loads))
+        loads[k] += known.get(label, guess)
+        shares[k].append(label)
+    print(f"shard {spec}: {len(shares[i - 1])} of {len(tests)} tests, about {loads[i - 1]:.0f} s")
+    return shares[i - 1]
+
+
+def test(only=(), spec=None, write=False):
     """Run the end-to-end tests in tests/test_*.py: every `test_*(approval)` function, or those
     whose file or name contains one of the words in `only`."""
     import importlib
@@ -299,31 +324,49 @@ def test(only=()):
             if name.startswith("test_") and (not only or any(word in label for word in only)):
                 tests[label] = function
     assert tests, f"no test matches {only}"
+    if spec:
+        tests = {label: tests[label] for label in shard(tests, spec)}
 
     def run(function):
+        start = time.monotonic()
         try:
             function(approval)
         except BaseException:
-            return traceback.format_exc()
+            return traceback.format_exc(), time.monotonic() - start
+        return None, time.monotonic() - start
 
     jobs = int(os.environ.get("WOODWORK_TEST_JOBS") or min(4, os.cpu_count() or 1))
-    failed = []
+    failed, took = [], {}
+    start = time.monotonic()
     with ThreadPoolExecutor(jobs) as pool:
         futures = {pool.submit(run, function): label for label, function in tests.items()}
         for future in as_completed(futures):
-            label, error = futures[future], future.result()
+            label = futures[future]
+            error, took[label] = future.result()
             if error:
                 failed.append(label)
                 print(f"FAIL {label}\n{error}", flush=True)
             else:
-                print("ok  ", label, flush=True)
+                print(f"ok   {took[label]:6.1f} s  {label}", flush=True)
+    print(f"{len(tests)} tests, {sum(took.values()):.0f} s of test time in {time.monotonic() - start:.0f} s")
+    if write:
+        path = ROOT / "tests" / "timings.json"
+        known = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+        known.update({label: max(1, round(seconds)) for label, seconds in took.items() if label not in failed})
+        if not (only or spec):  # a full run drops the tests that are gone
+            known = {label: seconds for label, seconds in known.items() if label in tests}
+        path.write_text(json.dumps(dict(sorted(known.items())), indent=0) + "\n", encoding="utf-8")
     if failed:
         sys.exit(f"FAIL: {len(failed)} of {len(tests)} tests: {', '.join(sorted(failed))}")
     print("PASS" if not only else f"PASS ({len(tests)} of the tests)")
 
 
 if __name__ == "__main__":
-    archive = build()
-    test([word for word in sys.argv[1:] if not word.startswith("-")])
-    if "--install" in sys.argv:
+    args = sys.argv[1:]
+    spec = args[args.index("--shard") + 1] if "--shard" in args else None
+    words = [a for i, a in enumerate(args) if not a.startswith("-") and (i == 0 or args[i - 1] != "--shard")]
+    archive = next(iter((ROOT / "dist").glob("woodwork-*.zip")), None) if "--no-build" in args else build()
+    if "--no-test" not in args:
+        test(words, spec, "--write-timings" in args)
+    if "--install" in args:
         print(cli([{"command": "plugin.install", "params": {"path": str(archive), "replace": True}}]))

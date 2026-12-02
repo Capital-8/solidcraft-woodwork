@@ -1,0 +1,18 @@
+name: Get the SolidCraft CLI
+description: Downloads solidcraft-cli $SOLIDCRAFT (the workflow's env) and puts it on the PATH.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        archive=solidcraft-$SOLIDCRAFT-linux-x86_64.tar.gz
+        gh release download v$SOLIDCRAFT --repo tangency-labs/solidcraft \
+          --pattern "$archive" --pattern SHA256SUMS.txt --dir "$RUNNER_TEMP"
+        cd "$RUNNER_TEMP"
+        sha256sum --check --ignore-missing SHA256SUMS.txt
+        mkdir solidcraft && tar -xzf "$archive" -C solidcraft
+        cli=$(find "$PWD/solidcraft" -type f -name solidcraft-cli | head -n 1)
+        test -n "$cli"
+        dirname "$cli" >> "$GITHUB_PATH"
