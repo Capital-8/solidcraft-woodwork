@@ -129,6 +129,7 @@ jobs:
         # runs sharing the runner's CPUs a cabinet's run passed the 30 s plugin limit.
         env:
           WOODWORK_TEST_JOBS: 2
+          WOODWORK_VERSION_SUFFIX: ${{ inputs.version_suffix }} # test_manifest checks the packaged version
         run: python build.py --no-build --shard ${{ matrix.shard }}/4
 
   # The required check: passes when the jobs before it passed, or were skipped because the
