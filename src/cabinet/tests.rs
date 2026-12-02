@@ -3138,3 +3138,119 @@ fn a_boards_holes_are_cut_together_at_the_end() {
     assert_eq!(knob["targets"], json!(["Cabinet Drawer 1 Front"]));
     assert!(knob.get("body_name").is_none());
 }
+
+fn stacked(stack: Value, more: Value) -> Value {
+    let mut p = json!({"shelves": 0, "slide_type": "wood", "drawer_stack": stack});
+    p.as_object_mut()
+        .unwrap()
+        .extend(more.as_object().unwrap().clone());
+    p
+}
+
+#[test]
+fn a_drawer_stack_puts_each_front_at_its_own_height() {
+    // #393: 240, 160 (a sled), 140 from the lowest front's lower edge up, a reveal between
+    let p = stacked(
+        json!([{"front": 240, "kind": "box"}, {"front": 160, "kind": "sled"}, {"front": 140, "kind": "box"}]),
+        json!({}),
+    );
+    let (commands, _) = build(&p).unwrap();
+    let front = |n: usize| named(&commands, &format!("Cabinet Drawer {n} Front"));
+    assert_eq!(front(1)["height"], "240 mm");
+    assert_eq!(front(2)["height"], "160 mm");
+    assert_eq!(
+        front(3)["corner"][2],
+        "0 mm + 0 mm + Cabinet_reveal + 400 mm + 2*Cabinet_reveal"
+    );
+    // the joint's point: the front's lower edge, 2 + 240 + 2 + 160 + 2
+    let slides: Vec<&Value> = (commands.iter())
+        .filter(|c| c.0 == "joint.as_built" && c.1["name"] == "Cabinet Drawer 3 slide")
+        .map(|c| &c.1)
+        .collect();
+    assert_eq!(slides[0]["at"]["point"][2], 406.0);
+    // the sled has no box, the box drawers have theirs
+    assert!(has(&commands, "Cabinet Drawer 1 Left") && !has(&commands, "Cabinet Drawer 2 Left"));
+}
+
+#[test]
+fn a_sled_runs_on_a_tongue_in_the_grooves_and_sits_in_a_dado_in_its_front() {
+    // #393: an 18 mm bottom, its edges rabbeted from below to a tongue as thick as a box
+    // drawer's bottom (6 mm), as wide as the groove is deep; across the front's back in a dado
+    // half the front deep, as high as the bottom
+    let p = stacked(json!([{"front": 200, "kind": "sled"}]), json!({}));
+    let (commands, _) = build(&p).unwrap();
+    assert_eq!(
+        named(&commands, "Cabinet_sled_bottom")["expression"],
+        "18 mm"
+    );
+    let bottom = named(&commands, "Cabinet Drawer 1 Bottom");
+    assert_eq!(bottom["height"], "Cabinet_sled_bottom");
+    let rabbet = named(&commands, "Cabinet Drawer 1 Bottom rabbet L");
+    assert_eq!(rabbet["operation"], "cut");
+    assert_eq!(rabbet["length"], "Cabinet_runner_depth + 1 mm");
+    assert_eq!(
+        rabbet["height"],
+        "Cabinet_sled_bottom - Cabinet_drawer_bottom + 1 mm"
+    );
+    let dado = named(
+        &commands,
+        "Cabinet joint Drawer 1 Front Drawer 1 Bottom dado",
+    );
+    assert_eq!(dado["targets"], json!(["Cabinet Drawer 1 Front"]));
+    assert_eq!(dado["width"], "Cabinet_thickness/2");
+    assert_eq!(dado["height"], "Cabinet_sled_bottom");
+    // the groove round the tongue, the play above and below it
+    let groove = named(&commands, "Cabinet Side L runner 1");
+    assert_eq!(
+        groove["height"],
+        "Cabinet_drawer_bottom + 2*Cabinet_runner_play"
+    );
+    assert!(groove["corner"][2]
+        .as_str()
+        .unwrap()
+        .ends_with("+ Cabinet_sled_bottom - Cabinet_drawer_bottom - Cabinet_runner_play"));
+    // on strips it rests on them at full thickness: no rabbet
+    let strips = stacked(
+        json!([{"front": 200, "kind": "sled"}]),
+        json!({"slide_type": "strips"}),
+    );
+    let (commands, _) = build(&strips).unwrap();
+    assert!(
+        !has(&commands, "Cabinet Drawer 1 Bottom rabbet L")
+            && has(&commands, "Cabinet Side L strip 1")
+    );
+}
+
+#[test]
+fn a_drawer_stack_refuses_what_does_not_fit() {
+    let three = json!([{"front": 240, "kind": "box"}, {"front": 140, "kind": "box"}, {"front": 140, "kind": "box"}]);
+    let mut p = stacked(three.clone(), json!({}));
+    // a 300 drawer added on top: 720 less 520 and five reveals leaves 190 for it
+    p["drawer_stack"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"front": 300, "kind": "box"}));
+    p["_add"] = json!(3);
+    assert_eq!(
+        checked(&p).unwrap_err(),
+        "Add a drawer: 300 mm doesn't fit; 190 mm is left"
+    );
+    // the least front height, as Drawer front height's: 100 mm, here more for a box behind an
+    // overlay front of 18 mm boards
+    p["drawer_stack"][3]["front"] = json!(80);
+    assert_eq!(checked(&p).unwrap_err(), "Add a drawer: at least 102 mm");
+    // a cabinet made lower than its stack, no drawer added
+    let low = stacked(three.clone(), json!({"height": 500}));
+    assert!(checked(&low)
+        .unwrap_err()
+        .starts_with("the drawers are 28 mm too tall"));
+    // a sled on metal slides, and doors beside a stack
+    let sled = json!([{"front": 200, "kind": "sled"}]);
+    assert_eq!(
+        checked(&stacked(sled.clone(), json!({"slide_type": "full"}))).unwrap_err(),
+        "a sled has no sides for slides: use Dado runners or Strip runners (Woodwork settings, Drawers)"
+    );
+    assert!(checked(&stacked(three, json!({"doors": 1})))
+        .unwrap_err()
+        .contains("takes no doors"));
+}

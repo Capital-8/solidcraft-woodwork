@@ -28,7 +28,8 @@ const HANDLE_EDGE: f64 = 40.0; // a handle at the top or bottom: from the front'
 
 /// A stack of drawers: a front, overlay or inset, and behind it a box that runs on slides. They
 /// are alike, or the top one is `drawer_height` and the rest share what is left, or beside
-/// doors all are `drawer_height`.
+/// doors all are `drawer_height`; or each its own height and kind, from a drawer stack (#393),
+/// a sled being a bottom and a front, no box.
 pub fn build(cabinet: &Cabinet) {
     let Cabinet {
         kit,
@@ -63,6 +64,7 @@ pub fn build(cabinet: &Cabinet) {
         under,
         box_fingers: fingers,
         integrated,
+        stack,
         ..
     } = cabinet.input;
     let panel =
@@ -92,6 +94,31 @@ pub fn build(cabinet: &Cabinet) {
             (equal.clone(), equal)
         }
     };
+    // Each drawer's front height and lower edge, as expressions and the edge in mm, and whether
+    // it is a sled: a stack's (#393) each its own height, from the lowest front up with a reveal
+    // between; else as above.
+    let fronts = cabinet.input.fronts();
+    let mut below = 0.0;
+    let places: Vec<(String, String, f64, bool)> = (fronts.iter().enumerate())
+        .map(|(i, &(front, sled))| {
+            let place = match stack {
+                Some(_) => (
+                    mm(front),
+                    format!("{edraw} + {} + {i}*{gap_mm}", mm(below)),
+                    drawer_z + below + reveal * i as f64,
+                    sled,
+                ),
+                None => (
+                    if i + 1 == count { &top_h } else { &front_h }.clone(),
+                    format!("{edraw} + ({front_h} + {gap_mm}) * {i}"),
+                    drawer_z + (front_mm + reveal) * i as f64,
+                    sled,
+                ),
+            };
+            below += front;
+            place
+        })
+        .collect();
     // Wooden runners: the box stands `play` clear of each side, on a bottom wider than it that
     // runs in a groove `depth` deep in each side, `play` short of its end and round it.
     // On strip runners (#146) there is no groove: the bottom runs on a strip on each side.
@@ -112,6 +139,20 @@ pub fn build(cabinet: &Cabinet) {
     });
     // The runner's play round the bottom, on dado and strip runners.
     let play = wood.as_ref().map(|w| w[1].clone()).unwrap_or_default();
+    // A runner drawer's bottom (a box's or a sled's): across the opening into the grooves, or
+    // over the strips, from `out` in from the cabinet's side.
+    let out = wood.as_ref().map(|[depth, play]| match strip {
+        Some(_) => format!("{et} + {play}"),
+        None => format!("{et} - {depth} + {play}"),
+    });
+    // A sled's bottom (#393): a parameter while there is a sled.
+    let sb = (fronts.iter().any(|f| f.1)).then(|| {
+        kit.parameter(
+            "sled_bottom",
+            cabinet.input.sled_bottom,
+            "sled bottom thickness",
+        )
+    });
     // The false back's distance from the box's back (#290): a parameter while there is one.
     // A cabinet that has it keeps it at 0 when the false back is taken away, so a later Edit
     // reads 0 and not the old value.
@@ -173,9 +214,6 @@ pub fn build(cabinet: &Cabinet) {
         false => format!("({et} + {})", mm(BOX_CLEAR)),
     };
     let back_y = format!("{eback} + {box_d} - {bt}");
-    // The distance between the fronts' lower edges (#285): on strip runners the next drawer's
-    // strip is a kicker above the box below, whose sides reach up to it.
-    let pitch = format!("({front_h} + {gap_mm})");
     // The top drawer's box reaches up to just under the top, or under the rail between the
     // drawers and the doors when there is one above them.
     let limit = match &cabinet.erail {
@@ -200,11 +238,15 @@ pub fn build(cabinet: &Cabinet) {
         t + BOX_CLEAR
     };
     let wide = lowest - lift_mm - box_t[1] >= hardware::MEMBERS[0].2;
-    for i in 0..count {
+    for (i, (front_h, z, z_mm, sled)) in places.iter().enumerate() {
+        let (z, sled) = (z.clone(), *sled);
         let drawer = format!("Drawer {}", i + 1);
-        // the front's lower edge
-        let z = format!("{edraw} + ({front_h} + {gap_mm}) * {i}");
-        let front_h = if i + 1 == count { &top_h } else { &front_h };
+        // A sled has a front of its own, never the box's (it has none).
+        let integrated = integrated && !sled;
+        // The distance between this front's lower edge and the next one's (#285): on strip
+        // runners the next drawer's strip is a kicker above the box below, whose sides reach up
+        // to it.
+        let pitch = format!("({front_h} + {gap_mm})");
         // A groove or grip edge on the top edge, or the bottom one when asked (#230); a grip
         // edge's front stops the grip gap short of it, and its box with it.
         let top = cabinet.input.handle_at != "bottom";
@@ -288,8 +330,9 @@ pub fn build(cabinet: &Cabinet) {
         // up to just under the strip above (the next drawer's strip is a kicker, so a drawer
         // pulled out does not tip); the top drawer's reach up to just under the top, or under
         // the rail. The front's height stays as it is.
+        // A stack's top drawer has the open space above it (#393): its box as the others'.
         let box_h = match &strip {
-            Some([_, sh]) => match i + 1 == count {
+            Some([_, sh]) => match i + 1 == count && stack.is_none() {
                 true => format!("({limit} - {play}) - ({bz})"),
                 false => format!("({pitch} - {sh} - {play} - {bb})"),
             },
@@ -393,130 +436,131 @@ pub fn build(cabinet: &Cabinet) {
             kit.panel(&groove, [&gx, &gy, gz], [&gw, &gd, &bb], Some(&targets));
             panel(&format!("{drawer} Bottom"), [&gx, &gy, gz], [&gw, &gd, &bb]);
         };
-        // Finger-jointed into an integrated front, the sides run forward through it.
-        // ponytail: an inset front on runners with less play than reveal leaves the fingers
-        // proud of the front's edge by the difference.
-        let (side_y, side_d) = match integrated && fingers {
-            true => (efront.clone(), format!("({box_d} + {et})")),
-            false => (y.clone(), box_d.clone()),
-        };
-        panel(
-            &format!("{drawer} Left"),
-            [&x, &side_y, &bz],
-            [&bt, &side_d, &side_h],
-        );
-        panel(
-            &format!("{drawer} Right"),
-            [&right, &side_y, &bz],
-            [&bt, &side_d, &side_h],
-        );
-        // With finger joints (#131) the box's front and back run through the sides to the
-        // outside, as wide as the box.
-        let (end_x, end_w) = match fingers {
-            true => (x.clone(), box_w.clone()),
-            false => (inner_x.clone(), inner_w.clone()),
-        };
-        if !integrated {
+        // A sled has no box (#393): only its bottom and its front, below.
+        if !sled {
+            // Finger-jointed into an integrated front, the sides run forward through it.
+            // ponytail: an inset front on runners with less play than reveal leaves the fingers
+            // proud of the front's edge by the difference.
+            let (side_y, side_d) = match integrated && fingers {
+                true => (efront.clone(), format!("({box_d} + {et})")),
+                false => (y.clone(), box_d.clone()),
+            };
             panel(
-                &format!("{drawer} Box front"),
-                [&end_x, &y, &bz],
-                [&end_w, &bt, &box_h],
+                &format!("{drawer} Left"),
+                [&x, &side_y, &bz],
+                [&bt, &side_d, &side_h],
             );
-        }
-        panel(
-            &format!("{drawer} Box back"),
-            [&end_x, &back_y, &bz],
-            [&end_w, &bt, &back_h],
-        );
-        // Runner and strip drawers (#258): a false back between the sides, as high as them, its
-        // back face `false_back` (#290) in front of the box's back end: a stop line that keeps
-        // the contents in the front part, as a runner drawer pulled too far tips out.
-        if let (Some(fb), true, true) = (&false_back, used, wood.is_some()) {
             panel(
-                &format!("{drawer} False back"),
-                [&inner_x, &format!("{y} + {box_d} - {fb} - {bt}"), &bz],
-                [&inner_w, &bt, &side_h],
+                &format!("{drawer} Right"),
+                [&right, &side_y, &bz],
+                [&bt, &side_d, &side_h],
             );
-        }
-        if fingers {
-            // The four upright corners: an odd count of fingers as wide as the boards are
-            // thick, the sides keeping the outer ones; one box cut per board at each corner and
-            // two patterns up the box, shared by the four (as `joint::finger` does the shell).
-            // The front corners over the sides' height, the front above them left whole; the
-            // back's over its own (#221), lower when Drawer back height asks, the sides whole
-            // above it. Each height its own pair of rows.
-            let front_t = if integrated { et.clone() } else { bt.clone() };
-            let mut runs: Vec<(String, Vec<String>, Vec<String>)> = Vec::new();
-            for (side, sx) in [("Left", x.clone()), ("Right", right.clone())] {
-                let boards = [
-                    ("Box front", side_y.clone(), front_t.clone(), side_h.clone()),
-                    ("Box back", back_y.clone(), bt.clone(), back_run.clone()),
-                ];
-                for (end, ey, deep, run) in boards {
-                    let w = format!("(({run}) / (2*floor(({run}) / (2*{bt})) + 1))");
-                    let at = match runs.iter().position(|r| r.0 == run) {
-                        Some(at) => at,
-                        None => {
-                            runs.push((run.clone(), Vec::new(), Vec::new()));
-                            runs.len() - 1
-                        }
-                    };
-                    for (board, other, first, is_side) in
-                        [(side, end, w.clone(), true), (end, side, mm(0.0), false)]
-                    {
-                        let target = [format!("{} {drawer} {board}", kit.name)];
-                        let part = format!("{drawer} {board} finger {other}");
-                        let z0 = format!("{bz} + {first}");
-                        kit.panel(&part, [&sx, &ey, &z0], [&bt, &deep, &w], Some(&target));
-                        let list = if is_side {
-                            &mut runs[at].1
-                        } else {
-                            &mut runs[at].2
+            // With finger joints (#131) the box's front and back run through the sides to the
+            // outside, as wide as the box.
+            let (end_x, end_w) = match fingers {
+                true => (x.clone(), box_w.clone()),
+                false => (inner_x.clone(), inner_w.clone()),
+            };
+            if !integrated {
+                panel(
+                    &format!("{drawer} Box front"),
+                    [&end_x, &y, &bz],
+                    [&end_w, &bt, &box_h],
+                );
+            }
+            panel(
+                &format!("{drawer} Box back"),
+                [&end_x, &back_y, &bz],
+                [&end_w, &bt, &back_h],
+            );
+            // Runner and strip drawers (#258): a false back between the sides, as high as them, its
+            // back face `false_back` (#290) in front of the box's back end: a stop line that keeps
+            // the contents in the front part, as a runner drawer pulled too far tips out.
+            if let (Some(fb), true, true) = (&false_back, used, wood.is_some()) {
+                panel(
+                    &format!("{drawer} False back"),
+                    [&inner_x, &format!("{y} + {box_d} - {fb} - {bt}"), &bz],
+                    [&inner_w, &bt, &side_h],
+                );
+            }
+            if fingers {
+                // The four upright corners: an odd count of fingers as wide as the boards are
+                // thick, the sides keeping the outer ones; one box cut per board at each corner and
+                // two patterns up the box, shared by the four (as `joint::finger` does the shell).
+                // The front corners over the sides' height, the front above them left whole; the
+                // back's over its own (#221), lower when Drawer back height asks, the sides whole
+                // above it. Each height its own pair of rows.
+                let front_t = if integrated { et.clone() } else { bt.clone() };
+                let mut runs: Vec<(String, Vec<String>, Vec<String>)> = Vec::new();
+                for (side, sx) in [("Left", x.clone()), ("Right", right.clone())] {
+                    let boards = [
+                        ("Box front", side_y.clone(), front_t.clone(), side_h.clone()),
+                        ("Box back", back_y.clone(), bt.clone(), back_run.clone()),
+                    ];
+                    for (end, ey, deep, run) in boards {
+                        let w = format!("(({run}) / (2*floor(({run}) / (2*{bt})) + 1))");
+                        let at = match runs.iter().position(|r| r.0 == run) {
+                            Some(at) => at,
+                            None => {
+                                runs.push((run.clone(), Vec::new(), Vec::new()));
+                                runs.len() - 1
+                            }
                         };
-                        list.push(format!("{} {part}", kit.name));
+                        for (board, other, first, is_side) in
+                            [(side, end, w.clone(), true), (end, side, mm(0.0), false)]
+                        {
+                            let target = [format!("{} {drawer} {board}", kit.name)];
+                            let part = format!("{drawer} {board} finger {other}");
+                            let z0 = format!("{bz} + {first}");
+                            kit.panel(&part, [&sx, &ey, &z0], [&bt, &deep, &w], Some(&target));
+                            let list = if is_side {
+                                &mut runs[at].1
+                            } else {
+                                &mut runs[at].2
+                            };
+                            list.push(format!("{} {part}", kit.name));
+                        }
                     }
                 }
-            }
-            let mut k = 0;
-            for (run, sides, ends) in runs {
-                let half = format!("floor(({run}) / (2*{bt}))");
-                let w = format!("(({run}) / (2*{half} + 1))");
-                for (features, count) in [(sides, half.clone()), (ends, format!("({half} + 1)"))] {
-                    k += 1;
-                    kit.push((
+                let mut k = 0;
+                for (run, sides, ends) in runs {
+                    let half = format!("floor(({run}) / (2*{bt}))");
+                    let w = format!("(({run}) / (2*{half} + 1))");
+                    for (features, count) in
+                        [(sides, half.clone()), (ends, format!("({half} + 1)"))]
+                    {
+                        k += 1;
+                        kit.push((
                         "solid.pattern.rectangular",
                         json!({
                             "features": features, "name": format!("{} {drawer} fingers {k}", kit.name),
                             "dir1": [0, 0, 1], "count1": count, "spacing1": format!("2*{w}"),
                         }),
                     ));
+                    }
                 }
             }
-        }
-        // The side's raised section (up to the strip above) stays behind the front above it,
-        // or the two would overlap (#343): the front's top edge cuts the side's front top
-        // corner off, and the side's forward section (the fingers) is as tall as its own front.
-        if integrated && fingers {
-            // ponytail: the app refuses a box of no size, so the notch is never less than a
-            // thousandth of a millimetre: it takes nothing off then.
-            let over = format!("max({}, ({bz} + {side_h}) - {front_top})", mm(0.001));
-            for (side, sx) in [("Left", x.clone()), ("Right", right.clone())] {
-                kit.panel(
-                    &format!("{drawer} {side} notch"),
-                    [&sx, &side_y, &front_top],
-                    [&bt, et, &over],
-                    Some(&[format!("{} {drawer} {side}", kit.name)]),
-                );
+            // The side's raised section (up to the strip above) stays behind the front above it,
+            // or the two would overlap (#343): the front's top edge cuts the side's front top
+            // corner off, and the side's forward section (the fingers) is as tall as its own front.
+            if integrated && fingers {
+                // ponytail: the app refuses a box of no size, so the notch is never less than a
+                // thousandth of a millimetre: it takes nothing off then.
+                let over = format!("max({}, ({bz} + {side_h}) - {front_top})", mm(0.001));
+                for (side, sx) in [("Left", x.clone()), ("Right", right.clone())] {
+                    kit.panel(
+                        &format!("{drawer} {side} notch"),
+                        [&sx, &side_y, &front_top],
+                        [&bt, et, &over],
+                        Some(&[format!("{} {drawer} {side}", kit.name)]),
+                    );
+                }
             }
         }
         // The slide (or runner): straight out of the front, as far as its type travels.
         let travel = cabinet.input.slide_type.1;
         let back_mm = if inset { t } else { -reveal };
-        let at = [
-            0.0,
-            -d / 2.0 + back_mm,
-            drawer_z + (front_mm + reveal) * i as f64,
-        ];
+        let at = [0.0, -d / 2.0 + back_mm, *z_mm];
         if under {
             // The bottom raised for the runners, the back notched over them at each lower
             // corner (35 mm from the box's outside), the runners' rear hooks' holes in the
@@ -569,23 +613,62 @@ pub fn build(cabinet: &Cabinet) {
             kit.close(&drawer, None, "slider", "slide", at, [0, -1, 0], travel);
             continue;
         }
-        if let Some([depth, play]) = &wood {
-            let out = match strip {
-                Some(_) => format!("{et} + {play}"),
-                None => format!("{et} - {depth} + {play}"),
-            };
+        if let (Some([depth, play]), Some(out)) = (&wood, &out) {
             let length = format!("{ew} - 2*({out})");
-            // with a tab it runs on under the front, which stands on it
-            let (by, bd) = match tabbed {
-                true => (efront.to_string(), format!("{box_d} + {et}")),
-                false => (y.clone(), box_d.clone()),
-            };
-            panel(
-                &format!("{drawer} Bottom"),
-                [&out, &by, &z],
-                [&length, &bd, &bb],
-            );
-            tab(&z, efront);
+            // The bottom's upper face less a box drawer's bottom: where the bottom (or a
+            // sled's tongue) runs in the groove.
+            let mut tongue = z.clone();
+            match (sled, &sb) {
+                // A sled (#393): its bottom `sled_bottom` thick, from a dado across the back of
+                // the front (half the front deep, joined through `joint`) to the back; on dado
+                // runners its two side edges rabbeted from below to a tongue as thick as a box
+                // drawer's bottom, `depth` in, which runs in the same grooves.
+                (true, Some(sb)) => {
+                    let (by, bd) = (format!("{y} - {et}/2"), format!("{box_d} + {et}/2"));
+                    let bottom = format!("{drawer} Bottom");
+                    panel(&bottom, [out, &by, &z], [&length, &bd, sb]);
+                    if strip.is_none() {
+                        tongue = format!("{z} + {sb} - {bb}");
+                        let target = [format!("{} {bottom}", kit.name)];
+                        let (ry, rd) = (format!("{by} - 1 mm"), format!("{bd} + 2 mm"));
+                        let (rz, rh) = (format!("{z} - 1 mm"), format!("{sb} - {bb} + 1 mm"));
+                        let sides = [
+                            ("L", format!("{out} - 1 mm")),
+                            ("R", format!("{out} + {length} - {depth}")),
+                        ];
+                        for (side, rx) in sides {
+                            let rw = format!("{depth} + 1 mm");
+                            let part = format!("{bottom} rabbet {side}");
+                            kit.panel(&part, [&rx, &ry, &rz], [&rw, &rd, &rh], Some(&target));
+                        }
+                    }
+                    let joint = crate::joint::Joint {
+                        face: front.clone(),
+                        end: bottom,
+                        at: [out.clone(), y.clone(), format!("{z} + {sb}/2")],
+                        into: [0, 1, 0],
+                        out: [0, 0, -1],
+                        along: [1, 0, 0],
+                        run: length.clone(),
+                        single: false,
+                        between: false,
+                    };
+                    cabinet.joinery.dado(&joint, &format!("{et}/2"), sb);
+                }
+                _ => {
+                    // with a tab it runs on under the front, which stands on it
+                    let (by, bd) = match tabbed {
+                        true => (efront.to_string(), format!("{box_d} + {et}")),
+                        false => (y.clone(), box_d.clone()),
+                    };
+                    panel(
+                        &format!("{drawer} Bottom"),
+                        [out, &by, &z],
+                        [&length, &bd, &bb],
+                    );
+                    tab(&z, efront);
+                }
+            }
             kit.close(&drawer, None, "slider", "slide", at, [0, -1, 0], travel);
             // Its strip on each side, under the bottom from a set-back behind the front to the
             // back (#261), in the cabinet's component: `<Side> strip <n>`, a board of the cut
@@ -615,7 +698,7 @@ pub fn build(cabinet: &Cabinet) {
             // slides out of it, so a set-back there would lock the drawer in. The dado half of
             // #261 is open: it needs another design (the drawer in from the back, or a bottom
             // that does not run in the groove).
-            let (gz, gh) = (format!("{z} - {play}"), format!("{bb} + 2*{play}"));
+            let (gz, gh) = (format!("{tongue} - {play}"), format!("{bb} + 2*{play}"));
             let gd = format!("{ein} + {eshelf_d} + 1 mm");
             let sides = [
                 ("Side L", format!("{et} - {depth}")),

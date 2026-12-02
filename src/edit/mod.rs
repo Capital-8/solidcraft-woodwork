@@ -12,7 +12,7 @@ pub const KEY: &str = "io.github.tomasdjo.woodwork";
 /// user may have changed them, not from what was remembered.
 /// `wall_rail` is here so that `Kit` knows the cabinet has it (see `cabinet::build`).
 /// The finger width is read as its mode: 0 is as wide as the boards are thick (#333).
-const SIZES: [&str; 35] = [
+const SIZES: [&str; 36] = [
     "width",
     "height",
     "depth",
@@ -33,6 +33,7 @@ const SIZES: [&str; 35] = [
     "strip_thickness",
     "strip_height",
     "false_back",
+    "sled_bottom",
     "cleat_height",
     "cleat_thickness",
     "wall_rail",
@@ -58,7 +59,7 @@ const SIZES: [&str; 35] = [
 /// them for the other kind and a run leaves them out. Shrink them as the two kinds catch up.
 /// Edit has only what is per cabinet; what is design-wide (joinery, hardware, thickness,
 /// reveal, the plinth's height and set-back) is Woodwork settings' and Apply settings'.
-const BOX_ONLY: [&str; 11] = [
+const BOX_ONLY: [&str; 15] = [
     "top",
     "sizing",
     "drawer_width",
@@ -70,7 +71,14 @@ const BOX_ONLY: [&str; 11] = [
     "drawers_at",
     "door_hinge",
     "back",
+    "add_drawer",
+    "add_kind",
+    "add_at",
+    "remove_drawer",
 ];
+/// The drawer builder's Edit fields (#393): applied to the remembered `drawer_stack` once per
+/// run (`merge`), never remembered themselves.
+pub const DRAWER_OPS: [&str; 4] = ["add_drawer", "add_kind", "add_at", "remove_drawer"];
 const CORNER_ONLY: [&str; 3] = ["corner_doors", "shape", "return"];
 /// The Edit fields both kinds of cabinet take.
 const CABINETS: [&str; 15] = [
@@ -105,7 +113,7 @@ pub const NEW_ONLY: [&str; 8] = [
     "match",
     "name",
 ];
-pub const EDIT_ONLY: [&str; 8] = [
+pub const EDIT_ONLY: [&str; 12] = [
     "handles",
     "door_handles",
     "fronts",
@@ -114,6 +122,10 @@ pub const EDIT_ONLY: [&str; 8] = [
     "back",
     "plinth_type",
     "labels",
+    "add_drawer",
+    "add_kind",
+    "add_at",
+    "remove_drawer",
 ];
 /// Edit's sizes, read from the cabinet's parameters (`<Prefix>_<key>`, in mm) by the hook.
 pub const SHOWN_SIZES: [&str; 5] = ["width", "height", "depth", "return", "drawer_height"];
@@ -178,6 +190,13 @@ pub fn shown(entry: &str, params: &Value) -> Map<String, Value> {
         };
         if let Some(v) = params.get(*key).filter(|v| v.is_string() || v.is_number()) {
             shown.insert(field.into(), v.clone());
+        }
+    }
+    // The drawer stack (#393) and the slides, which the hook's check of a drawer added needs: a
+    // sled is refused on metal slides.
+    for key in ["drawer_stack", "slide_type"] {
+        if let Some(v) = params.get(key).filter(|v| !v.is_null()) {
+            shown.insert(key.into(), v.clone());
         }
     }
     // Cabinet's Shelf pin holes is a tick box, Labels yes or no (as in Woodwork settings)
@@ -332,6 +351,9 @@ fn assumed(key: &str) -> Option<Value> {
         "corner_doors" | "handles" | "wall_mount" => json!("none"),
         "door_handles" => json!("none"),
         "doors" | "drawers" | "dividers" | "drawer_height" => json!(0),
+        // the drawer builder's fields open at 0 / Box every time (#393)
+        "add_drawer" | "add_at" | "remove_drawer" => json!(0),
+        "add_kind" => json!("box"),
         "shelves" => json!(1),
         "fronts" => json!("overlay"),
         "front_style" => json!("flat"),
@@ -411,7 +433,7 @@ pub fn changed(params: &Value, base: &Value) -> Vec<String> {
     let mut keys: Vec<&String> = p
         .keys()
         .chain(b.keys())
-        .filter(|k| *k != "_existing" && *k != "_run" && *k != "_own")
+        .filter(|k| !matches!(k.as_str(), "_existing" | "_run" | "_own" | "_add"))
         .collect();
     keys.sort();
     keys.dedup();
@@ -437,10 +459,14 @@ pub fn remember(entry: &str, params: &Value, name: &str) -> Value {
         "_existing",
         "_run",
         "_own",
+        "_add",
         "mode",
         "_line",
-    ] {
-        params.remove(key);
+    ]
+    .iter()
+    .chain(&DRAWER_OPS)
+    {
+        params.remove(*key);
     }
     params.insert("name".into(), json!(name));
     json!({ KEY: {"entry": entry, "version": env!("CARGO_PKG_VERSION"), "params": params} })
@@ -518,8 +544,14 @@ pub fn merge(
     };
     let was_mixed = mixed(&params);
     let was_height = params.get("drawer_height").cloned().unwrap_or(json!(0));
+    // what the cabinet is before this edit, for a drawer stack made from its drawers (#393)
+    let before = Value::Object(params.clone());
+    for key in DRAWER_OPS {
+        params.remove(key);
+    }
     for (key, value) in changes.as_object().into_iter().flatten() {
-        // `selection` is the dialog's field: which cabinet, not a change to it
+        // `selection` is the dialog's field: which cabinet, not a change to it; the drawer
+        // builder's fields change the stack, below
         if value.is_null() || value == "keep" || key == "selection" {
             continue;
         }
@@ -528,6 +560,10 @@ pub fn merge(
             true => Ok(()),
             false => Err(format!("`{key}` is only for a {kind}")),
         };
+        if DRAWER_OPS.contains(&key.as_str()) {
+            only(&["cabinet"], "box cabinet")?;
+            continue;
+        }
         let cabinets = ["cabinet", "corner"];
         let (to, value) = match key.as_str() {
             "shelf_pins" | "labels" => {
@@ -567,6 +603,7 @@ pub fn merge(
     if was_mixed && !mixed(&params) && kept {
         params.insert("drawer_height".into(), json!(0));
     }
+    stack(&mut params, &before, changes, scale)?;
     // Holes drilled by the Joinery function of 0.2.0 and before (`joinery` beside the values):
     // the same kind of joint at build, unless the edit or the cabinet chose one.
     let method = |p: &Map<String, Value>| {
@@ -621,6 +658,66 @@ pub fn merge(
         params.insert("_own".into(), Value::Object(own));
     }
     Ok((entry.into(), Value::Object(params)))
+}
+
+/// The drawer builder (#393): Remove drawer, then Add a drawer (of Kind, at Add at), applied to
+/// the cabinet's `drawer_stack`, bottom up. A cabinet without one gets its drawers as it is
+/// `before` this edit, all box drawers, as its stack first. `_add` tells the build which drawer
+/// was added, for its refusals; the stack replaces Drawers, which follows its count.
+fn stack(
+    params: &mut Map<String, Value>,
+    before: &Value,
+    changes: &Value,
+    scale: f64,
+) -> Result<(), String> {
+    let number = |key: &str| changes[key].as_f64().unwrap_or(0.0);
+    let (add, at, remove) = (
+        number("add_drawer") * scale,
+        number("add_at"),
+        number("remove_drawer"),
+    );
+    if add <= 0.0 && remove <= 0.0 {
+        return Ok(());
+    }
+    let mut stack = match params.get("drawer_stack").and_then(Value::as_array) {
+        Some(stack) => stack.clone(),
+        None => (crate::cabinet::fronts(before)?.into_iter())
+            .map(|(front, _)| json!({"front": (front * 1e6).round() / 1e6, "kind": "box"}))
+            .collect(),
+    };
+    let n = stack.len();
+    if remove > 0.0 {
+        kit::check(
+            remove.fract() == 0.0 && remove as usize <= n,
+            &format!("Remove drawer: the stack has {n} drawers"),
+        )?;
+        stack.remove(remove as usize - 1);
+    }
+    if add > 0.0 {
+        let n = stack.len();
+        kit::check(
+            at >= 0.0 && at.fract() == 0.0 && at as usize <= n + 1,
+            &format!(
+                "Add at: the stack has {n} drawers; 1 to {}, or 0 for on top",
+                n + 1
+            ),
+        )?;
+        kit::check(
+            n < 8,
+            "Add a drawer: the stack has 8 drawers, the most a cabinet takes",
+        )?;
+        // ponytail: Runner pitch (#383) rounds `add` up to whole pitches here, when merged
+        let kind = match changes["add_kind"].as_str().unwrap_or("box") {
+            k @ ("box" | "sled") => k,
+            _ => return Err("Kind must be box or sled".into()),
+        };
+        let i = if at == 0.0 { n } else { at as usize - 1 };
+        stack.insert(i, json!({"front": add, "kind": kind}));
+        params.insert("_add".into(), json!(i));
+    }
+    params.insert("drawers".into(), json!(stack.len()));
+    params.insert("drawer_stack".into(), Value::Array(stack));
+    Ok(())
 }
 
 /// Where a cabinet's component stands, from `component.list`'s reply: the component it is in,

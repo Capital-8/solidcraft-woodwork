@@ -572,35 +572,8 @@ impl<'a> Joinery<'a> {
                 return;
             }
             "dado" => {
-                // The end board's own volume where it reaches into the face board: a groove
-                // as long as the joint, as wide as the board and `dado_depth` deep.
-                let g = self.size("dado_depth");
-                let mut corner = j.at.clone();
-                let mut size = [t.clone(), t.clone(), t.clone()];
-                for i in 0..3 {
-                    if j.into[i] != 0 {
-                        size[i] = g.to_string();
-                        if j.into[i] > 0 {
-                            corner[i] = format!("{} - {g}", j.at[i]);
-                        }
-                    } else if j.along[i] != 0 {
-                        size[i] = j.run.clone();
-                        if j.along[i] < 0 {
-                            corner[i] = format!("{} - {}", j.at[i], j.run);
-                        }
-                    } else {
-                        corner[i] = format!("{} - {t}/2", j.at[i]);
-                    }
-                }
-                let corner = self.kit.at(&corner[0], &corner[1], &corner[2]);
-                self.cuts.borrow_mut().push((
-                    "solid.box",
-                    json!({
-                        "length": size[0], "width": size[1], "height": size[2],
-                        "corner": corner, "operation": "cut", "targets": [face],
-                        "name": format!("{name} dado"),
-                    }),
-                ));
+                let cut = self.dado_cut(j, self.size("dado_depth"), t);
+                self.cuts.borrow_mut().push(("solid.box", cut));
                 return;
             }
             _ => return,
@@ -635,6 +608,40 @@ impl<'a> Joinery<'a> {
                 up,
             }),
         }
+    }
+
+    /// A dado cut now, in the active component: a sled's bottom in its front (#393), cut while
+    /// the drawer's component is open. `depth` into the face board, the end board `thick`.
+    pub fn dado(&self, j: &Joint, depth: &str, thick: &str) {
+        self.kit.push(("solid.box", self.dado_cut(j, depth, thick)));
+    }
+
+    /// The end board's own volume where it reaches into the face board: a groove as long as
+    /// the joint, as wide as the end board is `thick` and `g` deep.
+    fn dado_cut(&self, j: &Joint, g: &str, thick: &str) -> Value {
+        let mut corner = j.at.clone();
+        let mut size = [thick.to_string(), thick.to_string(), thick.to_string()];
+        for i in 0..3 {
+            if j.into[i] != 0 {
+                size[i] = g.to_string();
+                if j.into[i] > 0 {
+                    corner[i] = format!("{} - {g}", j.at[i]);
+                }
+            } else if j.along[i] != 0 {
+                size[i] = j.run.clone();
+                if j.along[i] < 0 {
+                    corner[i] = format!("{} - {}", j.at[i], j.run);
+                }
+            } else {
+                corner[i] = format!("{} - {thick}/2", j.at[i]);
+            }
+        }
+        let corner = self.kit.at(&corner[0], &corner[1], &corner[2]);
+        json!({
+            "length": size[0], "width": size[1], "height": size[2],
+            "corner": corner, "operation": "cut", "targets": [self.board(&j.face)],
+            "name": format!("{} joint {} {} dado", self.kit.name, j.face, j.end),
+        })
     }
 
     /// A model of the fastener in the hole just cut (the last of `cuts`): a body of the same

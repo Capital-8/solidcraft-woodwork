@@ -47,6 +47,29 @@ place, ground), so a builder only returns its commands and `Kit`'s summary.
   take the old value up again, and an Edit that takes the doors away sets it to 0 unless it
   gives one (`edit::merge`). Set to 0 in Parameters the fronts have no height and the rebuild
   fails.
+- **Drawer stack** (#393, the drawer builder): Edit's `add_drawer` (a front height, in the
+  cabinet's unit, kept in mm), `add_kind` (box / sled), `add_at` (0 on top, n place n from the
+  bottom) and `remove_drawer` (n from the bottom) change the remembered `drawer_stack`, a list of
+  `{front, kind}` bottom up, in `edit::merge` (`stack`: remove, then add; the two place refusals
+  there; `drawers` follows the count; `_add`, the index added, goes to the build for its own
+  refusals and is not remembered). A cabinet without a stack gets its drawers as they are first
+  (`cabinet::fronts`, `Input::fronts`, all box). `input` reads the stack instead of Drawers and
+  Drawer front height: `front_h` is the lowest front (every existing check of a front takes it),
+  each front at least the drawer front height's floor, the fronts with a reveal under each and one
+  over the top within the room (`open_above`, the open space, which `cabinet::stack_message` says
+  after an Edit), no doors beside it, a sled only on runners (`slide_type` is in Edit's file,
+  `edit::shown`, for the hook's check). `drawers` builds each drawer from `places` (front height,
+  lower edge as an expression and in mm, sled): the stack's fronts as `mm` constants from
+  `edraw` up, a reveal between, the space above open; the per-drawer code is the same for both.
+  A stack's top drawer on strips has its box as the others' (pitch less the strip), not up to
+  the top. A **sled** is no box: `Drawer <n> Bottom` (`<Prefix>_sled_bottom`, from the front's
+  back less `et/2` to the box's back) and its front; on dado runners `Bottom rabbet L|R` cut it
+  from below to a tongue of `drawer_bottom`, `runner_depth` wide, the groove round the tongue
+  (`tongue - play`); on strips it rests on them whole. The bottom sits in a dado across the
+  front's back, half the front deep, as high as the bottom: `Joinery::dado`, the same cut as a
+  `dado` joint (`dado_cut`) with its own depth and thickness, made while the drawer is open. A
+  T-joint takes no fingers: Drawer box joints (none / finger, for the box's corners) leave it a
+  dado. Runner pitch (#383) will round `add_drawer` up in `edit::stack`, where the comment says.
 - Match selected (`match`) is set by the Cabinet hook: `settings::matching` answers
   `{default: selected, visible: true}` when the picked board (the field, else the design's
   selection) is a box or corner cabinet's (`select::owner` and its `Side L`),

@@ -97,6 +97,11 @@ pub struct Input<'a> {
     pub box_fingers: bool,
     /// The box's own front board is the drawer front (`drawer_front` integrated, #163).
     pub integrated: bool,
+    /// The drawers built one at a time (`drawer_stack`, #393), bottom up: each `{front, kind}`,
+    /// the front's height in mm and `box` or `sled`. `None` on a cabinet without one.
+    pub stack: Option<&'a [Value]>,
+    /// A sled's bottom (`sled_bottom`, #393), in mm.
+    pub sled_bottom: f64,
     pub drawers_top: bool,
     /// The doors' height, and the lowest drawer front's lower edge.
     pub door_h: f64,
@@ -144,7 +149,29 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         "strips" => true,
         _ => return Err("shelf_support must be pins or strips".into()),
     } && pins;
-    let drawers = num(p, "drawers", 0.0)?;
+    // A drawer stack (#393) replaces Drawers and Drawer front height.
+    let stack = match p.get("drawer_stack") {
+        None | Some(Value::Null) => None,
+        Some(v) => Some(
+            v.as_array()
+                .ok_or("drawer_stack must be a list")?
+                .as_slice(),
+        ),
+    };
+    for d in stack.into_iter().flatten() {
+        check(
+            d["front"].as_f64().is_some() && matches!(d["kind"].as_str(), Some("box" | "sled")),
+            "drawer_stack: each drawer needs a front height and a kind, box or sled",
+        )?;
+    }
+    let fronts: Vec<f64> = (stack.into_iter().flatten())
+        .filter_map(|d| d["front"].as_f64())
+        .collect();
+    let sleds = stack.is_some_and(|s| s.iter().any(|d| d["kind"] == "sled"));
+    let drawers = match stack {
+        Some(s) => s.len() as f64,
+        None => num(p, "drawers", 0.0)?,
+    };
     check(
         (0.0..=8.0).contains(&drawers) && drawers.fract() == 0.0,
         "drawers must be 0 to 8",
@@ -182,7 +209,10 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         (10.0..=25.0).contains(&box_t[0]) && (3.0..=19.0).contains(&box_t[1]),
         "drawer box boards must be 10 to 25 mm, and their bottoms 3 to 19 mm",
     )?;
-    let dh = size("drawer_height", 0.0)?;
+    let dh = match stack {
+        Some(_) => 0.0,
+        None => size("drawer_height", 0.0)?,
+    };
     check(dh >= 0.0, "drawer front height cannot be negative")?;
     // Drawers and doors: the drawers at the top or the bottom, 150 mm high unless asked.
     let mixed = drawers > 0.0 && doors > 0.0;
@@ -254,7 +284,13 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         (true, _) | (_, true) => dh, // the top drawer; the rest share what is left
         _ => 0.0,
     };
-    let (front_h, door_h) = if mixed {
+    let (front_h, door_h) = if stack.is_some() {
+        // the lowest front, which every check of a front's height then takes
+        (
+            fronts.iter().copied().fold(f64::MAX, f64::min).min(room),
+            room - 2.0 * g,
+        )
+    } else if mixed {
         (drawer_h, room - n * drawer_h - (n + 2.0) * g)
     } else if drawer_h > 0.0 {
         (
@@ -327,6 +363,39 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
             "the drawer front height must be 0 (Auto) or at least {}",
             kit.length(floor)
         ),
+    )?;
+    // A stack (#393): each front at least `floor`, the drawer just added named; and the fronts
+    // with a reveal under each and one over the top fit, the space above them open.
+    let added = p["_add"].as_u64().map(|i| i as usize);
+    for (i, front) in fronts.iter().enumerate() {
+        let what = match added == Some(i) {
+            true => "Add a drawer".to_string(),
+            false => format!("drawer {}'s front", i + 1),
+        };
+        check(
+            *front >= floor - 1e-6,
+            &format!("{what}: at least {}", kit.length(floor)),
+        )?;
+    }
+    let open = open_above(room, g, &fronts);
+    if let (true, Some(i)) = (open < -1e-6, added) {
+        let front = fronts.get(i).copied().unwrap_or(0.0);
+        return Err(format!(
+            "Add a drawer: {} doesn't fit; {} is left",
+            kit.length(front),
+            kit.length((open + front).max(0.0))
+        ));
+    }
+    check(
+        open >= -1e-6,
+        &format!(
+            "the drawers are {} too tall for the cabinet: remove one or make it taller",
+            kit.length(-open)
+        ),
+    )?;
+    check(
+        stack.is_none() || doors == 0.0,
+        "a drawer stack takes no doors: set Doors to 0",
     )?;
     check(
         drawers == 0.0 || front_h >= box_front,
@@ -520,7 +589,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         false => "make the cabinet taller",
     };
     check(
-        !strips || drawers < 2.0 || lower >= MIN_BOX_SIDE,
+        !strips || (drawers < 2.0 && stack.is_none()) || drawers == 0.0 || lower >= MIN_BOX_SIDE,
         &format!(
             "the runner strips are too tall for the drawer boxes: less room under the next drawer's strip, {} short of the {} the box side needs, so lower the strip height or {lower_lever}",
             kit.length((MIN_BOX_SIDE - lower).max(0.0)),
@@ -564,7 +633,7 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         false => "make the cabinet taller",
     };
     check(
-        !strips || drawers == 0.0 || room >= MIN_BOX_SIDE,
+        !strips || drawers == 0.0 || stack.is_some() || room >= MIN_BOX_SIDE,
         &format!(
             "the runner strips are too tall for the drawer boxes: less room {place}, {} short of the {} the box side needs, so lower the strip height or {lever}",
             kit.length((MIN_BOX_SIDE - room).max(0.0)),
@@ -579,6 +648,25 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     check(
         !grooved || drawers == 0.0 || ((3.0..=t - 6.0).contains(&runner[0]) && (0.0..runner[0]).contains(&runner[1])),
         "the runner groove must be 3 mm deep up to the panel thickness less 6 mm, with less play than its depth",
+    )?;
+    // A sled (#393): a bottom and a front, on runners; on dado runners its bottom's edges are
+    // rabbeted to a tongue as thick as a box drawer's bottom, so it is thicker than that.
+    check(
+        !sleds || wood,
+        "a sled has no sides for slides: use Dado runners or Strip runners (Woodwork settings, Drawers)",
+    )?;
+    let sled_bottom = size("sled_bottom", 18.0)?;
+    check(
+        !sleds || (6.0..=40.0).contains(&sled_bottom),
+        "the sled bottom must be 6 to 40 mm",
+    )?;
+    check(
+        !sleds || !grooved || sled_bottom > box_t[1],
+        "on dado runners the sled bottom must be thicker than the drawer bottom, its tongue",
+    )?;
+    check(
+        !sleds || !tabbed,
+        "a sled takes no bottom tab: choose other drawer handles",
     )?;
     // Undermount (Blum's rule): the box 42 mm narrower inside than the opening, which leaves
     // room for sides of 16 mm at most; the box as long as the slide, which fits the inside.
@@ -714,6 +802,8 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         under,
         box_fingers,
         integrated,
+        stack,
+        sled_bottom,
         drawers_top,
         door_h,
         drawer_z,
@@ -721,4 +811,36 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         slide_type,
         slide_position,
     })
+}
+
+/// The space left open over a drawer stack (#393): the fronts' room less each front with the
+/// reveal under it and one reveal over the top; below 0 the stack does not fit.
+pub fn open_above(room: f64, reveal: f64, fronts: &[f64]) -> f64 {
+    room - fronts.iter().map(|f| f + reveal).sum::<f64>() - reveal
+}
+
+impl Input<'_> {
+    /// Each drawer's front height in mm, bottom up, and whether it is a sled: the stack's
+    /// (#393), else the drawers alike, the top one `drawer_h` when that is set.
+    pub fn fronts(&self) -> Vec<(f64, bool)> {
+        if let Some(stack) = self.stack {
+            let front = |d: &Value| d["front"].as_f64().unwrap_or(0.0);
+            return stack
+                .iter()
+                .map(|d| (front(d), d["kind"] == "sled"))
+                .collect();
+        }
+        let n = self.drawers as usize;
+        let top = |i: usize| i + 1 == n && self.drawer_h > 0.0;
+        (0..n)
+            .map(|i| (if top(i) { self.drawer_h } else { self.front_h }, false))
+            .collect()
+    }
+
+    /// The space left open over a stack (#393), in mm.
+    pub fn open(&self) -> f64 {
+        let o = if self.inset { self.t } else { 0.0 };
+        let fronts: Vec<f64> = self.fronts().iter().map(|f| f.0).collect();
+        open_above(self.h - self.plinth - 2.0 * o, self.reveal, &fronts)
+    }
 }

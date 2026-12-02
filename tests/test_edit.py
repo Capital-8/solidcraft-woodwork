@@ -181,3 +181,49 @@ def test_mode_auto_edits_what_a_front_is_picked_of(approval):
     assert results[4]["result"]["name"] == "B" and "right of A" in results[4]["result"].get("placed", ""), results[4]
     tops = [c["name"] for c in results[5]["components"] if c["name"] in ("A", "B", "Cabinet")]
     assert sorted(tops) == ["A", "B"], tops
+
+
+def test_the_drawer_builder_adds_inserts_and_removes_drawers(approval):
+    # #393: a 600 x 720 cabinet on dado runners, its drawers built one at a time from the bottom
+    # up: 240, 140, 140, then a 160 sled inserted at 2, which the two 140s move up over; then
+    # drawer 3 removed, the one above moving down. Apply settings keeps the stack.
+    edit = lambda **p: (select("Cabinet Side L"), plugin(approval, "edit", p))
+    results = cli([setting(approval, {"slide_type": "wood"}),
+                   plugin(approval, "cabinet", {"shelves": 0}),
+                   *edit(add_drawer=240), *edit(add_drawer=140), *edit(add_drawer=140),
+                   *edit(add_drawer=160, add_kind="sled", add_at=2), MEASURE,
+                   *edit(remove_drawer=3), MEASURE,
+                   plugin(approval, "rebuild", {"selection": [{"type": "body", "name": "Cabinet Side L"}]}), MEASURE])
+    message = results[9]["result"]["message"]
+    assert message == "Drawers from the bottom: 240 box, 160 sled, 140 box, 140 box; 30 mm open above.", message
+    box = boxes(results[10])
+    fronts = lambda box: [box[f"Cabinet Drawer {n} Front"][2:6:3] for n in range(1, 5) if f"Cabinet Drawer {n} Front" in box]
+    # from the bottom, a reveal under each: the 140s 162 mm higher than before the sled
+    assert fronts(box) == [[2, 242], [244, 404], [406, 546], [548, 688]], fronts(box)
+    # the sled: no box, its 18 mm bottom across into the grooves (13 mm in from the outside),
+    # its edges rabbeted from below to a 6 mm tongue 6 mm wide, in a 9 mm dado in the front
+    assert "Cabinet Drawer 2 Left" not in box and "Cabinet Drawer 1 Left" in box, sorted(box)
+    bottom = box["Cabinet Drawer 2 Bottom"]
+    assert [bottom[0], bottom[2], bottom[3], bottom[5]] == [-287, 270, 287, 288], bottom
+    deep = bottom[4] - bottom[1]
+    assert abs(volume(results[10], "Cabinet Drawer 2 Bottom") - deep * (574 * 18 - 2 * 6 * 12)) < 1, deep
+    assert abs(volume(results[10], "Cabinet Drawer 2 Front") - (596 * 18 * 160 - 574 * 9 * 18)) < 1
+    assert bottom[1] == box["Cabinet Drawer 2 Front"][1] + 9, (bottom, box["Cabinet Drawer 2 Front"])
+    # drawer 3 removed: the top 140 down where it was, and no fourth drawer
+    assert results[12]["result"]["message"].startswith("Drawers from the bottom: 240 box, 160 sled, 140 box;"), results[12]
+    assert fronts(boxes(results[13])) == [[2, 242], [244, 404], [406, 546]], fronts(boxes(results[13]))
+    assert fronts(boxes(results[15])) == fronts(boxes(results[13])), fronts(boxes(results[15]))
+
+
+def test_the_drawer_builder_on_metal_slides_and_an_older_cabinet(approval):
+    # #393: on metal slides a box drawer gets its slides and a sled is refused. A cabinet made
+    # with Drawers (no stack) keeps its drawers as they are, which become the stack: removing
+    # one leaves its 357 mm front, and a 140 mm one goes on top.
+    edit = lambda **p: (select("Cabinet Side L"), plugin(approval, "edit", p))
+    results = cli([plugin(approval, "cabinet", {"shelves": 0}), *edit(add_drawer=240), MEASURE])
+    assert cylinders(results[3], "Cabinet Drawer 1 Left") == 2, cylinders(results[3], "Cabinet Drawer 1 Left")
+    why = refused([plugin(approval, "cabinet", {"shelves": 0}), *edit(add_drawer=160, add_kind="sled")])
+    assert "a sled has no sides for slides" in why, why
+    older = cli([plugin(approval, "cabinet", {"drawers": 2}), *edit(remove_drawer=1, add_drawer=140), MEASURE])
+    box = boxes(older[3])
+    assert [box[f"Cabinet Drawer {n} Front"][2:6:3] for n in (1, 2)] == [[2, 359], [361, 501]], sorted(box)

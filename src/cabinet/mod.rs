@@ -141,6 +141,31 @@ pub fn checked(p: &Value) -> Result<(), String> {
     input::read(&Kit::new(&p)?, &p).map(|_| ())
 }
 
+/// Each drawer's front height in mm, bottom up, and whether it is a sled (`Input::fronts`): a
+/// drawer stack made from a cabinet's drawers as they are (#393).
+pub fn fronts(p: &Value) -> Result<Vec<(f64, bool)>, String> {
+    Ok(input::read(&Kit::new(p)?, p)?.fronts())
+}
+
+/// The drawer builder's message (#393): the stack, bottom up, and the space left open above.
+pub fn stack_message(p: &Value) -> Result<String, String> {
+    let kit = Kit::new(p)?;
+    let input = input::read(&kit, p)?;
+    // in the design's unit, which the open space names once
+    let number = |mm: f64| kit.length(mm).trim_end_matches(kit.unit).trim().to_string();
+    let drawers: Vec<String> = (input.fronts().iter())
+        .map(|&(front, sled)| format!("{} {}", number(front), if sled { "sled" } else { "box" }))
+        .collect();
+    let drawers = match drawers.is_empty() {
+        true => "none".to_string(),
+        false => drawers.join(", "),
+    };
+    Ok(format!(
+        "Drawers from the bottom: {drawers}; {} open above.",
+        kit.length(input.open().max(0.0))
+    ))
+}
+
 pub fn build(p: &Value) -> Result<(Commands, Value), String> {
     let kit = Kit::new(p)?;
     let input = input::read(&kit, p)?;
