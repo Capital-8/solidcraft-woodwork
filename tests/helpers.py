@@ -132,3 +132,43 @@ def refused(script):
                               cwd=ROOT, env=env(), capture_output=True)
         assert done.returncode != 0, "the script was not refused"
         return json.loads(out.read_text(encoding="utf-8"))["error"]["error"]
+
+
+def link_ends(shut, opened):
+    """Real hinge's links (#504) in two measures, the door shut and opened: each link copy's
+    pin G (where it turns, the same in both), its pin D shut and opened, x and y, and its height.
+    A link's bar reaches 2 mm round its pins, so its box's corners are the pins 2 mm in."""
+    def ends(box):
+        return [(box["min"][i] + 2, box["max"][i] - 2) for i in (0, 1)]
+    links = lambda m: {b["name"]: b["bbox"] for b in m["bodies"]  # noqa: E731
+                       if b["name"].startswith("HW hinge link") and " (" in b["name"]}
+    found = []
+    for name, box in links(shut).items():
+        g, d_shut, d_open = [], [], []
+        for was, now in zip(ends(box), ends(links(opened)[name])):
+            # G is the value in both; D is the other one (it may pass G as the link turns)
+            k, j = min(((k, j) for k in (0, 1) for j in (0, 1)), key=lambda kj: abs(was[kj[0]] - now[kj[1]]))
+            g.append(was[k])
+            d_shut.append(was[1 - k])
+            d_open.append(now[1 - j])
+        found.append((name, g, d_shut, d_open, (box["min"][2] + box["max"][2]) / 2))
+    return found
+
+
+def links_follow(approval, cabinet, door):
+    """Real hinge's links (#504) on `cabinet` (a plugin step), its door `door` (`Cabinet Door`)
+    driven to 110 degrees: each link's ends (`link_ends`), and how far its pin D opened is from
+    the door's pin, traced along the door's joint in a second run. Also both runs' results."""
+    settings = {**NONE, "hinge_motion": "real"}
+    first = designed(approval, settings, [cabinet, MEASURE, drive(f"{door} hinge", 110), MEASURE])
+    ends = link_ends(first[1], first[3])
+    trace = lambda p: {"command": "motion.trace", "params": {  # noqa: E731
+        "occurrence": f"{door}:1", "point": p, "joint": f"{door} hinge", "from": 0, "to": 110}}
+    second = designed(approval, settings, [cabinet, *[trace([*d, z]) for _, _, d, _, z in ends]])
+    gaps = []
+    for (_, _, _, d_open, _), traced in zip(ends, second[1:]):
+        assert traced.get("stopped_at") is None, traced
+        want = traced["points"][-1]
+        gaps.append(((d_open[0] - want[0]) ** 2 + (d_open[1] - want[1]) ** 2) ** 0.5)
+    return ends, gaps, first
+

@@ -345,3 +345,12 @@ def test_corner_shelves_on_pilaster_strips(approval):
                     assert all(box[i] - 0.01 <= s[i] and s[i + 3] <= box[i + 3] + 0.01 for i in range(3)), (corner, name, s, box)
         hardware = {h["item"]: h["qty"] for h in results[2]["result"]["hardware"]}
         assert hardware["Shelf clip"] == 16 and hardware[f"Shelf pilaster strip, {length} mm"] == 8, (corner, hardware)
+
+
+def test_a_real_hinge_corner_s_links_follow_its_door(approval):
+    # #504: the L's first door, on the back leg, with the models on: its two hinges' four links
+    # turn on the side, each one's pin D within 0.05 mm of the door's at 110 degrees
+    ends, gaps, _ = links_follow(approval, plugin(approval, "corner", CORNER), "C Door")
+    assert len(ends) == 4, ends
+    assert max(gaps) < 0.05, gaps
+

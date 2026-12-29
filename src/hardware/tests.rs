@@ -686,3 +686,70 @@ fn woodworks_hinge_models_are_as_before() {
     assert_eq!(plate[0].1["height"], "16 mm");
     assert_eq!(plate[1].1["length"], "12 mm");
 }
+
+#[test]
+fn real_hinge_s_cup_arm_and_link_models_are_their_parts() {
+    // #504: a link is a bar 4 mm thick from G at its origin along X to D, as high as the arm,
+    // its ends round about the pins, joined into one body
+    let link = shape("HW hinge link 19.03 h16");
+    let what: Vec<&str> = link.iter().map(|c| c.0).collect();
+    assert_eq!(what, ["solid.box", "solid.cylinder", "solid.cylinder"]);
+    let bar = &link[0].1;
+    assert_eq!(
+        (
+            &bar["corner"],
+            &bar["length"],
+            &bar["width"],
+            &bar["height"]
+        ),
+        (
+            &json!(["0 mm", "-2 mm", "-8 mm"]),
+            &json!("19.03 mm"),
+            &json!("4 mm"),
+            &json!("16 mm")
+        )
+    );
+    assert_eq!(bar["body_name"], "HW hinge link 19.03 h16");
+    for (end, x) in [(&link[1].1, "0 mm"), (&link[2].1, "19.03 mm")] {
+        assert_eq!(end["base"], json!([x, "0 mm", "-8 mm"]));
+        assert_eq!(
+            (&end["diameter"], &end["height"]),
+            (&json!("4 mm"), &json!("16 mm"))
+        );
+        assert_eq!(
+            (&end["operation"], &end["targets"]),
+            (&json!("join"), &json!(["HW hinge link 19.03 h16"]))
+        );
+    }
+    assert!(shape("HW hinge link x h16").is_empty());
+    // the cup (and its rim) alone, and the arm (and its boss) alone, a sized hinge's too: the
+    // first part makes the body, the second joins it
+    let sized = "HW hinge 26x11 p6x40x44 a48";
+    for whole in [HINGE, sized] {
+        let cup = shape(&format!("{whole} cup"));
+        assert_eq!(cup.len(), 2);
+        assert_eq!(cup[0].1["body_name"], format!("{whole} cup"));
+        assert_eq!(cup[1].1["targets"], json!([format!("{whole} cup")]));
+        assert_eq!(cup[1].1["axis"], json!([0, 1, 0]));
+        let arm = shape(&format!("{whole} arm"));
+        assert_eq!(arm.len(), 2);
+        assert_eq!(arm[0].1["body_name"], format!("{whole} arm"));
+        assert!(arm[0].1.get("operation").is_none());
+        assert_eq!(arm[1].1["targets"], json!([format!("{whole} arm")]));
+    }
+    let cup = shape(&format!("{sized} cup"));
+    assert_eq!(
+        (
+            &cup[0].1["diameter"],
+            &cup[0].1["height"],
+            &cup[1].1["diameter"]
+        ),
+        (&json!("26 mm"), &json!("11 mm"), &json!("31 mm"))
+    );
+    // the 48 mm arm, 44 / 3 high, on a 6 mm plate: 2.5 mm thicker than it
+    let arm = &shape(&format!("{sized} arm"))[0].1;
+    assert_eq!(
+        (&arm["length"], &arm["width"], &arm["height"]),
+        (&json!("8.5 mm"), &json!("49 mm"), &json!(mm(44.0 / 3.0)))
+    );
+}

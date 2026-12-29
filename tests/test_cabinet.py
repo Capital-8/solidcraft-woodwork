@@ -641,33 +641,17 @@ def test_open_shelves_over_drawers_with_no_doors(approval):
 
 def test_real_hinge_links_fold_as_the_door_opens(approval):
     # #504: with Real hinge each hinge's two links turn on the side at G and follow the door's
-    # pin D: at 110 degrees each link's D end (its bar's box, 2 mm round its pins) is within
-    # 0.1 mm of the door's pin, traced; the arm stays. Rebuilt with Simple: no links.
-    door_at = lambda p: {"command": "motion.trace", "params": {  # noqa: E731
-        "occurrence": "Cabinet Door:1", "point": p, "joint": "Cabinet Door hinge", "from": 0, "to": 110}}
-    # the door's front hinge-side edge (-298, -300); pins D and G off it (worked example)
-    pins = [((-283, -293), (-264, -294)), ((-285, -284.5), (-267.5, -284))]
-    z = 98  # the bottom hinge's height
-    # the bottom hinge's links: their copies, `HW hinge link 19.03 h16 (Cabinet:1/HW hinge link ...)`
-    links = lambda m: sorted((b["name"].split(" (")[0], b["bbox"]) for b in m["bodies"]  # noqa: E731
-                             if b["name"].startswith("HW hinge link") and " (" in b["name"]
-                             and b["bbox"]["max"][2] < 200)
+    # pin D: at 110 degrees each link's D end is within 0.05 mm of the door's pin, traced; the
+    # arm stays. Rebuilt with Simple: no links.
+    cabinet = plugin(approval, "cabinet", {"doors": 1, "width": 600, "height": 720, "place": "origin"})
+    ends, gaps, (_, shut, _, opened) = links_follow(approval, cabinet, "Cabinet Door")
+    # the door's front hinge-side edge (-298, -300); pins G and D off it (worked example)
+    pins = {((-264, -294), (-283, -293)), ((-267.5, -284), (-285, -284.5))}
+    assert len(ends) == 4, ends
+    assert {(tuple(round(v, 2) for v in g), tuple(round(v, 2) for v in d)) for _, g, d, _, _ in ends} == pins, ends
+    assert max(gaps) < 0.05, gaps
     arms = lambda m: sorted(str(b["bbox"]) for b in m["bodies"] if " arm (" in b["name"])  # noqa: E731
-    results = designed(approval, {**NONE, "hinge_motion": "real"}, [
-        plugin(approval, "cabinet", {"doors": 1, "width": 600, "height": 720, "place": "origin"}), MEASURE,
-        *[door_at([*d, z]) for d, _ in pins], drive("Cabinet Door hinge", 110), MEASURE,
-        setting(approval, {"hinge_motion": "simple"}), plugin(approval, "rebuild", {}), MEASURE])
-    shut, opened = results[1], results[5]
-    assert [n for n, _ in links(shut)] == ["HW hinge link 17.51 h16", "HW hinge link 19.03 h16"], links(shut)
-    for k, (d, g) in enumerate(pins):
-        traced = results[2 + k]
-        assert traced.get("stopped_at") is None, traced
-        want = traced["points"][-1]
-        box = links(opened)[1 - k][1]
-        lo, hi = box["min"], box["max"]
-        # G stays at a corner of the box; D is at the other
-        assert abs(hi[0] - 2 - g[0]) < 0.01 and abs(hi[1] - 2 - g[1]) < 0.01, (box, g)
-        end = [lo[0] + 2, lo[1] + 2]
-        assert ((end[0] - want[0]) ** 2 + (end[1] - want[1]) ** 2) ** 0.5 < 0.1, (k, end, want)
     assert arms(shut) == arms(opened) and len(arms(shut)) == 2, (arms(shut), arms(opened))
-    assert not links(results[-1]) and boards(results[-1]), links(results[-1])
+    results = designed(approval, {**NONE, "hinge_motion": "real"}, [
+        cabinet, setting(approval, {"hinge_motion": "simple"}), plugin(approval, "rebuild", {}), MEASURE])
+    assert not link_ends(results[-1], results[-1]) and boards(results[-1])

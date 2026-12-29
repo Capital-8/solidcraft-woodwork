@@ -4039,3 +4039,51 @@ fn a_base_run_again_drills_the_bolt_it_remembers() {
         "{bolts:?}"
     );
 }
+
+#[test]
+fn a_joint_names_its_sides_by_the_copies_made_for_them() {
+    // #504: a copy's `_as` keeps the occurrence it was given; a joint's `_a` and `_b` take it
+    let run_with = |commands: Commands| {
+        let mut called: Vec<(String, Value)> = Vec::new();
+        let mut next = 40;
+        let mut run = |command: &str, args: Value| {
+            called.push((command.to_string(), args.clone()));
+            Ok(match command {
+                "component.list" => json!({"active": 0, "components": [{"name": "Untitled"},
+                    {"name": hardware::HOME, "occurrences": [{"id": 4}]},
+                    {"name": "HW hinge link 19.03 h16"}]}),
+                "occurrence.copy" => {
+                    next += 1;
+                    json!({"occurrence": next})
+                }
+                _ => json!({}),
+            })
+        };
+        let made = component(
+            (commands, json!({"name": "A"})),
+            &json!({"material": "none"}),
+            "",
+            &mut run,
+        );
+        (made.map(|_| ()), called)
+    };
+    let copy = |name: &str| {
+        let args = json!({"component": "HW hinge link 19.03 h16", "parent": "A",
+            "_matrix": [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0]], "_as": name});
+        ("occurrence.copy", args)
+    };
+    let joint = (
+        "joint.as_built",
+        json!({"type": "pin_slot", "_a": "L1", "_b": "L2"}),
+    );
+    let (made, called) = run_with(vec![copy("L1"), copy("L2"), joint.clone()]);
+    made.unwrap();
+    let sent = called.iter().find(|c| c.0 == "joint.as_built").unwrap();
+    assert_eq!(sent.1, json!({"type": "pin_slot", "a": 41, "b": 42}));
+    let copied = called.iter().find(|c| c.0 == "occurrence.copy").unwrap();
+    assert!(copied.1.get("_as").is_none() && copied.1.get("_matrix").is_none());
+    // a name no copy was made for is refused, and the joint is not sent
+    let (made, called) = run_with(vec![copy("L1"), joint]);
+    assert_eq!(made.unwrap_err(), "L2: its model copy was not made");
+    assert!(!called.iter().any(|c| c.0 == "joint.as_built"));
+}
